@@ -218,19 +218,20 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Spacing="2" Margin="8,0">
+                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0,4,6" />
+                        <Button Classes="side-action" Command="{Binding ShowModelsCommand}">
+                            <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
+                                <PathIcon Data="{StaticResource Icon.Models}" Width="12" Height="12"
+                                          Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Models}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
                         <Button Classes="side-action" Command="{Binding OpenPreferencesCommand}"
                                 AutomationProperties.Name="OpenPreferences">
                             <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
                                 <PathIcon Data="{StaticResource Icon.Settings}" Width="12" Height="12"
                                           Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Preferences}" VerticalAlignment="Center" />
-                            </Grid>
-                        </Button>
-                        <Button Classes="side-action" Command="{Binding ShowModelsCommand}">
-                            <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
-                                <PathIcon Data="{StaticResource Icon.Models}" Width="12" Height="12"
-                                          Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Models}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                         <Button Classes="side-action" Command="{Binding ShowLogsCommand}">
