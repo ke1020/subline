@@ -211,11 +211,12 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Spacing="2" Margin="8,0">
-                        <Button Classes="side-action" Command="{Binding OpenSettingsCommand}">
+                        <Button Classes="side-action" Command="{Binding OpenPreferencesCommand}"
+                                AutomationProperties.Name="OpenPreferences">
                             <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
                                 <PathIcon Data="{StaticResource Icon.Settings}" Width="12" Height="12"
                                           Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Settings}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Preferences}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                         <Button Classes="side-action" Command="{Binding ShowModelsCommand}">
@@ -636,52 +637,142 @@
             </Border>
         </Grid>
 
-        <!-- ==================== 设置弹窗 ==================== -->
-        <Grid Grid.RowSpan="3" IsVisible="{Binding IsSettingsOpen}" Background="#A606080C">
-            <Border Classes="modal" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center"
-                    ClipToBounds="True">
+        <!-- ==================== 首选项弹窗 ==================== -->
+        <Grid Grid.RowSpan="3" IsVisible="{Binding IsPreferencesOpen}" Background="#A606080C">
+            <Border Classes="modal" Width="720" MaxHeight="540" HorizontalAlignment="Center"
+                    VerticalAlignment="Center" ClipToBounds="True">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
                             CornerRadius="13,13,0,0">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{DynamicResource L.Settings.Title}" FontSize="13.5" FontWeight="SemiBold"
+                            <TextBlock Text="{DynamicResource L.Pref.Title}" FontSize="13.5" FontWeight="SemiBold"
                                        LetterSpacing="0.2" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Classes="mini-btn"
-                                    Command="{Binding CloseSettingsCommand}" VerticalAlignment="Center"
+                                    Command="{Binding ClosePreferencesCommand}" VerticalAlignment="Center"
                                     ToolTip.Tip="{DynamicResource L.Window.Close}">
                                 <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
                             </Button>
                         </Grid>
                     </Border>
 
-                    <StackPanel Grid.Row="1" Margin="18,16,18,18" Spacing="6">
-                        <TextBlock Text="{DynamicResource L.Settings.Language}" FontSize="12" FontWeight="Medium" />
-                        <TextBlock Text="{DynamicResource L.Settings.LanguageHint}" FontSize="10.5" Classes="dim2"
-                                   TextWrapping="Wrap" Margin="0,0,0,6" />
-                        <ItemsControl ItemsSource="{Binding LanguageOptions}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:LanguageOptionViewModel">
-                                    <Button Classes="lang-row" Classes.active="{Binding IsSelected}"
-                                            Command="{Binding SelectCommand}" Margin="0,0,0,6">
-                                        <Grid ColumnDefinitions="*,Auto">
-                                            <TextBlock Text="{Binding Display}" FontSize="12" VerticalAlignment="Center" />
-                                            <PathIcon Grid.Column="1" Data="{StaticResource Icon.Check}"
-                                                      Width="12" Height="12"
-                                                      Foreground="{DynamicResource AccentBrush}"
-                                                      IsVisible="{Binding IsSelected}"
-                                                      VerticalAlignment="Center" />
+                    <Grid Grid.Row="1" ColumnDefinitions="172,*">
+                        <Border Background="{DynamicResource Panel2Brush}" BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="0,0,1,0" Padding="9,12">
+                            <ItemsControl ItemsSource="{Binding PreferencesTabs}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:PreferencesTabViewModel">
+                                        <Button Classes="pref-tab" Classes.active="{Binding IsSelected}"
+                                                Command="{Binding SelectCommand}" Margin="0,0,0,3"
+                                                AutomationProperties.Name="{Binding LabelKey}">
+                                            <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                                                <Panel VerticalAlignment="Center">
+                                                    <PathIcon Data="{StaticResource Icon.Settings}" Width="12" Height="12"
+                                                              IsVisible="{Binding !IsVideo}"
+                                                              Foreground="{DynamicResource DimBrush}" />
+                                                    <PathIcon Data="{StaticResource Icon.Video}" Width="12" Height="12"
+                                                              IsVisible="{Binding IsVideo}"
+                                                              Foreground="{DynamicResource DimBrush}" />
+                                                </Panel>
+                                                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12"
+                                                           VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </Button>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+
+                        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+                            <Panel Margin="20,16,20,18">
+                                <StackPanel Spacing="6" IsVisible="{Binding IsGeneralTabActive}">
+                                    <TextBlock Text="{DynamicResource L.Settings.Language}" FontSize="12"
+                                               FontWeight="Medium" />
+                                    <TextBlock Text="{DynamicResource L.Settings.LanguageHint}" FontSize="10.5"
+                                               Classes="dim2" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                    <ItemsControl ItemsSource="{Binding LanguageOptions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:LanguageOptionViewModel">
+                                                <Button Classes="lang-row" Classes.active="{Binding IsSelected}"
+                                                        Command="{Binding SelectCommand}" Margin="0,0,0,6">
+                                                    <Grid ColumnDefinitions="*,Auto">
+                                                        <TextBlock Text="{Binding Display}" FontSize="12"
+                                                                   VerticalAlignment="Center" />
+                                                        <PathIcon Grid.Column="1" Data="{StaticResource Icon.Check}"
+                                                                  Width="12" Height="12"
+                                                                  Foreground="{DynamicResource AccentBrush}"
+                                                                  IsVisible="{Binding IsSelected}"
+                                                                  VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <StackPanel Spacing="14" IsVisible="{Binding IsVideoTabActive}">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="{DynamicResource L.Pref.Video.Ffmpeg}" FontSize="12"
+                                                   FontWeight="Medium" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox Text="{Binding FfmpegPathText, Mode=TwoWay}"
+                                                     PlaceholderText="{DynamicResource L.Pref.Video.Placeholder}" />
+                                            <Button Grid.Column="1" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.Video.Browse}"
+                                                    Command="{Binding BrowseFfmpegCommand}" />
                                         </Grid>
-                                    </Button>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="{DynamicResource L.Pref.Video.Ffprobe}" FontSize="12"
+                                                   FontWeight="Medium" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox Text="{Binding FfprobePathText, Mode=TwoWay}"
+                                                     PlaceholderText="{DynamicResource L.Pref.Video.Placeholder}" />
+                                            <Button Grid.Column="1" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.Video.Browse}"
+                                                    Command="{Binding BrowseFfprobeCommand}" />
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <Button Classes="btn sm primary"
+                                                Content="{DynamicResource L.Pref.Video.Detect}"
+                                                Command="{Binding DetectFfmpegCommand}" />
+                                        <Button Classes="btn sm"
+                                                Content="{DynamicResource L.Pref.Video.Reset}"
+                                                Command="{Binding ResetFfmpegCommand}" />
+                                    </StackPanel>
+
+                                    <Border Classes="pref-status" Classes.ok="{Binding IsFfmpegStatusOk}"
+                                            Classes.warn="{Binding IsFfmpegStatusWarn}">
+                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                     Fill="{DynamicResource Dim2Brush}"
+                                                     IsVisible="{Binding IsFfmpegStatusIdle}" />
+                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                     Fill="{DynamicResource AmberBrush}"
+                                                     IsVisible="{Binding IsFfmpegStatusWarn}" />
+                                            <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                     Fill="{DynamicResource GreenBrush}"
+                                                     IsVisible="{Binding IsFfmpegStatusOk}" />
+                                            <TextBlock Text="{Binding FfmpegStatusText}" FontSize="11"
+                                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <TextBlock Text="{DynamicResource L.Pref.Video.Hint}" FontSize="10.5"
+                                               Classes="dim2" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </Panel>
+                        </ScrollViewer>
+                    </Grid>
 
                     <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
                             Padding="18,12">
                         <Button Classes="btn sm primary" Content="{DynamicResource L.Settings.Done}"
-                                Command="{Binding CloseSettingsCommand}" HorizontalAlignment="Right" />
+                                Command="{Binding ClosePreferencesCommand}" HorizontalAlignment="Right" />
                     </Border>
                 </Grid>
             </Border>

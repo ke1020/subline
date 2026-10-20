@@ -20,6 +20,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IDialogService _dialogs;
     private readonly IMediaProbe _probe;
     private readonly Localizer _localizer;
+    private readonly FfmpegOptions _ffmpegOptions;
+    private readonly IFFmpegLocator _ffmpegLocator;
+    private readonly ISettingsStore _settings;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly List<BatchFileItemViewModel> _files = new();
     private readonly List<QueueTaskViewModel> _queue = new();
@@ -95,22 +98,52 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _nowEmptyText = string.Empty;
 
     [ObservableProperty]
-    private bool _isSettingsOpen;
+    private bool _isPreferencesOpen;
 
-    public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe, Localizer localizer)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsGeneralTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsVideoTabActive))]
+    private PreferencesTab _activePreferencesTab = PreferencesTab.General;
+
+    [ObservableProperty]
+    private string _ffmpegPathText = string.Empty;
+
+    [ObservableProperty]
+    private string _ffprobePathText = string.Empty;
+
+    private FfmpegStatus _ffmpegStatus = FfmpegStatus.NotChecked;
+    private string? _ffmpegVersion;
+
+    public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe,
+        Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
         _probe = probe;
         _localizer = localizer;
+        _ffmpegOptions = ffmpegOptions;
+        _ffmpegLocator = ffmpegLocator;
+        _settings = settings;
         _groupParams = BatchData.CreateGroupParams();
+
+        _ffmpegPathText = settings.Current.FfmpegPath ?? string.Empty;
+        _ffprobePathText = settings.Current.FfprobePath ?? string.Empty;
+        _activePreferencesTab = settings.Current.PreferencesTab == "video"
+            ? PreferencesTab.Video
+            : PreferencesTab.General;
 
         foreach (var language in _localizer.SupportedLanguages)
         {
             LanguageOptions.Add(new LanguageOptionViewModel(language, SelectLanguageOption));
         }
 
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.General, "Pref.Tab.General",
+            Localize, SelectPreferencesTab));
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Video, "Pref.Tab.Video",
+            Localize, SelectPreferencesTab));
+
         SyncLanguageOptions();
+        SyncPreferencesTabs();
 
         foreach (var (data, overrides) in BatchData.CreateFiles())
         {
@@ -132,6 +165,28 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     public ObservableCollection<LanguageOptionViewModel> LanguageOptions { get; } = new();
+
+    public ObservableCollection<PreferencesTabViewModel> PreferencesTabs { get; } = new();
+
+    public bool IsGeneralTabActive => ActivePreferencesTab == PreferencesTab.General;
+
+    public bool IsVideoTabActive => ActivePreferencesTab == PreferencesTab.Video;
+
+    public string FfmpegStatusText => _ffmpegStatus switch
+    {
+        FfmpegStatus.Detecting => Localize("Pref.Video.Detecting"),
+        FfmpegStatus.Found => Localize("Pref.Video.Found", _ffmpegVersion ?? string.Empty),
+        FfmpegStatus.NotFound => Localize("Pref.Video.NotFound"),
+        _ => Localize("Pref.Video.NotChecked")
+    };
+
+    public bool IsFfmpegStatusOk => _ffmpegStatus == FfmpegStatus.Found;
+
+    public bool IsFfmpegStatusWarn => _ffmpegStatus == FfmpegStatus.NotFound;
+
+    public bool IsFfmpegStatusIdle => _ffmpegStatus is FfmpegStatus.NotChecked or FfmpegStatus.Detecting;
+
+    public bool IsFfmpegDetecting => _ffmpegStatus == FfmpegStatus.Detecting;
 
     public string Localize(string key) => _localizer.Get(key);
 
@@ -751,14 +806,134 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void ShowLogs() => ShowToast(Localize("Toast.Logs"));
 
     [RelayCommand]
-    private void OpenSettings()
+    private void OpenPreferences()
     {
+        PersistFfmpegPaths();
         SyncLanguageOptions();
-        IsSettingsOpen = true;
+        SyncPreferencesTabs();
+        IsPreferencesOpen = true;
     }
 
     [RelayCommand]
-    private void CloseSettings() => IsSettingsOpen = false;
+    private void ClosePreferences()
+    {
+        PersistFfmpegPaths();
+        IsPreferencesOpen = false;
+    }
+
+    private void SelectPreferencesTab(PreferencesTab tab)
+    {
+        ActivePreferencesTab = tab;
+        SyncPreferencesTabs();
+
+        var key = tab == PreferencesTab.Video ? "video" : "general";
+        if (_settings.Current.PreferencesTab != key)
+        {
+            _settings.Current.PreferencesTab = key;
+            _settings.Save();
+        }
+
+        if (tab == PreferencesTab.Video && _ffmpegStatus == FfmpegStatus.NotChecked)
+        {
+            DetectFfmpegCommand.Execute(null);
+        }
+    }
+
+    private void SyncPreferencesTabs()
+    {
+        foreach (var item in PreferencesTabs)
+        {
+            item.IsSelected = item.Tab == ActivePreferencesTab;
+        }
+    }
+
+    [RelayCommand]
+    private async Task BrowseFfmpegAsync(CancellationToken cancellationToken)
+    {
+        var path = await _dialogs.PickExecutableAsync(Localize("Pref.Video.Ffmpeg"), cancellationToken);
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        FfmpegPathText = path;
+        await DetectFfmpegAsync(cancellationToken);
+    }
+
+    [RelayCommand]
+    private async Task BrowseFfprobeAsync(CancellationToken cancellationToken)
+    {
+        var path = await _dialogs.PickExecutableAsync(Localize("Pref.Video.Ffprobe"), cancellationToken);
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        FfprobePathText = path;
+        await DetectFfmpegAsync(cancellationToken);
+    }
+
+    [RelayCommand]
+    private async Task DetectFfmpegAsync(CancellationToken cancellationToken)
+    {
+        PersistFfmpegPaths();
+        _ffmpegStatus = FfmpegStatus.Detecting;
+        NotifyFfmpegStatus();
+
+        try
+        {
+            _ffmpegLocator.Reset();
+            var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken);
+            _ffmpegVersion = toolchain?.Version;
+            _ffmpegStatus = toolchain is null ? FfmpegStatus.NotFound : FfmpegStatus.Found;
+        }
+        catch (OperationCanceledException)
+        {
+            _ffmpegStatus = FfmpegStatus.NotChecked;
+        }
+        finally
+        {
+            NotifyFfmpegStatus();
+        }
+    }
+
+    [RelayCommand]
+    private async Task ResetFfmpegAsync(CancellationToken cancellationToken)
+    {
+        FfmpegPathText = string.Empty;
+        FfprobePathText = string.Empty;
+        await DetectFfmpegAsync(cancellationToken);
+    }
+
+    private void PersistFfmpegPaths()
+    {
+        var ffmpeg = NormalizePath(FfmpegPathText);
+        var ffprobe = NormalizePath(FfprobePathText);
+
+        _ffmpegOptions.FfmpegPath = ffmpeg;
+        _ffmpegOptions.FfprobePath = ffprobe;
+
+        if (_settings.Current.FfmpegPath == ffmpeg && _settings.Current.FfprobePath == ffprobe)
+        {
+            return;
+        }
+
+        _settings.Current.FfmpegPath = ffmpeg;
+        _settings.Current.FfprobePath = ffprobe;
+        _settings.Save();
+    }
+
+    private static string? NormalizePath(string? path) =>
+        string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+
+    private void NotifyFfmpegStatus()
+    {
+        OnPropertyChanged(nameof(FfmpegStatusText));
+        OnPropertyChanged(nameof(IsFfmpegStatusOk));
+        OnPropertyChanged(nameof(IsFfmpegStatusWarn));
+        OnPropertyChanged(nameof(IsFfmpegStatusIdle));
+        OnPropertyChanged(nameof(IsFfmpegDetecting));
+    }
 
     [RelayCommand]
     private void SelectLanguage(string? culture)
@@ -789,6 +964,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         SyncLanguageOptions();
 
+        foreach (var item in PreferencesTabs)
+        {
+            item.NotifyLanguageChanged();
+        }
+
         foreach (var file in _files)
         {
             file.RefreshChips(_groupParams[file.Type]);
@@ -811,6 +991,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(NowTagText));
         OnPropertyChanged(nameof(QueuePauseText));
         NotifyMini();
+        NotifyFfmpegStatus();
     }
 
     private void MoveTask(QueueTaskViewModel? task, int direction)
@@ -1474,5 +1655,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _timer.Dispose();
         _toastCts?.Cancel();
         _toastCts?.Dispose();
+    }
+
+    private enum FfmpegStatus
+    {
+        NotChecked,
+        Detecting,
+        Found,
+        NotFound
     }
 }

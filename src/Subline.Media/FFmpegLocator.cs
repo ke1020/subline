@@ -8,6 +8,8 @@ public sealed record FFmpegToolchain(string FfmpegPath, string FfprobePath, stri
 public interface IFFmpegLocator
 {
     Task<FFmpegToolchain?> ResolveAsync(CancellationToken cancellationToken = default);
+
+    void Reset();
 }
 
 public sealed class FFmpegLocator : IFFmpegLocator
@@ -19,6 +21,8 @@ public sealed class FFmpegLocator : IFFmpegLocator
     {
         _options = options;
     }
+
+    public void Reset() => _cached = null;
 
     public async Task<FFmpegToolchain?> ResolveAsync(CancellationToken cancellationToken = default)
     {
@@ -40,7 +44,9 @@ public sealed class FFmpegLocator : IFFmpegLocator
                 continue;
             }
 
-            var ffprobe = Path.Combine(Path.GetDirectoryName(candidate)!, FfprobeFileName);
+            var ffprobe = !string.IsNullOrWhiteSpace(_options.FfprobePath) && File.Exists(_options.FfprobePath)
+                ? _options.FfprobePath
+                : Path.Combine(Path.GetDirectoryName(candidate)!, FfprobeFileName);
             _cached = new FFmpegToolchain(candidate, File.Exists(ffprobe) ? ffprobe : candidate, version);
             return _cached;
         }

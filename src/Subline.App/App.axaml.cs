@@ -27,7 +27,14 @@ public partial class App : Application
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
         services.AddSingleton<IDialogService, FileDialogService>();
 
-        services.AddSublineMedia();
+        var settings = new JsonSettingsStore();
+        services.AddSingleton<ISettingsStore>(settings);
+
+        services.AddSublineMedia(options =>
+        {
+            options.FfmpegPath = settings.Current.FfmpegPath;
+            options.FfprobePath = settings.Current.FfprobePath;
+        });
         services.AddSublineAi();
 
         services.AddSingleton<Localizer>();

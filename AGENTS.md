@@ -581,6 +581,25 @@ public interface IDialogService
 - 不翻译：演示/示例文件名、编码器与模型名（`H.264`、`NVENC`、`Faster-Whisper`）、品牌名（`Subline`）、语言自称（`简体中文`/`English`/`日本語`）。
 - 新增文案后 MUST 通过 `dotnet build`（0 警告 0 错误）并核对三语言截图，重点检查侧边栏与列表行是否因文案变长截断。
 
+### 11.3 首选项（Preferences，Subline 项目约定）
+
+- 首选项是**唯一**的配置聚合入口，结构为**左侧 tab 列 + 右侧内容区**：`Border.modal` 内 `Grid ColumnDefinitions="172,*"`，左侧 `Button.pref-tab`（含 `.active`）列表，右侧 `ScrollViewer` 承载当前 tab 内容。
+- tab 集合 MUST 由 ViewModel 提供（`PreferencesTabs`，元素为 `PreferencesTabViewModel`），XAML 用 `ItemsControl` + `DataTemplate x:DataType="vm:PreferencesTabViewModel"` 渲染；**禁止**在 XAML 里硬编码 tab 或用多层 `IsVisible` 拼接整页。
+- `PreferencesTabViewModel` MUST 继承 `ObservableObject` 而**非** `ViewModelBase`——`ViewLocator` 只把 `ViewModelBase` 子类当页面解析，继承它会被误当成页面渲染。
+- tab 按钮 MUST 设置 `AutomationProperties.Name="{Binding LabelKey}"`，弹窗入口按钮 MUST 设置 `AutomationProperties.Name="OpenPreferences"`；这是 UIA 自动化截图/自测唯一定位手段。
+- 当前 tab 与内容页 MUST 用 `IsGeneralTabActive` / `IsVideoTabActive` 这类布尔属性驱动 `IsVisible`，**禁止**用 `Converter` 比较枚举。
+- 停留的 tab MUST 持久化（`AppSettings.PreferencesTab`，取值 `"general"` / `"video"`），下次打开恢复到上次位置。
+- 语言设置 MUST 位于「通用」页，**不再**单独提供设置弹窗；新增配置项时首选在对应 tab 内追加分组，而不是再加一级弹窗。
+- 「视频处理」页管理 `ffmpeg` / `ffprobe` 可执行文件路径：留空即自动查找；路径输入框水位提示 MUST 用 `PlaceholderText`（Avalonia 12 已弃用 `Watermark`）。
+- 检测状态 MUST 收敛为单一枚举状态机（`NotChecked` / `Detecting` / `Found` / `NotFound`）+ 派生的 `XxxStatusText` / `IsFfmpegStatusOk` / `IsFfmpegStatusWarn` 只读属性，状态变化统一走一个 `NotifyFfmpegStatus()` 广播；**禁止**分散多个布尔字段各自通知。
+
+### 11.4 设置存储（Subline 项目约定）
+
+- 配置读写 MUST 通过 `ISettingsStore`（`Current` 属性 + `Save()`），实现为 `JsonSettingsStore`，落盘 `%AppData%/Subline/settings.json`；**禁止**在 ViewModel / `Localizer` 里直接读写文件或自建 `AppSettings` 副本。
+- `AppSettings` 为 POCO（`Language` / `FfmpegPath` / `FfprobePath` / `PreferencesTab`），MUST NOT 承载密钥；序列化 MUST 用 `new JsonSerializerOptions(JsonSerializerDefaults.Web)`（camelCase + 忽略大小写）并去 BOM。
+- `ISettingsStore` MUST 在 `App.axaml.cs` 中**先于**其他服务构造并注册，因为 `Localizer` 与 `AddSublineMedia(o => ...)` 的选项初始化都依赖 `Current`。
+- 需要「立即生效」的配置（如 ffmpeg 路径）MUST 写回 `Current` 并调用 `Save()`，同时同步到 Options 对象（`FfmpegOptions.FfmpegPath`）并调用 `IFFmpegLocator.Reset()` 清缓存。
+
 ---
 
 ## 12. 自定义控件
@@ -784,6 +803,9 @@ AI 在生成或修改代码时 MUST 遵守：
 | 启动后语言不生效，`settings.json` 明明写着 `en` | `System.Text.Json` 默认区分大小写，`language` 与 `Language` 不匹配 | 设置文件读写 MUST 使用 `new JsonSerializerOptions(JsonSerializerDefaults.Web)`（camelCase + 忽略大小写），并去掉 BOM |
 | PowerShell 写 `settings.json` 后应用读不到 | `Set-Content -Encoding UTF8` 在 PowerShell 5 会写入 BOM | 脚本改用 `[System.IO.File]::WriteAllText(..., new UTF8Encoding($false))` |
 | 日文侧边栏「すべてのファイル」被截断 | 侧栏固定 178，日文比中文长 | 译法 SHOULD 优先保证长度 ≤ 中文；必要时用「すべて」等短词 |
+| 脚本里 `mouse_event` 点击 UI 无反应（连侧栏按钮都点不动） | 合成鼠标事件在此环境不可靠，且 Avalonia 未暴露按钮 `Name` | 走 UIA `InvokePattern`：XAML 加 `AutomationProperties.Name`，脚本 `AutomationElement.FromHandle(hwnd)` → `ControlType.Button` → 匹配 `Name` → `Invoke()` |
+| `powershell -File xxx.ps1` 从 bash 调用后无任何输出、也无副作用 | 该 shell 对「脚本内 `Start-Process` 启动 GUI 进程」与部分多行/heredoc 命令会整条丢弃（间歇性） | 应用进程用 `explorer.exe "<exe>"` 分离启动；截图拆成独立 `cap-attach.ps1`（只附加已有窗口，不 spawn）；再把 `& script.ps1` 包一层 `run-*.ps1` 并用 `*>&1 \\| Out-File` 落日志后读文件 |
+| 想同时设置语言和停留 tab 后截图 | 旧的截图脚本只写 `language`，会把 `preferencesTab` 抹掉 | 截图脚本 MUST 支持 `-PreferencesTab`（或直接 `printf` 写完整 `settings.json`），否则重启后 tab 回落到 general |
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。
 

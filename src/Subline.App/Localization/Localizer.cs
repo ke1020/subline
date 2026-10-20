@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.Text.Json;
+
 using Avalonia.Controls;
 using Avalonia.Platform;
+using Subline.Services;
 
 namespace Subline.Localization;
 
@@ -9,16 +11,19 @@ public sealed class Localizer
 {
     private const string ResourcePrefix = "L.";
     private const string FallbackCatalog = "zh-Hans";
-    private const string SettingsFileName = "settings.json";
-
-    private static readonly JsonSerializerOptions SettingsJsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly Dictionary<string, Dictionary<string, string>> _catalogs = new(StringComparer.Ordinal);
     private readonly List<string> _appliedKeys = new();
+    private readonly ISettingsStore _settings;
 
     private IResourceDictionary? _resources;
     private Dictionary<string, string> _current = new(StringComparer.Ordinal);
     private Dictionary<string, string> _fallback = new(StringComparer.Ordinal);
+
+    public Localizer(ISettingsStore settings)
+    {
+        _settings = settings;
+    }
 
     public AppLanguage Current { get; private set; } = AppLanguage.ZhHans;
 
@@ -60,10 +65,9 @@ public sealed class Localizer
         LoadCatalogs();
 
         var language = AppLanguageExtensions.FromCulture(CultureInfo.CurrentUICulture.Name);
-        var stored = ReadStoredLanguage();
-        if (stored is not null)
+        if (_settings.Current.Language is { Length: > 0 } stored)
         {
-            language = stored.Value;
+            language = AppLanguageExtensions.FromCulture(stored);
         }
 
         Current = language;
@@ -85,7 +89,8 @@ public sealed class Localizer
 
         if (persist)
         {
-            SaveLanguage(language);
+            _settings.Current.Language = language.ToCultureName();
+            _settings.Save();
         }
 
         LanguageChanged?.Invoke(this, EventArgs.Empty);
@@ -161,52 +166,4 @@ public sealed class Localizer
         }
     }
 
-    private static string SettingsPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "Subline",
-        SettingsFileName);
-
-    private static AppLanguage? ReadStoredLanguage()
-    {
-        try
-        {
-            if (!File.Exists(SettingsPath))
-            {
-                return null;
-            }
-
-            var json = File.ReadAllText(SettingsPath).TrimStart('\uFEFF');
-            var settings = JsonSerializer.Deserialize<AppSettings>(json, SettingsJsonOptions);
-            return settings?.Language is { Length: > 0 } language
-                ? AppLanguageExtensions.FromCulture(language)
-                : null;        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            return null;
-        }
-    }
-
-    private static void SaveLanguage(AppLanguage language)
-    {
-        try
-        {
-            var directory = Path.GetDirectoryName(SettingsPath);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            using var stream = File.Create(SettingsPath);
-            JsonSerializer.Serialize(stream, new AppSettings { Language = language.ToCultureName() }, SettingsJsonOptions);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // 写入失败只影响下次启动的语言，不阻塞当前切换。
-        }
-    }
-
-    private sealed class AppSettings
-    {
-        public string? Language { get; set; }
-    }
 }

@@ -56,6 +56,37 @@ public sealed class FileDialogService : IDialogService
         return paths;
     }
 
+    public async Task<string?> PickExecutableAsync(string title, CancellationToken cancellationToken = default)
+    {
+        var topLevel = ResolveTopLevel();
+        if (topLevel?.StorageProvider is not { CanOpen: true } storage)
+        {
+            return null;
+        }
+
+        var patterns = OperatingSystem.IsWindows() ? new List<string> { "*.exe" } : new List<string> { "*" };
+        var options = new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType(_localizer["Picker.Executable"])
+                {
+                    Patterns = patterns
+                }
+            }
+        };
+
+        var files = await storage.OpenFilePickerAsync(options).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested || files.Count == 0)
+        {
+            return null;
+        }
+
+        return files[0].TryGetLocalPath();
+    }
+
     private static TopLevel? ResolveTopLevel()
     {
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
