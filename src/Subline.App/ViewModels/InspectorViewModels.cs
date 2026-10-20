@@ -117,6 +117,7 @@ public sealed partial class RangeFieldViewModel : ParamFieldViewModel
         => Owner.ApplyParam(Key, Math.Round(value).ToString(CultureInfo.InvariantCulture));
 }
 
+
 public sealed partial class SegmentViewModel : ObservableObject
 {
     private readonly SegmentsFieldViewModel _field;
@@ -183,6 +184,7 @@ public sealed partial class SegmentsFieldViewModel : ParamFieldViewModel
 public sealed partial class ParamSectionViewModel : ObservableObject
 {
     private readonly MainViewModel _owner;
+    private bool _syncing;
 
     [ObservableProperty]
     private bool _isEnabled;
@@ -192,23 +194,48 @@ public sealed partial class ParamSectionViewModel : ObservableObject
         _owner = owner;
         OpKey = definition.OpKey;
         Label = owner.Localize(definition.LabelKey);
+        IsAdvanced = definition.IsAdvanced;
         _isEnabled = isEnabled;
         Fields = new ObservableCollection<ParamFieldViewModel>();
     }
 
     public string OpKey { get; }
     public string Label { get; }
+    public bool IsAdvanced { get; }
+    public bool IsToggleVisible => !IsAdvanced;
     public ObservableCollection<ParamFieldViewModel> Fields { get; }
 
     public bool IsOff => !IsEnabled;
     public double FieldsOpacity => IsEnabled ? 1 : 0.32;
     public string StateText => IsEnabled ? _owner.Localize("Opt.On") : _owner.Localize("Opt.Off");
 
+    public void SetEnabledSilently(bool value)
+    {
+        if (IsEnabled == value)
+        {
+            return;
+        }
+
+        _syncing = true;
+        try
+        {
+            IsEnabled = value;
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
     partial void OnIsEnabledChanged(bool value)
     {
         OnPropertyChanged(nameof(IsOff));
         OnPropertyChanged(nameof(FieldsOpacity));
         OnPropertyChanged(nameof(StateText));
-        _owner.ApplyOp(OpKey, value);
+
+        if (!_syncing)
+        {
+            _owner.ApplyOp(OpKey, value, this);
+        }
     }
 }

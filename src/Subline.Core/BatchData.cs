@@ -37,6 +37,27 @@ public static class BatchData
         Set(video, "audioFormat", "WAV");
         Set(video, "sampleRate", "16000 Hz");
         Set(video, "channels", "单声道");
+        Set(video, "profile", "auto");
+        Set(video, "level", "auto");
+        Set(video, "pixFmt", "auto");
+        Set(video, "rateControl", "crf");
+        Set(video, "bitrate", string.Empty);
+        Set(video, "maxrate", string.Empty);
+        Set(video, "bufsize", string.Empty);
+        Set(video, "gop", string.Empty);
+        Set(video, "bframes", string.Empty);
+        Set(video, "fps", "auto");
+
+        Set(video, "scaleFilter", "lanczos");
+        Set(video, "crop", "none");
+        Set(video, "colorPrimaries", "auto");
+        Set(video, "colorTransfer", "auto");
+        Set(video, "colorMatrix", "auto");
+        Set(video, "colorRange", "auto");
+        Set(video, "videoAudioCodec", "aac");
+        Set(video, "videoAudioBitrate", "192");
+        Set(video, "videoAudioChannels", "keep");
+        Set(video, "subtitleMode", "copy");
         video.Segments.Add(new SegmentRange("00:00:10", "00:00:42"));
         video.Segments.Add(new SegmentRange("00:02:15", "00:02:58"));
 
@@ -52,6 +73,14 @@ public static class BatchData
         Set(audio, "asrLang", "中文");
         Set(audio, "vad", "开启");
         Set(audio, "maxLine", "中文 22 字");
+        Set(audio, "audioBitrate", "320");
+        Set(audio, "bitDepth", "auto");
+        Set(audio, "channelLayout", "keep");
+        Set(audio, "sampleFmt", "auto");
+        Set(audio, "truePeak", "-1.5");
+        Set(audio, "lra", "11");
+        Set(audio, "highpass", "off");
+        Set(audio, "limiter", "off");
         audio.Segments.Add(new SegmentRange("00:00:05", "00:00:35"));
 
         var subtitle = new ParameterSet();

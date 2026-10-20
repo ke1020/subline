@@ -28,6 +28,8 @@ public sealed partial class QueueStepViewModel : ObservableObject
         _labelArgs = labelArgs;
     }
 
+    public string LabelKey => _labelKey;
+
     public string Label => _owner.Localize(_labelKey, _labelArgs);
 
     public string ChipText => Status switch

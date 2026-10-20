@@ -109,6 +109,11 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
         Chips.Clear();
         foreach (var section in ParamSchema.For(Type))
         {
+            if (section.IsAdvanced)
+            {
+                continue;
+            }
+
             var isOn = Overrides.Ops.TryGetValue(section.OpKey, out var overridden)
                 ? overridden
                 : group.Ops.GetValueOrDefault(section.OpKey);

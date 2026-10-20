@@ -1,0 +1,405 @@
+using System.Globalization;
+
+namespace Subline.Core;
+
+public static class MediaParameterValues
+{
+    public const string ContainerMp4 = "MP4";
+    public const string ContainerMkv = "MKV";
+    public const string ContainerMov = "MOV";
+    public const string ContainerMxf = "MXF";
+
+    public const string VideoH264Nvenc = "H.264 · NVENC（硬件）";
+    public const string VideoH265Nvenc = "H.265 · NVENC（硬件）";
+    public const string VideoH264Software = "H.264 · libx264（软件）";
+    public const string VideoH265Software = "H.265 · libx265（软件）";
+    public const string VideoProRes = "ProRes 422";
+    public const string VideoProResHq = "ProRes 422 HQ";
+    public const string VideoProRes4444 = "ProRes 4444";
+    public const string VideoDnxHrSq = "DNxHR SQ";
+    public const string VideoDnxHrHq = "DNxHR HQ";
+    public const string VideoFfv1 = "FFV1（无损）";
+
+    public const string QualityHigh = "高（CRF 18）";
+    public const string QualityBalanced = "均衡（CRF 23）";
+    public const string QualitySmall = "小体积（CRF 28）";
+
+    public const string ScaleOriginal = "保持原始";
+    public const string Scale4k = "3840×2160";
+    public const string Scale1440p = "2560×1440";
+    public const string Scale1080 = "1920×1080";
+    public const string Scale720 = "1280×720";
+    public const string ScalePortrait1080 = "1080×1920（竖屏）";
+    public const string ScalePortrait720 = "720×1280（竖屏）";
+
+    public const string FormatWav = "WAV";
+    public const string FormatFlac = "FLAC";
+    public const string FormatMp3 = "MP3 320k";
+    public const string FormatAac = "AAC";
+    public const string FormatAlac = "ALAC";
+    public const string FormatAiff = "AIFF";
+
+    public const string SampleRate16k = "16000 Hz";
+    public const string SampleRate22050 = "22050 Hz";
+    public const string SampleRate32k = "32000 Hz";
+    public const string SampleRate441k = "44100 Hz";
+    public const string SampleRate48k = "48000 Hz";
+    public const string SampleRate96k = "96000 Hz";
+
+    public const string Mono = "单声道";
+    public const string Stereo = "立体声";
+
+    public const string NormalizeOn = "开启（-16 LUFS）";
+    public const string Normalize14 = "开启（-14 LUFS）";
+    public const string Normalize23 = "开启（-23 LUFS / EBU R128）";
+    public const string Off = "关闭";
+
+    public const string Auto = "auto";
+
+    public const string OpTranscode = "transcode";
+    public const string OpExtractSegments = "extractSegments";
+    public const string OpExtractAudio = "extractAudio";
+}
+
+public static class MediaParameterResolver
+{
+    public static bool IsEnabled(ParameterSet group, FileOverrides? overrides, string opKey)
+        => overrides is not null && overrides.Ops.TryGetValue(opKey, out var overridden)
+            ? overridden
+            : group.Ops.GetValueOrDefault(opKey);
+
+    public static string Value(ParameterSet group, FileOverrides? overrides, string key)
+    {
+        if (overrides is not null && overrides.Values.TryGetValue(key, out var overridden))
+        {
+            return overridden;
+        }
+
+        return group.Values.GetValueOrDefault(key, string.Empty);
+    }
+
+    public static IReadOnlyList<SegmentRange> Segments(ParameterSet group, FileOverrides? overrides)
+        => overrides?.Segments ?? group.Segments;
+
+    public static VideoTranscodeSettings ResolveVideo(ParameterSet group, FileOverrides? overrides)
+    {
+        var encoder = Value(group, overrides, "vcodec") switch
+        {
+            MediaParameterValues.VideoH265Nvenc => VideoEncoderKind.HevcNvenc,
+            MediaParameterValues.VideoH264Software => VideoEncoderKind.H264Software,
+            MediaParameterValues.VideoH265Software => VideoEncoderKind.HevcSoftware,
+            MediaParameterValues.VideoProRes => VideoEncoderKind.ProRes422,
+            MediaParameterValues.VideoProResHq => VideoEncoderKind.ProRes422Hq,
+            MediaParameterValues.VideoProRes4444 => VideoEncoderKind.ProRes4444,
+            MediaParameterValues.VideoDnxHrSq => VideoEncoderKind.DnxHrSq,
+            MediaParameterValues.VideoDnxHrHq => VideoEncoderKind.DnxHrHq,
+            MediaParameterValues.VideoFfv1 => VideoEncoderKind.Ffv1,
+            _ => VideoEncoderKind.H264Nvenc
+        };
+
+        var extension = encoder switch
+        {
+            VideoEncoderKind.ProRes422 or VideoEncoderKind.ProRes422Hq or VideoEncoderKind.ProRes4444 => "mov",
+            VideoEncoderKind.DnxHrSq or VideoEncoderKind.DnxHrHq => "mxf",
+            VideoEncoderKind.Ffv1 => "mkv",
+            _ => Value(group, overrides, "container") switch
+            {
+                MediaParameterValues.ContainerMkv => "mkv",
+                MediaParameterValues.ContainerMov => "mov",
+                MediaParameterValues.ContainerMxf => "mxf",
+                _ => "mp4"
+            }
+        };
+
+        var crf = Value(group, overrides, "quality") switch
+        {
+            MediaParameterValues.QualityHigh => 18,
+            MediaParameterValues.QualitySmall => 28,
+            _ => 23
+        };
+
+        var (width, height) = Value(group, overrides, "scale") switch
+        {
+            MediaParameterValues.Scale4k => (3840, 2160),
+            MediaParameterValues.Scale1440p => (2560, 1440),
+            MediaParameterValues.Scale1080 => (1920, 1080),
+            MediaParameterValues.Scale720 => (1280, 720),
+            MediaParameterValues.ScalePortrait1080 => (1080, 1920),
+            MediaParameterValues.ScalePortrait720 => (720, 1280),
+            _ => ((int?)null, (int?)null)
+        };
+
+        var rateControl = Value(group, overrides, "rateControl") switch
+        {
+            "vbr" => VideoRateControl.Vbr,
+            "cbr" => VideoRateControl.Cbr,
+            "lossless" => VideoRateControl.Lossless,
+            _ => VideoRateControl.Crf
+        };
+
+        var pixelFormat = NonAuto(Value(group, overrides, "pixFmt"));
+        var profile = NonAuto(Value(group, overrides, "profile"));
+        var level = NonAuto(Value(group, overrides, "level"));
+
+        if (profile is "high10" && pixelFormat is null)
+        {
+            pixelFormat = "yuv420p10le";
+        }
+        else if (profile is "high422" && pixelFormat is null)
+        {
+            pixelFormat = "yuv422p10le";
+        }
+        else if (profile is "high444" && pixelFormat is null)
+        {
+            pixelFormat = "yuv444p10le";
+        }
+        else if (profile is "main10" or "main422-10" && pixelFormat is null)
+        {
+            pixelFormat = "yuv420p10le";
+        }
+
+        var gopSize = ParsePositiveInt(Value(group, overrides, "gop"));
+        var bFrames = ParseInt(Value(group, overrides, "bframes"));
+        var frameRate = ParseDouble(Value(group, overrides, "fps"));
+        var scaleFilter = Value(group, overrides, "scaleFilter") is { Length: > 0 } filter and not "off"
+            ? filter
+            : null;
+        var cropFilter = CropPreset(Value(group, overrides, "crop"));
+
+        var videoAudioCodec = Value(group, overrides, "videoAudioCodec") switch
+        {
+            "ac3" => VideoAudioCodec.Ac3,
+            "pcm16" => VideoAudioCodec.Pcm16,
+            "pcm24" => VideoAudioCodec.Pcm24,
+            "copy" => VideoAudioCodec.Copy,
+            _ => VideoAudioCodec.Aac
+        };
+
+        var videoAudioBitrate = ParsePositiveInt(Value(group, overrides, "videoAudioBitrate")) ?? 192;
+        var videoAudioChannels = ParsePositiveInt(Value(group, overrides, "videoAudioChannels")) ?? 0;
+
+        var fastStart = Value(group, overrides, "faststart") switch
+        {
+            "on" => true,
+            "off" => false,
+            _ => (bool?)null
+        };
+
+        var subtitles = Value(group, overrides, "subtitleMode") == "remove"
+            ? SubtitleTrackMode.Remove
+            : SubtitleTrackMode.Copy;
+
+        return new VideoTranscodeSettings(
+            extension,
+            encoder,
+            crf,
+            width,
+            height,
+            rateControl,
+            ParseBitrateKbps(Value(group, overrides, "bitrate")),
+            ParseBitrateKbps(Value(group, overrides, "maxrate")),
+            ParseBitrateKbps(Value(group, overrides, "bufsize")),
+            profile,
+            level,
+            pixelFormat,
+            gopSize,
+            bFrames,
+            frameRate,
+            scaleFilter,
+            cropFilter,
+            NonAuto(Value(group, overrides, "colorPrimaries")),
+            NonAuto(Value(group, overrides, "colorTransfer")),
+            NonAuto(Value(group, overrides, "colorMatrix")),
+            NonAuto(Value(group, overrides, "colorRange")),
+            fastStart,
+            new VideoAudioSettings(videoAudioCodec, videoAudioBitrate, videoAudioChannels),
+            subtitles);
+    }
+
+    public static AudioEncodingSettings ResolveAudio(ParameterSet group, FileOverrides? overrides, bool isVideo)
+    {
+        var formatKey = isVideo ? "audioFormat" : "format";
+        var format = Value(group, overrides, formatKey) switch
+        {
+            MediaParameterValues.FormatFlac => AudioFormatKind.Flac,
+            MediaParameterValues.FormatMp3 => AudioFormatKind.Mp3,
+            MediaParameterValues.FormatAac => AudioFormatKind.Aac,
+            MediaParameterValues.FormatAlac => AudioFormatKind.Alac,
+            MediaParameterValues.FormatAiff => AudioFormatKind.Aiff,
+            _ => AudioFormatKind.Wav
+        };
+
+        var sampleRate = Value(group, overrides, "sampleRate") switch
+        {
+            MediaParameterValues.SampleRate22050 => 22050,
+            MediaParameterValues.SampleRate32k => 32000,
+            MediaParameterValues.SampleRate441k => 44100,
+            MediaParameterValues.SampleRate48k => 48000,
+            MediaParameterValues.SampleRate96k => 96000,
+            _ => 16000
+        };
+
+        var normalized = Value(group, overrides, "normalize");
+        var normalize = !isVideo && normalized.StartsWith("开启", StringComparison.Ordinal);
+        var loudnessTarget = normalized switch
+        {
+            MediaParameterValues.Normalize14 => -14,
+            MediaParameterValues.Normalize23 => -23,
+            _ => -16
+        };
+
+        var layout = Value(group, overrides, "channelLayout") is { } value and not "keep" and not ""
+            ? value
+            : null;
+
+        var channels = layout switch
+        {
+            "mono" => 1,
+            "stereo" => 2,
+            "5.1" => 6,
+            "7.1" => 8,
+            _ => Value(group, overrides, "channels") == MediaParameterValues.Stereo ? 2 : 1
+        };
+
+        var bitDepth = ParsePositiveInt(Value(group, overrides, "bitDepth"));
+        var sampleFormat = NonAuto(Value(group, overrides, "sampleFmt"));
+        var truePeak = ParseSignedDouble(Value(group, overrides, "truePeak"));
+        var lra = ParsePositiveInt(Value(group, overrides, "lra"));
+        var highPass = ParsePositiveInt(Value(group, overrides, "highpass"));
+        var limiter = Value(group, overrides, "limiter") == "on";
+
+        return new AudioEncodingSettings(
+            format,
+            sampleRate,
+            channels,
+            normalize,
+            ParsePositiveInt(Value(group, overrides, "audioBitrate")),
+            bitDepth,
+            layout,
+            sampleFormat,
+            loudnessTarget,
+            truePeak,
+            lra,
+            highPass,
+            limiter);
+    }
+
+    public static bool TryParseTimecode(string? text, out TimeSpan value)
+    {
+        value = TimeSpan.Zero;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var trimmed = text.Trim();
+
+        if (TimeSpan.TryParse(trimmed, CultureInfo.InvariantCulture, out var parsed))
+        {
+            value = parsed;
+            return parsed >= TimeSpan.Zero;
+        }
+
+        var parts = trimmed.Split(':');
+        if (parts.Length is 2 or 3 && TryParseParts(parts, out var fromParts))
+        {
+            value = fromParts;
+            return fromParts >= TimeSpan.Zero;
+        }
+
+        if (double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && seconds >= 0)
+        {
+            value = TimeSpan.FromSeconds(seconds);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static string? NonAuto(string? value)
+        => string.IsNullOrWhiteSpace(value) || value == MediaParameterValues.Auto ? null : value;
+
+    private static string? CropPreset(string? value) => value switch
+    {
+        "9:16" => "crop=ih*9/16:ih",
+        "1:1" => "crop=min(iw\\,ih):min(iw\\,ih)",
+        "4:5" => "crop=min(iw\\,ih*4/5):min(ih\\,iw*5/4)",
+        "21:9" => "crop=min(iw\\,ih*21/9):min(ih\\,iw*9/21)",
+        _ => null
+    };
+
+    private static int? ParsePositiveInt(string? text)
+    {
+        var value = ParseInt(text);
+        return value is > 0 ? value : null;
+    }
+
+    private static int? ParseInt(string? text)
+        => int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+    private static double? ParseDouble(string? text)
+        => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) && value > 0
+            ? value
+            : null;
+
+    private static double? ParseSignedDouble(string? text)
+        => double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
+            ? value
+            : null;
+
+    public static int? ParseBitrateKbps(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        var trimmed = text.Trim();
+        var multiplier = 1d;
+
+        if (trimmed.EndsWith('M') || trimmed.EndsWith('m'))
+        {
+            multiplier = 1000;
+            trimmed = trimmed[..^1];
+        }
+        else if (trimmed.EndsWith('K') || trimmed.EndsWith('k'))
+        {
+            trimmed = trimmed[..^1];
+        }
+
+        if (!double.TryParse(trimmed, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || value <= 0)
+        {
+            return null;
+        }
+
+        return (int)Math.Round(value * multiplier);
+    }
+
+    private static bool TryParseParts(string[] parts, out TimeSpan value)
+    {
+        value = TimeSpan.Zero;
+
+        var hours = 0;
+        var minutes = 0;
+        if (parts.Length == 3)
+        {
+            if (!int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out hours) ||
+                !int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out minutes))
+            {
+                return false;
+            }
+        }
+        else if (!int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out minutes))
+        {
+            return false;
+        }
+
+        if (!double.TryParse(parts[^1], NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds))
+        {
+            return false;
+        }
+
+        value = TimeSpan.FromSeconds(hours * 3600d + minutes * 60d + seconds);
+        return true;
+    }
+}

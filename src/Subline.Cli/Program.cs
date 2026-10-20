@@ -76,7 +76,7 @@ static async Task<int> PlanAsync(IServiceProvider provider, Dictionary<string, s
         int.TryParse(options.GetValueOrDefault("sample-rate"), out var rate) ? rate : 16000,
         int.TryParse(options.GetValueOrDefault("channels"), out var channels) ? channels : 1);
 
-    var arguments = FfmpegArgumentBuilder.Build(plan);
+    var arguments = FFmpegArgumentBuilder.Build(plan);
     Console.WriteLine($"plan   : {kind}");
     Console.WriteLine($"args   : {string.Join(' ', arguments)}");
 

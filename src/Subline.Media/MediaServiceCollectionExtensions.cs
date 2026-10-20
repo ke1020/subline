@@ -14,7 +14,10 @@ public static class MediaServiceCollectionExtensions
         services.AddSingleton(options);
         services.AddSingleton<IFFmpegLocator, FFmpegLocator>();
         services.AddSingleton<IFFmpegRunner, FFmpegRunner>();
+        services.AddSingleton<IFFmpegEncoderCatalog, FFmpegEncoderCatalog>();
         services.AddSingleton<IMediaProbe, FFprobeService>();
+        services.AddSingleton<IMediaJobPlanner, MediaJobPlanner>();
+        services.AddSingleton<IMediaProcessor, MediaProcessor>();
         return services;
     }
 }

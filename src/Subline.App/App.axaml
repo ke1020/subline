@@ -995,6 +995,15 @@
             <Setter Property="Height" Value="18" />
         </Style>
 
+
+        <Style Selector="TextBlock.adv-title">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+            <Setter Property="LetterSpacing" Value="0.4" />
+            <Setter Property="Margin" Value="0,3,0,3" />
+        </Style>
+
         <Style Selector="TextBox.seg-input">
             <Setter Property="MinHeight" Value="24" />
             <Setter Property="Height" Value="24" />

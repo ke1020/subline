@@ -33,6 +33,7 @@
             </StackPanel>
         </DataTemplate>
 
+
         <DataTemplate DataType="{x:Type vm:RangeFieldViewModel}" x:DataType="vm:RangeFieldViewModel">
             <StackPanel Margin="0,0,0,9">
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
@@ -425,9 +426,14 @@
                                                 <StackPanel>
                                                     <Grid ColumnDefinitions="*,Auto">
                                                         <CheckBox Classes="op-toggle" Content="{Binding Label}"
+                                                                  IsVisible="{Binding IsToggleVisible}"
                                                                   IsChecked="{Binding IsEnabled, Mode=TwoWay}" />
+                                                        <TextBlock Text="{Binding Label}" Classes="adv-title"
+                                                                   IsVisible="{Binding IsAdvanced}"
+                                                                   VerticalAlignment="Center" />
                                                         <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="10"
                                                                    Foreground="{DynamicResource Dim2Brush}"
+                                                                   IsVisible="{Binding IsToggleVisible}"
                                                                    VerticalAlignment="Center" />
                                                     </Grid>
                                                     <StackPanel Margin="0,11,0,0" Spacing="9"

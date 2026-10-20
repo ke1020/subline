@@ -600,6 +600,22 @@ public interface IDialogService
 - `ISettingsStore` MUST 在 `App.axaml.cs` 中**先于**其他服务构造并注册，因为 `Localizer` 与 `AddSublineMedia(o => ...)` 的选项初始化都依赖 `Current`。
 - 需要「立即生效」的配置（如 ffmpeg 路径）MUST 写回 `Current` 并调用 `Save()`，同时同步到 Options 对象（`FfmpegOptions.FfmpegPath`）并调用 `IFFmpegLocator.Reset()` 清缓存。
 
+### 11.5 媒体执行链路（Subline 项目约定）
+
+- 队列真正执行时 MUST 走 `IMediaJobPlanner`（`MediaJobPlan`）+ `IMediaProcessor`，**禁止**在 ViewModel 里拼 ffmpeg 参数或调 `Process`。
+- `IMediaJobPlanner.CreatePlan(type, sourcePath, group, overrides)` 只做参数解析与输出路径编排；`Subtitle` 或空 `SourcePath` 返回 `null`，此时 ViewModel 走 `RunSimulatedAsync` 保留演示数据的模拟进度。
+- 输出目录 MUST 为源文件同目录下的 `Subline/`（`MediaJobPlanner.ResolveOutputDirectory`），无目录时回落 `MyVideos`；命名 `{stem}_transcode.{ext}`、`{stem}_part{N}.{ext}`，抽音为 `{stem}.{audioExt}`。
+- **截取片段 MUST 重新编码**（携带 `Video`/`Audio` 设置时不得用 `-c copy`）：`-c copy` 会从最近关键帧起切导致时长漂移，且源/目标容器音频不兼容时直接报 `Invalid audio stream`。
+- `-ss` MUST 放在 `-i` 之前，配合 `-t`，`TargetDuration` 用于进度加权。
+- `FFmpegArgumentBuilder` 的 `CommonPrefix` MUST 含 `-progress pipe:1 -nostats`，否则 `FFmpegProgress` 收不到进度。
+- `FFmpegEncoderCatalog` 仅凭 `-encoders` 判断硬件可用并不可靠（无驱动的机器也会列出 `h264_nvenc`）：`MediaProcessor` MUST 在硬件编码失败时用软件编码器（`H264Software`/`HevcSoftware`）重试同一 `MediaJobStep`。
+- `MediaProcessor` 取消 MUST 返回 `MediaJobResult(Canceled: true)`（不抛异常），失败时 MUST 删除半成品文件。
+- 参数面板只暴露**常见需求**：视频为输出格式 / 编码器 / 质量 / 分辨率 / 帧率 / 裁剪 / 音频编码 / 音频码率 / 字幕轨，再加片段与抽音；音频为格式 / 采样率 / 声道 / 响度 / 码率，再加片段与转写。MUST NOT 在 `ParamSchema` 中加 profile、level、pixel format、GOP、B 帧、色彩/HDR、位深、真峰值、limiter 等专业项，也不暴露 faststart（MP4/MOV 默认开启）。
+- 专业能力保留在 `MediaJobPlan` + `MediaParameterResolver` 层（`profile`/`level`/`pixFmt`/`rateControl`/`bitrate`/`maxrate`/`bufsize`/`gop`/`bframes`/`scaleFilter`/`color*`/`bitDepth`/`channelLayout`/`sampleFmt`/`truePeak`/`lra`/`highpass`/`limiter` 仍可解析，未配置时全部走 auto）。UI 不暴露不等于参数失效，扩展时必须先改 Schema 再谈 UI。
+- 容器由编码器强制：ProRes → `mov`、DNxHR → `mxf`、FFV1 → `mkv`，忽略用户选择的容器；MXF 容器 MUST 带 `-sn`。
+- 码率单位：`ParseBitrateKbps` 中 `M` = 1000 kbps、`k` = 1 kbps；CBR/VBR 未填码率时回落 CRF，不得默认塞 6000k。
+- HEVC level 走 `-x265-params level-idc=`（仅 libx265）；`hevc_nvenc` 走 `-level`，且 HDR 的 `hdr-opt` 只对 libx265 生效。
+
 ---
 
 ## 12. 自定义控件
@@ -806,8 +822,12 @@ AI 在生成或修改代码时 MUST 遵守：
 | 脚本里 `mouse_event` 点击 UI 无反应（连侧栏按钮都点不动） | 合成鼠标事件在此环境不可靠，且 Avalonia 未暴露按钮 `Name` | 走 UIA `InvokePattern`：XAML 加 `AutomationProperties.Name`，脚本 `AutomationElement.FromHandle(hwnd)` → `ControlType.Button` → 匹配 `Name` → `Invoke()` |
 | `powershell -File xxx.ps1` 从 bash 调用后无任何输出、也无副作用 | 该 shell 对「脚本内 `Start-Process` 启动 GUI 进程」与部分多行/heredoc 命令会整条丢弃（间歇性） | 应用进程用 `explorer.exe "<exe>"` 分离启动；截图拆成独立 `cap-attach.ps1`（只附加已有窗口，不 spawn）；再把 `& script.ps1` 包一层 `run-*.ps1` 并用 `*>&1 \\| Out-File` 落日志后读文件 |
 | 想同时设置语言和停留 tab 后截图 | 旧的截图脚本只写 `language`，会把 `preferencesTab` 抹掉 | 截图脚本 MUST 支持 `-PreferencesTab`（或直接 `printf` 写完整 `settings.json`），否则重启后 tab 回落到 general |
+| 命令"没报错也没结果"，反复重试偶发成功 | 判断方式错误：靠 stdout 判断成败，而该层对 spawn GUI 的脚本会整条丢弃 | 判据是**副作用**：目标文件是否生成。无 stdout 且无文件 = 命令没执行，改用 `explorer.exe` 启动 + 独立 attach 脚本 |
+| `-encoders` 列出了 `h264_nvenc`，实际编码报 `Terminating thread with return code -22` | 无 NVIDIA 驱动/显卡时 ffmpeg 仍会列出硬件编码器 | 硬件编码失败必须回退软件编码器重试（见 11.5），不可只依赖编码器列表判断可用性 |
+| 截取片段用 `-c copy`，目标 1.5s 实际输出 2.5s，或报 `Invalid audio stream` | `-c copy` 从最近关键帧起切，且不校验目标容器音频兼容性 | 片段截取 MUST 按目标设置重新编码，`-ss` 放在 `-i` 之前并配 `-t` |
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。
+> Windows 截图验收链路的完整根因分层与可复用脚本见 `.ai/troubleshooting/windows-ui-screenshot-pipeline.md`。
 
 ### 18.2 提交前自检清单
 

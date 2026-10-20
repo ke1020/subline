@@ -19,6 +19,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IUiDispatcher _dispatcher;
     private readonly IDialogService _dialogs;
     private readonly IMediaProbe _probe;
+    private readonly IMediaJobPlanner _jobPlanner;
+    private readonly IMediaProcessor _mediaProcessor;
     private readonly Localizer _localizer;
     private readonly FfmpegOptions _ffmpegOptions;
     private readonly IFFmpegLocator _ffmpegLocator;
@@ -30,6 +32,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private int _nextFileId;
 
     private CancellationTokenSource? _toastCts;
+    private CancellationTokenSource? _runCts;
+    private Task? _runLoop;
     private BatchFileType _currentType = BatchFileType.Video;
     private bool _syncingSelection;
     private bool _syncingCheckAll;
@@ -115,11 +119,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string? _ffmpegVersion;
 
     public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe,
+        IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
         _probe = probe;
+        _jobPlanner = jobPlanner;
+        _mediaProcessor = mediaProcessor;
         _localizer = localizer;
         _ffmpegOptions = ffmpegOptions;
         _ffmpegLocator = ffmpegLocator;
@@ -389,7 +396,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnParamsEdited();
     }
 
-    public void ApplyOp(string opKey, bool enabled)
+    public void ApplyOp(string opKey, bool enabled, ParamSectionViewModel? source = null)
     {
         if (IsFileMode && ActiveFile is not null)
         {
@@ -398,6 +405,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         else
         {
             _groupParams[_currentType].Ops[opKey] = enabled;
+        }
+
+        foreach (var section in Sections)
+        {
+            if (!ReferenceEquals(section, source) && section.OpKey == opKey)
+            {
+                section.SetEnabledSilently(enabled);
+            }
         }
 
         OnParamsEdited();
@@ -492,6 +507,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         QueueRunning = !QueueRunning;
+        if (!QueueRunning)
+        {
+            _runCts?.Cancel();
+        }
+
         ShowToast(QueueRunning ? Localize("Toast.QueueStarted") : Localize("Toast.QueuePaused"));
         NowTask = CurrentTask;
         RefreshQueueRows();
@@ -1024,71 +1044,290 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var current = CurrentTask;
-        if (current is null)
+        if (_runLoop is { IsCompleted: false })
         {
-            current = _queue.FirstOrDefault(q => q.Status == BatchStatus.Pending);
-            if (current is null)
-            {
-                NotifyMini();
-                return;
-            }
-
-            current.Status = BatchStatus.Running;
-            for (var i = 0; i < current.Steps.Count; i++)
-            {
-                current.Steps[i].Status = i == 0 ? QueueStepStatus.Running : QueueStepStatus.Pending;
-                current.Steps[i].Progress = 0;
-            }
-
-            var next = FindFile(current.FileId);
-            if (next is not null)
-            {
-                next.Status = BatchStatus.Running;
-                next.Progress = 0;
-            }
-
-            NowTask = current;
-            RefreshQueueRows();
-            UpdateQueueHint();
-        }
-
-        var step = current.Steps.FirstOrDefault(s => s.Status == QueueStepStatus.Running);
-        if (step is null)
-        {
-            FinishTask(current);
             return;
         }
 
-        step.Progress = Math.Min(100, step.Progress + 2 + Random.Shared.NextDouble() * 4.5);
-
-        if (step.Progress >= 100)
+        var next = _queue.FirstOrDefault(q => q.Status == BatchStatus.Pending);
+        if (next is null)
         {
-            step.Progress = 100;
-            step.Status = QueueStepStatus.Done;
-
-            var following = current.Steps.FirstOrDefault(s => s.Status == QueueStepStatus.Pending);
-            if (following is null)
-            {
-                FinishTask(current);
-                return;
-            }
-
-            following.Status = QueueStepStatus.Running;
+            NotifyMini();
+            return;
         }
 
-        current.Progress = Math.Round(current.Steps.Average(s => s.Status == QueueStepStatus.Done ? 100 : s.Progress));
-        current.Refresh();
+        _runCts?.Dispose();
+        _runCts = new CancellationTokenSource();
+        _runLoop = RunTaskAsync(next, _runCts.Token);
+    }
 
-        var file = FindFile(current.FileId);
+    private async Task RunTaskAsync(QueueTaskViewModel task, CancellationToken cancellationToken)
+    {
+        BeginTask(task);
+
+        try
+        {
+            var file = FindFile(task.FileId);
+            var plan = file?.SourcePath is { Length: > 0 } sourcePath
+                ? _jobPlanner.CreatePlan(file.Type, sourcePath, _groupParams[file.Type], file.Overrides)
+                : null;
+
+            if (plan is null)
+            {
+                await RunSimulatedAsync(task, cancellationToken).ConfigureAwait(true);
+            }
+            else
+            {
+                await RunMediaAsync(task, plan, cancellationToken).ConfigureAwait(true);
+            }
+
+            if (task.Status == BatchStatus.Running)
+            {
+                FinishTask(task);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            ResetTask(task);
+        }
+        catch (Exception exception)
+        {
+            FailTask(task, exception.Message);
+        }
+        finally
+        {
+            _runLoop = null;
+            RefreshQueueRows();
+            UpdateQueueHint();
+            NotifyMini();
+        }
+    }
+
+    private void BeginTask(QueueTaskViewModel task)
+    {
+        task.Status = BatchStatus.Running;
+        for (var i = 0; i < task.Steps.Count; i++)
+        {
+            task.Steps[i].Status = i == 0 ? QueueStepStatus.Running : QueueStepStatus.Pending;
+            task.Steps[i].Progress = 0;
+        }
+
+        task.Progress = 0;
+
+        var file = FindFile(task.FileId);
         if (file is not null)
         {
             file.Status = BatchStatus.Running;
-            file.Progress = current.Progress;
+            file.Progress = 0;
+        }
+
+        NowTask = task;
+        RefreshQueueRows();
+        UpdateQueueHint();
+        NotifyMini();
+    }
+
+    private async Task RunSimulatedAsync(QueueTaskViewModel task, CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var step = task.Steps.FirstOrDefault(s => s.Status == QueueStepStatus.Running);
+            if (step is null)
+            {
+                var pending = task.Steps.FirstOrDefault(s => s.Status == QueueStepStatus.Pending);
+                if (pending is null)
+                {
+                    return;
+                }
+
+                pending.Status = QueueStepStatus.Running;
+                continue;
+            }
+
+            step.Progress = Math.Min(100, step.Progress + 2 + Random.Shared.NextDouble() * 4.5);
+            if (step.Progress >= 100)
+            {
+                step.Progress = 100;
+                step.Status = QueueStepStatus.Done;
+            }
+
+            task.Progress = Math.Round(task.Steps.Average(s => s.Status == QueueStepStatus.Done ? 100 : s.Progress));
+            task.Refresh();
+
+            var file = FindFile(task.FileId);
+            if (file is not null)
+            {
+                file.Progress = task.Progress;
+            }
+
+            NotifyMini();
+            OnPropertyChanged(nameof(QueueStatsText));
+
+            await Task.Delay(220, cancellationToken).ConfigureAwait(true);
+        }
+    }
+
+    private async Task RunMediaAsync(QueueTaskViewModel task, MediaJobPlan plan,
+        CancellationToken cancellationToken)
+    {
+        var map = BuildPlanStepMap(task, plan);
+        var progress = new Progress<MediaJobProgress>(value => ApplyJobProgress(task, map, value));
+
+        var result = await _mediaProcessor.ProcessAsync(plan, progress, cancellationToken).ConfigureAwait(true);
+
+        if (result.Canceled)
+        {
+            throw new OperationCanceledException(cancellationToken);
+        }
+
+        if (!result.Succeeded)
+        {
+            FailTask(task, SummarizeError(result.ErrorTail));
+        }
+    }
+
+    private static int[] BuildPlanStepMap(QueueTaskViewModel task, MediaJobPlan plan)
+    {
+        var map = new int[plan.Steps.Count];
+
+        for (var i = 0; i < plan.Steps.Count; i++)
+        {
+            var key = plan.Steps[i].Kind switch
+            {
+                MediaStepKind.VideoTranscode => "Step.VideoTranscode",
+                MediaStepKind.AudioTranscode => "Step.AudioTranscode",
+                MediaStepKind.ExtractAudio => "Step.ExtractAudio",
+                _ => "Step.Segments"
+            };
+
+            var index = 0;
+            for (var s = 0; s < task.Steps.Count; s++)
+            {
+                if (task.Steps[s].LabelKey == key)
+                {
+                    index = s;
+                    break;
+                }
+            }
+
+            map[i] = index;
+        }
+
+        return map;
+    }
+
+    private void ApplyJobProgress(QueueTaskViewModel task, int[] map, MediaJobProgress value)
+    {
+        if (map.Length == 0)
+        {
+            return;
+        }
+
+        var stepIndex = Math.Clamp(value.StepIndex, 0, map.Length - 1);
+        var target = map[stepIndex];
+
+        var groupTotal = map.Count(index => index == target);
+        var groupDone = 0;
+        for (var i = 0; i < stepIndex && i < map.Length; i++)
+        {
+            if (map[i] == target)
+            {
+                groupDone++;
+            }
+        }
+
+        for (var i = 0; i < task.Steps.Count; i++)
+        {
+            if (i < target)
+            {
+                task.Steps[i].Status = QueueStepStatus.Done;
+                task.Steps[i].Progress = 100;
+            }
+            else if (i == target)
+            {
+                task.Steps[i].Status = QueueStepStatus.Running;
+            }
+        }
+
+        var stepPercent = groupTotal > 0
+            ? (groupDone + Math.Clamp(value.StepPercent, 0, 100) / 100d) * 100 / groupTotal
+            : value.StepPercent;
+
+        task.Steps[target].Progress = Math.Clamp(stepPercent, 0, 100);
+        task.Progress = Math.Clamp(value.OverallPercent, 0, 100);
+        task.Refresh();
+
+        var file = FindFile(task.FileId);
+        if (file is not null)
+        {
+            file.Status = BatchStatus.Running;
+            file.Progress = task.Progress;
         }
 
         NotifyMini();
         OnPropertyChanged(nameof(QueueStatsText));
+    }
+
+    private void ResetTask(QueueTaskViewModel task)
+    {
+        task.Status = BatchStatus.Pending;
+        task.Progress = 0;
+
+        foreach (var step in task.Steps)
+        {
+            step.Status = QueueStepStatus.Pending;
+            step.Progress = 0;
+        }
+
+        var file = FindFile(task.FileId);
+        if (file is not null)
+        {
+            file.Status = BatchStatus.Pending;
+            file.Progress = 0;
+        }
+
+        RefreshQueue();
+    }
+
+    private void FailTask(QueueTaskViewModel task, string detail)
+    {
+        task.Status = BatchStatus.Failed;
+
+        foreach (var step in task.Steps.Where(s => s.Status == QueueStepStatus.Running))
+        {
+            step.Status = QueueStepStatus.Pending;
+        }
+
+        var file = FindFile(task.FileId);
+        if (file is not null)
+        {
+            file.Status = BatchStatus.Failed;
+        }
+
+        ShowToast(Localize("Toast.TaskFailed", task.Name, detail));
+        RefreshQueue();
+        NotifyGroupCounts();
+        UpdateQueueHint();
+    }
+
+    private string SummarizeError(string errorTail)
+    {
+        var lines = errorTail
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.Trim())
+            .Where(line => line.Length > 0)
+            .TakeLast(2)
+            .ToArray();
+
+        var text = string.Join(" / ", lines);
+        if (text.Length == 0)
+        {
+            return Localize("Meta.Unknown");
+        }
+
+        return text.Length > 160 ? text[..160] : text;
     }
 
     private void FinishTask(QueueTaskViewModel task)
@@ -1355,6 +1594,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                         isOverridden, field.Options, EffectiveValue(field.Key)),
                     ParamFieldKind.Range => new RangeFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, field.Minimum, field.Maximum, EffectiveRange(field.Key)),
+
                     _ => new SegmentsFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, EffectiveSegments(file))
                 });
@@ -1655,6 +1895,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _timer.Dispose();
         _toastCts?.Cancel();
         _toastCts?.Dispose();
+        _runCts?.Cancel();
+        _runCts?.Dispose();
     }
 
     private enum FfmpegStatus

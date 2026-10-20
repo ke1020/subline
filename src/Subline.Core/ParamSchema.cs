@@ -43,14 +43,21 @@ public sealed class ParamFieldDef
 public sealed class ParamSectionDef
 {
     public ParamSectionDef(string opKey, string labelKey, params ParamFieldDef[] fields)
+        : this(opKey, labelKey, false, fields)
+    {
+    }
+
+    public ParamSectionDef(string opKey, string labelKey, bool isAdvanced, params ParamFieldDef[] fields)
     {
         OpKey = opKey;
         LabelKey = labelKey;
+        IsAdvanced = isAdvanced;
         Fields = fields;
     }
 
     public string OpKey { get; }
     public string LabelKey { get; }
+    public bool IsAdvanced { get; }
     public IReadOnlyList<ParamFieldDef> Fields { get; }
 }
 
@@ -66,28 +73,54 @@ public static class ParamSchema
     private static readonly IReadOnlyList<ParamSectionDef> Video = new[]
     {
         new ParamSectionDef("transcode", "Param.Transcode",
-            Select("container", "Param.Container",
-                ("MP4", "MP4"), ("MKV", "MKV"), ("MOV", "MOV")),
+            Select("container", "Param.OutputFormat",
+                ("MP4", "MP4"), ("MKV", "MKV"), ("MOV", "MOV"), ("MXF", "Opt.ContainerMxf")),
             Select("vcodec", "Param.VideoCodec",
                 ("H.264 · NVENC（硬件）", "Opt.H264Nvenc"),
                 ("H.265 · NVENC（硬件）", "Opt.H265Nvenc"),
                 ("H.264 · libx264（软件）", "Opt.H264Libx264"),
-                ("ProRes 422", "Opt.ProRes422")),
+                ("H.265 · libx265（软件）", "Opt.H265Libx265"),
+                ("ProRes 422", "Opt.ProRes422"),
+                ("ProRes 422 HQ", "Opt.ProRes422Hq"),
+                ("ProRes 4444", "Opt.ProRes4444"),
+                ("DNxHR SQ", "Opt.DnxHrSq"),
+                ("DNxHR HQ", "Opt.DnxHrHq"),
+                ("FFV1（无损）", "Opt.Ffv1")),
             Select("quality", "Param.Quality",
                 ("高（CRF 18）", "Opt.HighQuality"),
                 ("均衡（CRF 23）", "Opt.Balanced"),
                 ("小体积（CRF 28）", "Opt.SmallSize")),
             Select("scale", "Param.Resolution",
                 ("保持原始", "Opt.KeepOriginal"),
+                ("3840×2160", "3840×2160"),
+                ("2560×1440", "2560×1440"),
                 ("1920×1080", "1920×1080"),
-                ("1280×720", "1280×720"))),
+                ("1280×720", "1280×720"),
+                ("1080×1920（竖屏）", "Opt.ScalePortrait1080"),
+                ("720×1280（竖屏）", "Opt.ScalePortrait720")),
+            Select("fps", "Param.FrameRate",
+                ("auto", "Opt.KeepOriginal"), ("24", "24"), ("25", "25"),
+                ("30", "30"), ("50", "50"), ("60", "60")),
+            Select("crop", "Param.Crop",
+                ("none", "Opt.KeepOriginal"), ("9:16", "Opt.Crop916"),
+                ("1:1", "Opt.Crop11"), ("4:5", "Opt.Crop45")),
+
+            Select("videoAudioCodec", "Param.VideoAudioCodec",
+                ("aac", "AAC"), ("ac3", "AC-3"), ("copy", "Opt.CopySource")),
+            Select("videoAudioBitrate", "Param.VideoAudioBitrate",
+                ("96", "96 kbps"), ("128", "128 kbps"), ("192", "192 kbps"),
+                ("256", "256 kbps"), ("320", "320 kbps")),
+            Select("subtitleMode", "Param.SubtitleTrack",
+                ("copy", "Opt.CopySource"), ("remove", "Opt.Remove"))),
         new ParamSectionDef("extractSegments", "Param.Segments",
             new ParamFieldDef("segments", "Param.SegmentList", ParamFieldKind.Segments)),
         new ParamSectionDef("extractAudio", "Param.ExtractAudio",
             Select("audioFormat", "Param.AudioFormat",
-                ("WAV", "WAV"), ("FLAC", "FLAC"), ("MP3 320k", "MP3 320k"), ("AAC", "AAC")),
+                ("WAV", "WAV"), ("FLAC", "FLAC"), ("MP3 320k", "MP3 320k"),
+                ("AAC", "AAC"), ("ALAC", "Opt.Alac"), ("AIFF", "Opt.Aiff")),
             Select("sampleRate", "Param.SampleRate",
-                ("16000 Hz", "16000 Hz"), ("44100 Hz", "44100 Hz"), ("48000 Hz", "48000 Hz")),
+                ("16000 Hz", "16000 Hz"), ("22050 Hz", "22050 Hz"), ("32000 Hz", "32000 Hz"),
+                ("44100 Hz", "44100 Hz"), ("48000 Hz", "48000 Hz"), ("96000 Hz", "96000 Hz")),
             Select("channels", "Param.Channels",
                 ("单声道", "Opt.Mono"), ("立体声", "Opt.Stereo")))
     };
@@ -96,13 +129,21 @@ public static class ParamSchema
     {
         new ParamSectionDef("transcode", "Param.Transcode",
             Select("format", "Param.OutputFormat",
-                ("WAV", "WAV"), ("FLAC", "FLAC"), ("MP3 320k", "MP3 320k"), ("AAC", "AAC")),
+                ("WAV", "WAV"), ("FLAC", "FLAC"), ("MP3 320k", "MP3 320k"),
+                ("AAC", "AAC"), ("ALAC", "Opt.Alac"), ("AIFF", "Opt.Aiff")),
             Select("sampleRate", "Param.SampleRate",
-                ("16000 Hz", "16000 Hz"), ("44100 Hz", "44100 Hz"), ("48000 Hz", "48000 Hz")),
+                ("16000 Hz", "16000 Hz"), ("22050 Hz", "22050 Hz"), ("32000 Hz", "32000 Hz"),
+                ("44100 Hz", "44100 Hz"), ("48000 Hz", "48000 Hz"), ("96000 Hz", "96000 Hz")),
             Select("channels", "Param.Channels",
                 ("单声道", "Opt.Mono"), ("立体声", "Opt.Stereo")),
             Select("normalize", "Param.Normalize",
-                ("开启（-16 LUFS）", "Opt.NormalizeOn"), ("关闭", "Opt.Off"))),
+                ("开启（-16 LUFS）", "Opt.NormalizeOn"),
+                ("开启（-14 LUFS）", "Opt.Normalize14"),
+                ("开启（-23 LUFS / EBU R128）", "Opt.Normalize23"),
+                ("关闭", "Opt.Off")),
+            Select("audioBitrate", "Param.AudioBitrate",
+                ("320", "320 kbps"), ("256", "256 kbps"), ("192", "192 kbps"),
+                ("128", "128 kbps"), ("96", "96 kbps"))),
         new ParamSectionDef("extractSegments", "Param.Segments",
             new ParamFieldDef("segments", "Param.SegmentList", ParamFieldKind.Segments)),
         new ParamSectionDef("asr", "Param.Asr",
@@ -160,4 +201,5 @@ public static class ParamSchema
     private static ParamFieldDef Select(string key, string labelKey, params (string Value, string LabelKey)[] options)
         => new(key, labelKey, ParamFieldKind.Select,
             options.Select(o => new ParamOption(o.Value, o.LabelKey)).ToArray());
+
 }
