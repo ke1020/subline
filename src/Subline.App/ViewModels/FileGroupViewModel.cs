@@ -34,10 +34,13 @@ public sealed partial class FileGroupViewModel : ObservableObject
         _ => "subtitle"
     };
 
-    public string Label => FileVisuals.Label(Type);
+    public string Label => _owner.Localize(FileVisuals.LabelKey(Type));
 
     public IBrush AccentBrush => FileVisuals.Accent(Type);
-    public string DoneText => $"{Files.Count(f => f.Status == BatchStatus.Done)}/{Files.Count} 已完成";
+    public string DoneText => _owner.Localize("Group.Done",
+        Files.Count(f => f.Status == BatchStatus.Done), Files.Count);
+
+    public void NotifyLanguageChanged() => OnPropertyChanged(nameof(Label));
 
     public void SyncSelection(BatchFileItemViewModel? file)
     {

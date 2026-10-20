@@ -3,11 +3,19 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Platform.Storage;
 using Subline.Core;
+using Subline.Localization;
 
 namespace Subline.Services;
 
 public sealed class FileDialogService : IDialogService
 {
+    private readonly Localizer _localizer;
+
+    public FileDialogService(Localizer localizer)
+    {
+        _localizer = localizer;
+    }
+
     public async Task<IReadOnlyList<string>> PickOpenFilesAsync(string title, CancellationToken cancellationToken = default)
     {
         var topLevel = ResolveTopLevel();
@@ -22,7 +30,7 @@ public sealed class FileDialogService : IDialogService
             AllowMultiple = true,
             FileTypeFilter = new[]
             {
-                new FilePickerFileType("媒体与字幕文件")
+                new FilePickerFileType(_localizer["Picker.MediaAndSubtitle"])
                 {
                     Patterns = BatchFileTypes.MediaPatterns.ToList()
                 }

@@ -569,6 +569,18 @@ public interface IDialogService
 | 同一文件连续并行 `edit` 报 "File has been modified since it was last read" | 并行写冲突 | 同一文件 MUST 串行编辑；批量改动前先重新读取 |
 | 截图黑屏/找不到窗口/只截到左上角 | 后台进程随 shell 退出、未按 DPI 放大 | `explorer.exe` 分离启动 + 独立截图脚本 + 按 `GetDpiForWindow/96` 放大，成品放 `.tmp/` 并清理 |
 
+### 11.2 本地化文案（Subline 项目约定）
+
+支持语言固定为 **简体中文（zh-Hans，回退语言）/ English（en）/ 日本語（ja）**，不新增第四种。
+
+- 词典 MUST 位于 `src/Subline.App/Localization/Strings.{zh-Hans,en,ja}.json`，并在 `Subline.App.csproj` 中以 `<AvaloniaResource>` 嵌入；三份词典的键集合 MUST 完全一致（增删键三份同改）。
+- 运行时由 `Localizer` 加载词典并注入 `Application.Current.Resources`，键名统一加前缀 `L.`；XAML 一律写 `{DynamicResource L.XXX}`，**禁止**在 XAML/ViewModel 中硬编码用户可见文案。
+- ViewModel 内文案 MUST 通过注入的 `Localizer`（`Localize("Key")` / `Localize("Key", args)`）取值；`Label` 之类属性 MUST 在语言切换后重新求值并通过 `NotifyLanguageChanged()` 触发通知。
+- 选择器选项：`ParamOption.Value` 是稳定标识（沿用历史中文字符串，用于匹配 `BatchData`/`FileOverrides`），**禁止翻译或改写**；显示文案走 `ParamOption.LabelKey` 对应的 `Opt.*` 键。
+- 语言选择的持久化文件为 `%AppData%/Subline/settings.json`（`{"language":"en"}`）；读取 MUST 容忍 BOM 与大小写差异（`JsonSerializerDefaults.Web` + 去 BOM），解析失败回退到系统语言。
+- 不翻译：演示/示例文件名、编码器与模型名（`H.264`、`NVENC`、`Faster-Whisper`）、品牌名（`Subline`）、语言自称（`简体中文`/`English`/`日本語`）。
+- 新增文案后 MUST 通过 `dotnet build`（0 警告 0 错误）并核对三语言截图，重点检查侧边栏与列表行是否因文案变长截断。
+
 ---
 
 ## 12. 自定义控件
@@ -766,6 +778,12 @@ AI 在生成或修改代码时 MUST 遵守：
 | 用指针坐标判断「是否离开窗口」来隐藏拖拽遮罩 | 拖拽被取消时指针仍在窗口内，遮罩会残留；用延迟隐藏定时器 + `Drop`/`Deactivated` 兜底 |
 | 增删文件或切换筛选后只重算列表，不刷新「已选 N 项」 | 集合与筛选变更后 MUST 调用统一的 `RefreshSelectionCounts()`（重算计数 + 通知 `IsAllChecked`） |
 | 先 `RebuildGroups()` 再改 `Filter` | 分组会用旧筛选构建；MUST 先确定筛选再重建，且只重建一次 |
+| `ComboBox` 下拉显示 `Subline.ViewModels.ParamOptionViewModel` | 直接绑定对象集合却未声明显示模板 | `ComboBox` MUST 配 `<ComboBox.ItemTemplate>` + `x:DataType`，绑定 `Display` |
+| 文件行「N 项覆盖」徽标压住右侧操作标签 | 名称放在横向 `StackPanel` 中（子元素按无限宽度测量，徽标溢出单元格） | 名称与徽标 MUST 放进 `Grid ColumnDefinitions="*,Auto"`，让名称在单元格内省略号截断 |
+| 英文/日文把列表行 chip（`Transcribe`/`音声認識`）截成半个词 | chip 列宽写死 196，无法适配更长的译法 | 操作 chip 列 MUST 用 `Auto`，名称列保留 `*` |
+| 启动后语言不生效，`settings.json` 明明写着 `en` | `System.Text.Json` 默认区分大小写，`language` 与 `Language` 不匹配 | 设置文件读写 MUST 使用 `new JsonSerializerOptions(JsonSerializerDefaults.Web)`（camelCase + 忽略大小写），并去掉 BOM |
+| PowerShell 写 `settings.json` 后应用读不到 | `Set-Content -Encoding UTF8` 在 PowerShell 5 会写入 BOM | 脚本改用 `[System.IO.File]::WriteAllText(..., new UTF8Encoding($false))` |
+| 日文侧边栏「すべてのファイル」被截断 | 侧栏固定 178，日文比中文长 | 译法 SHOULD 优先保证长度 ≤ 中文；必要时用「すべて」等短词 |
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。
 

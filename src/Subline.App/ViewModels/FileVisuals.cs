@@ -53,11 +53,11 @@ internal static class FileVisuals
         _ => PendingStatus
     };
 
-    public static string Label(BatchFileType type) => type switch
+    public static string LabelKey(BatchFileType type) => type switch
     {
-        BatchFileType.Video => "视频",
-        BatchFileType.Audio => "音频",
-        _ => "字幕"
+        BatchFileType.Video => "Type.Video",
+        BatchFileType.Audio => "Type.Audio",
+        _ => "Type.Subtitle"
     };
 
 

@@ -4,6 +4,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Subline.Core;
+using Subline.Localization;
 using Subline.Media;
 using Subline.Services;
 
@@ -18,6 +19,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IUiDispatcher _dispatcher;
     private readonly IDialogService _dialogs;
     private readonly IMediaProbe _probe;
+    private readonly Localizer _localizer;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly List<BatchFileItemViewModel> _files = new();
     private readonly List<QueueTaskViewModel> _queue = new();
@@ -92,12 +94,23 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private string _nowEmptyText = string.Empty;
 
-    public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe)
+    [ObservableProperty]
+    private bool _isSettingsOpen;
+
+    public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe, Localizer localizer)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
         _probe = probe;
+        _localizer = localizer;
         _groupParams = BatchData.CreateGroupParams();
+
+        foreach (var language in _localizer.SupportedLanguages)
+        {
+            LanguageOptions.Add(new LanguageOptionViewModel(language, SelectLanguageOption));
+        }
+
+        SyncLanguageOptions();
 
         foreach (var (data, overrides) in BatchData.CreateFiles())
         {
@@ -113,13 +126,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NotifyCounts();
         RefreshQueue();
 
+        _localizer.LanguageChanged += OnLanguageChanged;
 
         _timer = new Timer(_ => _dispatcher.Post(Tick), null, 220, 220);
     }
 
-    public string ProjectTitle => "批量任务 · 旅行vlog";
-    public string ProjectSummary => $"{_files.Count} 个文件 · 视频 {CountOf(BatchFileType.Video)} / 音频 {CountOf(BatchFileType.Audio)} / 字幕 {CountOf(BatchFileType.Subtitle)}";
-    public string SavedText => "已自动保存 12:04";
+    public ObservableCollection<LanguageOptionViewModel> LanguageOptions { get; } = new();
+
+    public string Localize(string key) => _localizer.Get(key);
+
+    public string Localize(string key, params object?[] args) => _localizer.Format(key, args);
+
+    public string ProjectTitle => Localize("Project.Title");
+    public string ProjectSummary => Localize("Project.Summary", _files.Count,
+        CountOf(BatchFileType.Video), CountOf(BatchFileType.Audio), CountOf(BatchFileType.Subtitle));
+    public string SavedText => Localize("Project.Saved");
 
     public string AllCountText => _files.Count.ToString(CultureInfo.InvariantCulture);
     public string VideoCountText => CountOf(BatchFileType.Video).ToString(CultureInfo.InvariantCulture);
@@ -145,7 +166,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (_queue.Count == 0)
             {
-                return "队列为空";
+                return Localize("Status.QueueEmpty");
             }
 
             var current = CurrentTask;
@@ -154,7 +175,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 return current.Name;
             }
 
-            return QueueAllDone ? "全部任务已完成" : QueueRunning ? "正在调度…" : "队列已就绪";
+            return QueueAllDone
+                ? Localize("Status.AllDone")
+                : QueueRunning ? Localize("Status.Scheduling") : Localize("Status.Ready");
         }
     }
 
@@ -164,7 +187,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (_queue.Count == 0)
             {
-                return "添加文件后加入队列";
+                return Localize("Status.AddToQueueHint");
             }
 
             var current = CurrentTask;
@@ -172,15 +195,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             {
                 var step = current.Steps.FirstOrDefault(s => s.Status == QueueStepStatus.Running);
                 var index = step is not null ? current.Steps.IndexOf(step) + 1 : current.Steps.Count;
-                return $"步骤 {index}/{current.Steps.Count} · {step?.Label ?? "收尾中"}";
+                return Localize("Status.Step", index, current.Steps.Count, step?.Label ?? Localize("Status.Wrapping"));
             }
 
             if (QueueAllDone)
             {
-                return $"共 {_queue.Count} 个任务";
+                return Localize("Status.TaskCount", _queue.Count);
             }
 
-            return QueueRunning ? "准备下一个任务" : "点击右侧 ▶ 开始执行";
+            return QueueRunning ? Localize("Status.PrepareNext") : Localize("Status.ClickPlay");
         }
     }
 
@@ -197,9 +220,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool HasNowTask => NowTask is not null;
     public bool NowEmptyVisible => NowTask is null;
-    public string QueueStatsText => $"串行执行 · {_queue.Count(q => q.Status == BatchStatus.Done)} / {_queue.Count} 已完成";
-    public string NowTagText => QueueRunning ? "正在执行" : "已暂停";
-    public string QueuePauseText => QueueRunning ? "暂停" : "开始";
+    public string QueueStatsText => Localize("Status.Stats",
+        _queue.Count(q => q.Status == BatchStatus.Done), _queue.Count);
+    public string NowTagText => QueueRunning ? Localize("Status.RunningTag") : Localize("Status.PausedTag");
+    public string QueuePauseText => QueueRunning ? Localize("Status.Pause") : Localize("Status.Start");
     public bool CanToggleQueue => _queue.Count > 0 && !(QueueAllDone && !QueueRunning);
 
     private QueueTaskViewModel? CurrentTask => _queue.FirstOrDefault(q => q.Status == BatchStatus.Running);
@@ -260,7 +284,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public void EnqueueSingle(BatchFileItemViewModel file)
     {
         var added = EnqueueFiles(new[] { file });
-        ShowToast(added > 0 ? $"已加入队列：{file.Name}（点击 ▶ 开始执行）" : "该文件已在队列中");
+        ShowToast(added > 0
+            ? Localize("Toast.SingleEnqueued", file.Name)
+            : Localize("Toast.AlreadyQueued"));
     }
 
     public void SelectGroupParams(BatchFileType type)
@@ -351,12 +377,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var targets = _files.Where(f => f.IsChecked).ToList();
         if (targets.Count == 0)
         {
-            ShowToast("请先勾选文件");
+            ShowToast(Localize("Toast.SelectFirst"));
             return;
         }
 
         var added = EnqueueFiles(targets);
-        ShowToast(added > 0 ? $"已加入队列 {added} 个文件（点击状态栏 ▶ 开始）" : "所选文件已在队列中");
+        ShowToast(added > 0 ? Localize("Toast.Enqueued", added) : Localize("Toast.SelectionQueued"));
         IsQueueOpen = true;
     }
 
@@ -366,7 +392,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var targets = _files.Where(f => f.IsChecked).ToList();
         if (targets.Count == 0)
         {
-            ShowToast("请先勾选文件");
+            ShowToast(Localize("Toast.SelectFirst"));
             return;
         }
 
@@ -392,7 +418,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         RefreshQueue();
         NotifyCounts();
         RefreshSelectionCounts();
-        ShowToast($"已移除 {targets.Count} 个文件");
+        ShowToast(Localize("Toast.Removed", targets.Count));
     }
 
     [RelayCommand]
@@ -400,18 +426,18 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         if (_queue.Count == 0)
         {
-            ShowToast("队列为空，请先加入任务");
+            ShowToast(Localize("Toast.QueueEmpty"));
             return;
         }
 
         if (!QueueRunning && QueueAllDone)
         {
-            ShowToast("队列已完成，请添加新任务");
+            ShowToast(Localize("Toast.QueueDone"));
             return;
         }
 
         QueueRunning = !QueueRunning;
-        ShowToast(QueueRunning ? "队列开始执行" : "队列已暂停");
+        ShowToast(QueueRunning ? Localize("Toast.QueueStarted") : Localize("Toast.QueuePaused"));
         NowTask = CurrentTask;
         RefreshQueueRows();
         UpdateQueueHint();
@@ -434,7 +460,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ActiveFile.Overrides.Clear();
         OnParamsEdited();
         BuildInspector();
-        ShowToast("已清除本文件的覆盖，恢复为组共享参数");
+        ShowToast(Localize("Toast.OverridesCleared"));
     }
 
     [RelayCommand]
@@ -443,7 +469,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IReadOnlyList<string> paths;
         try
         {
-            paths = await _dialogs.PickOpenFilesAsync("添加文件", cancellationToken);
+            paths = await _dialogs.PickOpenFilesAsync(Localize("Top.AddFiles"), cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -451,7 +477,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            ShowToast($"打开文件选择器失败：{ex.Message}");
+            ShowToast(Localize("Toast.DialogFailed", ex.Message));
             return;
         }
 
@@ -506,8 +532,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (added == 0)
         {
             ShowToast(duplicated > 0
-                ? "所选文件已在列表中"
-                : unsupported > 0 ? "未识别到支持的媒体或字幕文件" : "未添加任何文件");
+                ? Localize("Toast.AllDuplicated")
+                : unsupported > 0 ? Localize("Toast.NoSupportedFiles") : Localize("Toast.NothingAdded"));
             return 0;
         }
 
@@ -525,15 +551,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             SelectFileFromRow(lastAdded);
         }
 
-        var summary = $"已添加 {added} 个文件";
+        var summary = Localize("Toast.Added", added);
         if (duplicated > 0)
         {
-            summary += $" · 跳过 {duplicated} 个重复";
+            summary += Localize("Toast.AddedSkippedDuplicate", duplicated);
         }
 
         if (unsupported > 0)
         {
-            summary += $" · 跳过 {unsupported} 个不支持";
+            summary += Localize("Toast.AddedSkippedUnsupported", unsupported);
         }
 
         ShowToast(summary);
@@ -569,7 +595,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                ShowToast($"文件夹无法读取：{Path.GetFileName(path)}");
+                ShowToast(Localize("Toast.FolderUnreadable", Path.GetFileName(path)));
             }
         }
 
@@ -577,11 +603,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (foldersScanned > 0)
             {
-                ShowToast("拖入的文件夹中没有支持的媒体或字幕文件");
+                ShowToast(Localize("Toast.FolderNoSupported"));
             }
             else
             {
-                ShowToast("未识别到支持的媒体或字幕文件");
+                ShowToast(Localize("Toast.NoSupportedFiles"));
             }
 
             return Task.FromResult(0);
@@ -655,11 +681,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         return $"{(int)value.TotalHours:00}:{value.Minutes:00}:{value.Seconds:00}";
     }
 
-    private static string BuildMediaInfo(BatchFileType type, MediaProbeInfo? info)
+    private string BuildMediaInfo(BatchFileType type, MediaProbeInfo? info)
     {
         if (info is null)
         {
-            return "未知";
+            return Localize("Meta.Unknown");
         }
 
         if (type == BatchFileType.Video && info.Width is int width && info.Height is int height)
@@ -672,17 +698,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var kilohertz = string.Create(CultureInfo.InvariantCulture, $"{sampleRate / 1000.0:0.#} kHz");
             return info.Channels switch
             {
-                1 => $"{kilohertz} · 单声道",
-                2 => $"{kilohertz} · 立体声",
-                > 2 => $"{kilohertz} · {info.Channels} 声道",
+                1 => Localize("Meta.Mono", kilohertz),
+                2 => Localize("Meta.Stereo", kilohertz),
+                > 2 => Localize("Meta.Channels", kilohertz, info.Channels),
                 _ => kilohertz
             };
         }
 
-        return info.VideoCodec ?? info.AudioCodec ?? "未知";
+        return info.VideoCodec ?? info.AudioCodec ?? Localize("Meta.Unknown");
     }
 
-    private static string BuildSubtitleInfo(string path)
+    private string BuildSubtitleInfo(string path)
     {
         try
         {
@@ -703,7 +729,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 }
             }
 
-            return count > 0 ? $"{count} 条" : "空字幕";
+            return count > 0 ? Localize("Meta.SubtitleCount", count) : Localize("Meta.SubtitleEmpty");
         }
         catch
         {
@@ -719,10 +745,73 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     };
 
     [RelayCommand]
-    private void ShowModels() => ShowToast("模型管理：本地模型 / 远程 API");
+    private void ShowModels() => ShowToast(Localize("Toast.Models"));
 
     [RelayCommand]
-    private void ShowLogs() => ShowToast("运行日志：可查看队列执行明细");
+    private void ShowLogs() => ShowToast(Localize("Toast.Logs"));
+
+    [RelayCommand]
+    private void OpenSettings()
+    {
+        SyncLanguageOptions();
+        IsSettingsOpen = true;
+    }
+
+    [RelayCommand]
+    private void CloseSettings() => IsSettingsOpen = false;
+
+    [RelayCommand]
+    private void SelectLanguage(string? culture)
+    {
+        if (string.IsNullOrEmpty(culture))
+        {
+            return;
+        }
+
+        SelectLanguageOption(AppLanguageExtensions.FromCulture(culture));
+    }
+
+    private void SelectLanguageOption(AppLanguage language)
+    {
+        _localizer.SetLanguage(language);
+        SyncLanguageOptions();
+    }
+
+    private void SyncLanguageOptions()
+    {
+        foreach (var option in LanguageOptions)
+        {
+            option.IsSelected = option.Language == _localizer.Current;
+        }
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        SyncLanguageOptions();
+
+        foreach (var file in _files)
+        {
+            file.RefreshChips(_groupParams[file.Type]);
+            file.NotifyLanguageChanged();
+        }
+
+        foreach (var task in _queue)
+        {
+            task.NotifyLanguageChanged();
+        }
+
+        RebuildGroups();
+        BuildInspector();
+        RefreshQueue();
+
+        OnPropertyChanged(nameof(ProjectTitle));
+        OnPropertyChanged(nameof(ProjectSummary));
+        OnPropertyChanged(nameof(SavedText));
+        OnPropertyChanged(nameof(QueueStatsText));
+        OnPropertyChanged(nameof(NowTagText));
+        OnPropertyChanged(nameof(QueuePauseText));
+        NotifyMini();
+    }
 
     private void MoveTask(QueueTaskViewModel? task, int direction)
     {
@@ -896,62 +985,63 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             : group.Ops.GetValueOrDefault(op);
 
         var steps = new List<QueueStepViewModel>();
+        var segmentCount = (file.Overrides.Segments ?? group.Segments).Count;
 
         if (file.Type == BatchFileType.Video)
         {
             if (IsOn("transcode"))
             {
-                steps.Add(new QueueStepViewModel("视频转码"));
+                steps.Add(new QueueStepViewModel(this, "Step.VideoTranscode"));
             }
 
             if (IsOn("extractSegments"))
             {
-                steps.Add(new QueueStepViewModel($"片段抽取（{(file.Overrides.Segments ?? group.Segments).Count} 段）"));
+                steps.Add(new QueueStepViewModel(this, "Step.Segments", segmentCount));
             }
 
             if (IsOn("extractAudio"))
             {
-                steps.Add(new QueueStepViewModel("抽取音频"));
+                steps.Add(new QueueStepViewModel(this, "Step.ExtractAudio"));
             }
         }
         else if (file.Type == BatchFileType.Audio)
         {
             if (IsOn("transcode"))
             {
-                steps.Add(new QueueStepViewModel("音频转码"));
+                steps.Add(new QueueStepViewModel(this, "Step.AudioTranscode"));
             }
 
             if (IsOn("extractSegments"))
             {
-                steps.Add(new QueueStepViewModel($"片段抽取（{(file.Overrides.Segments ?? group.Segments).Count} 段）"));
+                steps.Add(new QueueStepViewModel(this, "Step.Segments", segmentCount));
             }
 
             if (IsOn("asr"))
             {
-                steps.Add(new QueueStepViewModel("语音转写"));
+                steps.Add(new QueueStepViewModel(this, "Step.Asr"));
             }
         }
         else
         {
             if (IsOn("proofread"))
             {
-                steps.Add(new QueueStepViewModel("字幕纠错"));
+                steps.Add(new QueueStepViewModel(this, "Step.Proofread"));
             }
 
             if (IsOn("translate"))
             {
-                steps.Add(new QueueStepViewModel("字幕翻译"));
+                steps.Add(new QueueStepViewModel(this, "Step.Translate"));
             }
 
             if (IsOn("tts"))
             {
-                steps.Add(new QueueStepViewModel("TTS 配音"));
+                steps.Add(new QueueStepViewModel(this, "Step.Tts"));
             }
         }
 
         if (steps.Count == 0)
         {
-            steps.Add(new QueueStepViewModel("无启用操作"));
+            steps.Add(new QueueStepViewModel(this, "Step.None"));
         }
 
         return steps;
@@ -1019,19 +1109,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (running > 0 && synced > 0)
         {
-            ShowToast($"已同步 {synced} 个待执行任务；{running} 个正在执行，变更将在重新加入队列后生效");
+            ShowToast(Localize("Toast.ParamsSyncMixed", synced, running));
         }
         else if (running > 0)
         {
-            ShowToast($"{running} 个任务正在执行，参数变更将在重新加入队列后生效");
+            ShowToast(Localize("Toast.ParamsSyncRunning", running));
         }
         else if (synced > 0)
         {
-            ShowToast($"参数变更已同步到队列（{synced} 个待执行任务）");
+            ShowToast(Localize("Toast.ParamsSynced", synced));
         }
         else if (finished > 0)
         {
-            ShowToast("参数已更新，重新加入队列后生效");
+            ShowToast(Localize("Toast.ParamsUpdated"));
         }
     }
 
@@ -1056,11 +1146,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var group = _groupParams[_currentType];
 
         InspectorType = _currentType;
-        InspectorSubject = file?.Name ?? FileVisuals.Label(_currentType);
+        InspectorSubject = file?.Name ?? Localize(FileVisuals.LabelKey(_currentType));
         InspectorAccentBrush = FileVisuals.Accent(_currentType);
         InspectorDescription = file is null
-            ? $"{CountOf(_currentType)} 个文件共享同一套参数"
-            : "单独覆盖此文件的处理方式";
+            ? Localize("Inspector.SharedSummary", CountOf(_currentType))
+            : Localize("Inspector.FileSummary");
         CanUseFileMode = file is not null;
         IsResetVisible = file is not null;
 
@@ -1080,11 +1170,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
                 section.Fields.Add(field.Kind switch
                 {
-                    ParamFieldKind.Select => new SelectFieldViewModel(this, field.Key, field.Label,
+                    ParamFieldKind.Select => new SelectFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, field.Options, EffectiveValue(field.Key)),
-                    ParamFieldKind.Range => new RangeFieldViewModel(this, field.Key, field.Label,
+                    ParamFieldKind.Range => new RangeFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, field.Minimum, field.Maximum, EffectiveRange(field.Key)),
-                    _ => new SegmentsFieldViewModel(this, field.Key, field.Label,
+                    _ => new SegmentsFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, EffectiveSegments(file))
                 });
             }
@@ -1214,15 +1304,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         if (_queue.Count == 0)
         {
-            return "队列为空\n勾选文件后点击「加入队列」";
+            return Localize("Status.QueueEmptyHint");
         }
 
         if (QueueAllDone)
         {
-            return "全部任务已完成";
+            return Localize("Status.AllDone");
         }
 
-        return QueueRunning ? "正在调度…" : "队列已就绪，等待开始";
+        return QueueRunning ? Localize("Status.Scheduling") : Localize("Status.ReadyWait");
     }
 
     private void UpdateQueueHint()
@@ -1251,17 +1341,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (running > 0)
         {
             IsQueueHintWarn = true;
-            QueueHintText = $"队列中有 {running} 个任务正在执行，参数变更将在重新加入队列后生效";
+            QueueHintText = Localize("Queue.Hint.Running", running);
         }
         else if (pending > 0)
         {
             IsQueueHintWarn = false;
-            QueueHintText = $"队列中有 {pending} 个待执行任务，参数变更会自动同步";
+            QueueHintText = Localize("Queue.Hint.Pending", pending);
         }
         else if (finished > 0)
         {
             IsQueueHintWarn = true;
-            QueueHintText = $"队列中有 {finished} 个已结束任务，参数变更需重新加入队列才能生效";
+            QueueHintText = Localize("Queue.Hint.Finished", finished);
         }
         else
         {
@@ -1380,6 +1470,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public void Dispose()
     {
+        _localizer.LanguageChanged -= OnLanguageChanged;
         _timer.Dispose();
         _toastCts?.Cancel();
         _toastCts?.Dispose();

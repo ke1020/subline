@@ -9,6 +9,10 @@ namespace Subline.ViewModels;
 
 public sealed partial class QueueStepViewModel : ObservableObject
 {
+    private readonly MainViewModel _owner;
+    private readonly string _labelKey;
+    private readonly object?[] _labelArgs;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ChipText), nameof(IsDone), nameof(IsRunning), nameof(IsPending))]
     private QueueStepStatus _status;
@@ -17,12 +21,14 @@ public sealed partial class QueueStepViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ChipText))]
     private double _progress;
 
-    public QueueStepViewModel(string label)
+    public QueueStepViewModel(MainViewModel owner, string labelKey, params object?[] labelArgs)
     {
-        Label = label;
+        _owner = owner;
+        _labelKey = labelKey;
+        _labelArgs = labelArgs;
     }
 
-    public string Label { get; }
+    public string Label => _owner.Localize(_labelKey, _labelArgs);
 
     public string ChipText => Status switch
     {
@@ -34,6 +40,12 @@ public sealed partial class QueueStepViewModel : ObservableObject
     public bool IsDone => Status == QueueStepStatus.Done;
     public bool IsRunning => Status == QueueStepStatus.Running;
     public bool IsPending => Status == QueueStepStatus.Pending;
+
+    public void NotifyLanguageChanged()
+    {
+        OnPropertyChanged(nameof(Label));
+        OnPropertyChanged(nameof(ChipText));
+    }
 }
 
 public sealed partial class QueueTaskViewModel : ObservableObject
@@ -83,11 +95,11 @@ public sealed partial class QueueTaskViewModel : ObservableObject
 
     public string StatusLabel => Status switch
     {
-        BatchStatus.Running => "运行中",
-        BatchStatus.Done => "已完成",
-        BatchStatus.Failed => "失败",
-        BatchStatus.Stale => "待更新",
-        _ => "排队中"
+        BatchStatus.Running => _owner.Localize("Status.Running"),
+        BatchStatus.Done => _owner.Localize("Status.Done"),
+        BatchStatus.Failed => _owner.Localize("Status.Failed"),
+        BatchStatus.Stale => _owner.Localize("Status.Stale"),
+        _ => _owner.Localize("Status.Pending")
     };
 
     public string StepInfo
@@ -99,20 +111,20 @@ public sealed partial class QueueTaskViewModel : ObservableObject
 
             if (Status == BatchStatus.Done)
             {
-                return "全部步骤已完成";
+                return _owner.Localize("Queue.AllStepsDone");
             }
 
             if (Status == BatchStatus.Running && current is not null)
             {
-                return $"步骤 {Steps.IndexOf(current) + 1}/{Steps.Count} · {current.Label}";
+                return _owner.Localize("Queue.StepInfo", Steps.IndexOf(current) + 1, Steps.Count, current.Label);
             }
 
             if (current is not null)
             {
-                return $"待执行 · {current.Label} 等 {Steps.Count} 个步骤";
+                return _owner.Localize("Queue.PendingInfo", current.Label, Steps.Count);
             }
 
-            return "等待调度";
+            return _owner.Localize("Queue.Waiting");
         }
     }
 
@@ -132,5 +144,16 @@ public sealed partial class QueueTaskViewModel : ObservableObject
         OnPropertyChanged(nameof(IsPending));
         OnPropertyChanged(nameof(IsFailed));
         OnPropertyChanged(nameof(IsStale));
+    }
+
+    public void NotifyLanguageChanged()
+    {
+        OnPropertyChanged(nameof(StatusLabel));
+        OnPropertyChanged(nameof(StepInfo));
+
+        foreach (var step in Steps)
+        {
+            step.NotifyLanguageChanged();
+        }
     }
 }

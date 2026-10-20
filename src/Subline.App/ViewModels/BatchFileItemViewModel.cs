@@ -59,7 +59,7 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
 
     public ObservableCollection<OpChipViewModel> Chips { get; } = new();
 
-    public string TypeLabel => FileVisuals.Label(Type);
+    public string TypeLabel => _owner.Localize(FileVisuals.LabelKey(Type));
 
     public IBrush AccentBrush => FileVisuals.Accent(Type);
     public IBrush IconBackground => FileVisuals.IconBackground(Type);
@@ -68,15 +68,15 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
 
     public string MetaText => $"{Size} · {Duration} · {Info}";
     public bool HasOverrides => Overrides.Count > 0;
-    public string OverrideBadge => $"{Overrides.Count} 项覆盖";
+    public string OverrideBadge => _owner.Localize("Override.Badge", Overrides.Count);
 
     public string StatusLabel => Status switch
     {
-        BatchStatus.Running => "运行中",
-        BatchStatus.Done => "已完成",
-        BatchStatus.Failed => "失败",
-        BatchStatus.Stale => "待更新",
-        _ => "排队中"
+        BatchStatus.Running => _owner.Localize("Status.Running"),
+        BatchStatus.Done => _owner.Localize("Status.Done"),
+        BatchStatus.Failed => _owner.Localize("Status.Failed"),
+        BatchStatus.Stale => _owner.Localize("Status.Stale"),
+        _ => _owner.Localize("Status.Pending")
     };
 
     public bool IsPending => Status == BatchStatus.Pending;
@@ -113,11 +113,11 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
                 ? overridden
                 : group.Ops.GetValueOrDefault(section.OpKey);
 
-            var label = section.Label;
+            var label = _owner.Localize(section.LabelKey);
             if (section.OpKey == "extractSegments")
             {
                 var count = (Overrides.Segments ?? group.Segments).Count;
-                label = $"片段 ×{count}";
+                label = _owner.Localize("Chip.Segments", count);
             }
 
             Chips.Add(new OpChipViewModel(label, isOn));
@@ -127,6 +127,13 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
     public void NotifyOverridesChanged()
     {
         OnPropertyChanged(nameof(HasOverrides));
+        OnPropertyChanged(nameof(OverrideBadge));
+    }
+
+    public void NotifyLanguageChanged()
+    {
+        OnPropertyChanged(nameof(TypeLabel));
+        OnPropertyChanged(nameof(StatusLabel));
         OnPropertyChanged(nameof(OverrideBadge));
     }
 }

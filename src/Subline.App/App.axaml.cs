@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Microsoft.Extensions.DependencyInjection;
 using Subline.Ai;
+using Subline.Localization;
 using Subline.Media;
 using Subline.Services;
 using Subline.ViewModels;
@@ -29,10 +30,13 @@ public partial class App : Application
         services.AddSublineMedia();
         services.AddSublineAi();
 
+        services.AddSingleton<Localizer>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
 
         _provider = services.BuildServiceProvider();
+
+        _provider.GetRequiredService<Localizer>().Initialize(Resources);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

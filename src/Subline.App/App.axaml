@@ -713,6 +713,29 @@
             <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
+        <Style Selector="Button.lang-row">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,9" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+
+        <Style Selector="Button.lang-row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <Style Selector="Button.lang-row.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#1F5B8CFF" />
+            <Setter Property="BorderBrush" Value="#595B8CFF" />
+            <Setter Property="TextElement.Foreground" Value="White" />
+        </Style>
+
         <Style Selector="TextBlock.tb-info">
             <Setter Property="FontSize" Value="11.5" />
             <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />

@@ -6,6 +6,18 @@ using Subline.Core;
 
 namespace Subline.ViewModels;
 
+public sealed class ParamOptionViewModel
+{
+    public ParamOptionViewModel(string value, string display)
+    {
+        Value = value;
+        Display = display;
+    }
+
+    public string Value { get; }
+    public string Display { get; }
+}
+
 public abstract partial class ParamFieldViewModel : ObservableObject
 {
     protected ParamFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden)
@@ -27,24 +39,56 @@ public abstract partial class ParamFieldViewModel : ObservableObject
 
 public sealed partial class SelectFieldViewModel : ParamFieldViewModel
 {
+    private bool _syncing;
+
     [ObservableProperty]
-    private string _selectedOption;
+    private ParamOptionViewModel? _selectedOption;
 
     public SelectFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden,
-        IReadOnlyList<string> options, string value)
+        IReadOnlyList<ParamOption> options, string value)
         : base(owner, key, label, isOverridden)
     {
-        Options = options;
-        _selectedOption = value;
+        Options = options
+            .Select(option => new ParamOptionViewModel(option.Value, owner.Localize(option.LabelKey)))
+            .ToList();
+
+        _selectedOption = Options.FirstOrDefault(option => option.Value == value) ?? Options.FirstOrDefault();
     }
 
-    public IReadOnlyList<string> Options { get; }
+    public IReadOnlyList<ParamOptionViewModel> Options { get; }
 
-    partial void OnSelectedOptionChanged(string value)
+    partial void OnSelectedOptionChanged(ParamOptionViewModel? value)
     {
-        if (!string.IsNullOrEmpty(value))
+        if (_syncing || value is null || string.IsNullOrEmpty(value.Value))
         {
-            Owner.ApplyParam(Key, value);
+            return;
+        }
+
+        _syncing = true;
+        try
+        {
+            Owner.ApplyParam(Key, value.Value);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+
+    public void Resync(string value)
+    {
+        var match = Options.FirstOrDefault(option => option.Value == value);
+        if (match is not null && !ReferenceEquals(match, SelectedOption))
+        {
+            _syncing = true;
+            try
+            {
+                SelectedOption = match;
+            }
+            finally
+            {
+                _syncing = false;
+            }
         }
     }
 }
@@ -147,7 +191,7 @@ public sealed partial class ParamSectionViewModel : ObservableObject
     {
         _owner = owner;
         OpKey = definition.OpKey;
-        Label = definition.Label;
+        Label = owner.Localize(definition.LabelKey);
         _isEnabled = isEnabled;
         Fields = new ObservableCollection<ParamFieldViewModel>();
     }
@@ -158,7 +202,7 @@ public sealed partial class ParamSectionViewModel : ObservableObject
 
     public bool IsOff => !IsEnabled;
     public double FieldsOpacity => IsEnabled ? 1 : 0.32;
-    public string StateText => IsEnabled ? "启用" : "关闭";
+    public string StateText => IsEnabled ? _owner.Localize("Opt.On") : _owner.Localize("Opt.Off");
 
     partial void OnIsEnabledChanged(bool value)
     {

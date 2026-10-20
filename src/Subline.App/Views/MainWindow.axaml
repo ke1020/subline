@@ -23,7 +23,13 @@
                     <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
                 </StackPanel>
                 <ComboBox Classes="param" ItemsSource="{Binding Options}"
-                          SelectedItem="{Binding SelectedOption, Mode=TwoWay}" />
+                          SelectedItem="{Binding SelectedOption, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                            <TextBlock Text="{Binding Display}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
             </StackPanel>
         </DataTemplate>
 
@@ -50,7 +56,7 @@
                 </StackPanel>
 
                 <Border Classes="seg-empty" IsVisible="{Binding IsEmpty}">
-                    <TextBlock Text="尚未添加片段" />
+                    <TextBlock Text="{DynamicResource L.Inspector.Segments.Empty}" />
                 </Border>
 
                 <ItemsControl ItemsSource="{Binding Segments}">
@@ -65,7 +71,8 @@
                                 <TextBox Grid.Column="2" Classes="seg-input"
                                          Text="{Binding End, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
                                 <Button Grid.Column="3" Classes="seg-del"
-                                        Command="{Binding DeleteCommand}" ToolTip.Tip="删除片段">
+                                        Command="{Binding DeleteCommand}"
+                                        ToolTip.Tip="{DynamicResource L.Inspector.Segments.Delete}">
                                     <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
                                 </Button>
                             </Grid>
@@ -78,7 +85,7 @@
                         Command="{Binding AddSegmentCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
-                        <TextBlock Text="添加片段" />
+                        <TextBlock Text="{DynamicResource L.Inspector.Segments.Add}" />
                     </StackPanel>
                 </Button>
             </StackPanel>
@@ -94,7 +101,8 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Border Classes="brand-mark" />
                     <TextBlock Text="Subline" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" />
-                    <TextBlock Text="声刻" FontSize="11" Classes="dim2" LetterSpacing="1" VerticalAlignment="Center" />
+                    <TextBlock Text="{DynamicResource L.Brand.Sub}" FontSize="11" Classes="dim2" LetterSpacing="1"
+                               VerticalAlignment="Center" />
                 </StackPanel>
 
                 <Border Grid.Column="1" Width="1" Height="18" Background="{DynamicResource BorderBrush}" Margin="12,0" />
@@ -111,18 +119,21 @@
                         Command="{Binding AddFilesCommand}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
-                        <TextBlock Text="添加文件" />
+                        <TextBlock Text="{DynamicResource L.Top.AddFiles}" />
                     </StackPanel>
                 </Button>
 
                 <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Button Classes="win-btn" Click="Minimize_Click" ToolTip.Tip="最小化">
+                    <Button Classes="win-btn" Click="Minimize_Click"
+                            ToolTip.Tip="{DynamicResource L.Window.Minimize}">
                         <PathIcon Data="{StaticResource Icon.Subtract}" Width="10" Height="10" />
                     </Button>
-                    <Button Classes="win-btn" Click="Maximize_Click" ToolTip.Tip="最大化">
+                    <Button Classes="win-btn" Click="Maximize_Click"
+                            ToolTip.Tip="{DynamicResource L.Window.Maximize}">
                         <PathIcon Data="{StaticResource Icon.Square}" Width="9" Height="9" />
                     </Button>
-                    <Button Classes="win-btn" Click="Close_Click" ToolTip.Tip="关闭">
+                    <Button Classes="win-btn" Click="Close_Click"
+                            ToolTip.Tip="{DynamicResource L.Window.Close}">
                         <PathIcon Data="{StaticResource Icon.Dismiss}" Width="10" Height="10" />
                     </Button>
                 </StackPanel>
@@ -137,7 +148,7 @@
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
                 <Grid RowDefinitions="Auto,*,Auto" Margin="0,12">
                     <StackPanel Grid.Row="0">
-                        <TextBlock Classes="side-label" Text="文件类型" Margin="16,0,0,8" />
+                        <TextBlock Classes="side-label" Text="{DynamicResource L.Side.FileTypes}" Margin="16,0,0,8" />
                         <StackPanel Spacing="2" Margin="8,0">
 
                             <Button Classes="side-btn" Classes.active="{Binding IsAllFilter}"
@@ -147,7 +158,7 @@
                                             Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsAllFilter}" />
                                     <PathIcon Grid.Column="1" Data="{StaticResource Icon.Files}" Width="12" Height="12"
                                               VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="全部文件" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Side.All}" VerticalAlignment="Center" />
                                     <Border Grid.Column="3" Classes="side-num">
                                         <TextBlock Classes="mono" Text="{Binding AllCountText}" />
                                     </Border>
@@ -161,7 +172,7 @@
                                             Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsVideoFilter}" />
                                     <PathIcon Grid.Column="1" Data="{StaticResource Icon.Video}" Width="12" Height="12"
                                               VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="视频" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Side.Video}" VerticalAlignment="Center" />
                                     <Border Grid.Column="3" Classes="side-num">
                                         <TextBlock Classes="mono" Text="{Binding VideoCountText}" />
                                     </Border>
@@ -175,7 +186,7 @@
                                             Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsAudioFilter}" />
                                     <PathIcon Grid.Column="1" Data="{StaticResource Icon.Audio}" Width="12" Height="12"
                                               VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="音频" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Side.Audio}" VerticalAlignment="Center" />
                                     <Border Grid.Column="3" Classes="side-num">
                                         <TextBlock Classes="mono" Text="{Binding AudioCountText}" />
                                     </Border>
@@ -189,7 +200,7 @@
                                             Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsSubtitleFilter}" />
                                     <PathIcon Grid.Column="1" Data="{StaticResource Icon.Subtitle}" Width="12" Height="12"
                                               VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="字幕" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Side.Subtitle}" VerticalAlignment="Center" />
                                     <Border Grid.Column="3" Classes="side-num">
                                         <TextBlock Classes="mono" Text="{Binding SubtitleCountText}" />
                                     </Border>
@@ -200,18 +211,25 @@
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Spacing="2" Margin="8,0">
+                        <Button Classes="side-action" Command="{Binding OpenSettingsCommand}">
+                            <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
+                                <PathIcon Data="{StaticResource Icon.Settings}" Width="12" Height="12"
+                                          Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Settings}" VerticalAlignment="Center" />
+                            </Grid>
+                        </Button>
                         <Button Classes="side-action" Command="{Binding ShowModelsCommand}">
                             <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
                                 <PathIcon Data="{StaticResource Icon.Models}" Width="12" Height="12"
                                           Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="模型管理" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Models}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                         <Button Classes="side-action" Command="{Binding ShowLogsCommand}">
                             <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
                                 <PathIcon Data="{StaticResource Icon.Logs}" Width="12" Height="12"
                                           Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="运行日志" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Logs}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
                     </StackPanel>
@@ -223,17 +241,17 @@
                 <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
                     <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="12" Margin="16,0">
-                        <CheckBox Grid.Column="0" Content="全选" Classes="row-check"
+                        <CheckBox Grid.Column="0" Content="{DynamicResource L.Toolbar.SelectAll}" Classes="row-check"
                                   IsChecked="{Binding IsAllChecked, Mode=TwoWay}" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                                     Margin="4,0,0,0">
-                            <TextBlock Text="已选" FontSize="11.5" Classes="dim2" />
+                            <TextBlock Text="{DynamicResource L.Toolbar.Selected}" FontSize="11.5" Classes="dim2" />
                             <TextBlock Text="{Binding SelectedCount}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
-                            <TextBlock Text="项" FontSize="11.5" Classes="dim2" />
+                            <TextBlock Text="{DynamicResource L.Toolbar.Items}" FontSize="11.5" Classes="dim2" />
                         </StackPanel>
-                        <Button Grid.Column="3" Classes="btn sm ghost" Content="移除所选"
+                        <Button Grid.Column="3" Classes="btn sm ghost" Content="{DynamicResource L.Toolbar.RemoveSelected}"
                                 Command="{Binding RemoveSelectedCommand}" VerticalAlignment="Center" />
-                        <Button Grid.Column="4" Classes="btn sm primary" Content="加入队列"
+                        <Button Grid.Column="4" Classes="btn sm primary" Content="{DynamicResource L.Toolbar.Enqueue}"
                                 Command="{Binding EnqueueSelectedCommand}" VerticalAlignment="Center" />
                     </Grid>
                 </Border>
@@ -254,7 +272,8 @@
                                         </Border>
                                         <TextBlock Grid.Column="3" Text="{Binding DoneText}" FontSize="10.5"
                                                    Classes="dim2" VerticalAlignment="Center" />
-                                        <Button Grid.Column="5" Classes="btn sm ghost" Content="共享参数"
+                                        <Button Grid.Column="5" Classes="btn sm ghost"
+                                                Content="{DynamicResource L.Group.SharedParams}"
                                                 Command="{Binding OpenParamsCommand}" VerticalAlignment="Center" />
                                     </Grid>
 
@@ -264,7 +283,7 @@
                                              SelectedItem="{Binding SelectedFile, Mode=TwoWay}">
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="vm:BatchFileItemViewModel">
-                                                <Grid ColumnDefinitions="14,26,*,196,104,32" ColumnSpacing="10">
+                                                <Grid ColumnDefinitions="14,26,*,Auto,104,32" ColumnSpacing="10">
                                                     <CheckBox Grid.Column="0" Classes="row-check"
                                                               IsChecked="{Binding IsChecked, Mode=TwoWay}" />
                                                     <Border Grid.Column="1" Width="26" Height="26" CornerRadius="7"
@@ -276,13 +295,14 @@
                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     </Border>
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                                                        <StackPanel Orientation="Horizontal" Spacing="7">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
                                                             <TextBlock Text="{Binding Name}" FontSize="12.5"
                                                                        TextTrimming="CharacterEllipsis" />
-                                                            <Border Classes="ovr-badge" IsVisible="{Binding HasOverrides}">
+                                                            <Border Grid.Column="1" Classes="ovr-badge" IsVisible="{Binding HasOverrides}"
+                                                                    VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding OverrideBadge}" />
                                                             </Border>
-                                                        </StackPanel>
+                                                        </Grid>
                                                         <TextBlock Classes="mono" Text="{Binding MetaText}" FontSize="10.5"
                                                                    Foreground="{DynamicResource Dim2Brush}"
                                                                    TextTrimming="CharacterEllipsis" />
@@ -320,7 +340,8 @@
                                                     </StackPanel>
 
                                                     <Button Grid.Column="5" Classes="mini-btn"
-                                                            Command="{Binding EnqueueCommand}" ToolTip.Tip="加入队列">
+                                                            Command="{Binding EnqueueCommand}"
+                                                            ToolTip.Tip="{DynamicResource L.Toolbar.Enqueue}">
                                                         <PathIcon Data="{StaticResource Icon.Add}" Width="10" Height="10" />
                                                     </Button>
                                                 </Grid>
@@ -341,10 +362,10 @@
                     <StackPanel IsVisible="{Binding IsInspectorCollapsed}" Spacing="14" Margin="0,12,0,0"
                                 HorizontalAlignment="Center">
                         <Button Classes="rail-btn" Command="{Binding ToggleInspectorCommand}"
-                                ToolTip.Tip="展开参数面板">
+                                ToolTip.Tip="{DynamicResource L.Inspector.Expand}">
                             <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="10" Height="10" />
                         </Button>
-                        <TextBlock Text="处&#10;理&#10;参&#10;数" FontSize="11" LineHeight="18"
+                        <TextBlock Text="{DynamicResource L.Inspector.Rail}" FontSize="11" LineHeight="18"
                                    LetterSpacing="2" Foreground="{DynamicResource Dim2Brush}"
                                    TextAlignment="Center" />
                     </StackPanel>
@@ -354,7 +375,8 @@
                                 Padding="14,14,14,10">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="处理参数" FontSize="13" FontWeight="SemiBold" LetterSpacing="0.3" />
+                                    <TextBlock Text="{DynamicResource L.Inspector.Title}" FontSize="13" FontWeight="SemiBold"
+                                               LetterSpacing="0.3" />
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <PathIcon Data="{Binding InspectorType, Converter={StaticResource FileTypeIcon}}"
                                                   Width="11" Height="11" VerticalAlignment="Center"
@@ -367,7 +389,8 @@
                                                Foreground="{DynamicResource Dim2Brush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <Button Grid.Column="1" Classes="rail-btn"
-                                        Command="{Binding ToggleInspectorCommand}" ToolTip.Tip="收起参数面板"
+                                        Command="{Binding ToggleInspectorCommand}"
+                                        ToolTip.Tip="{DynamicResource L.Inspector.Collapse}"
                                         VerticalAlignment="Top">
                                     <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="10" Height="10" />
                                 </Button>
@@ -375,10 +398,11 @@
                         </Border>
 
                         <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="3" Margin="12,10,12,0">
-                            <Button Classes="insp-tab" Classes.active="{Binding IsGroupTabActive}" Content="组共享"
+                            <Button Classes="insp-tab" Classes.active="{Binding IsGroupTabActive}"
+                                    Content="{DynamicResource L.Inspector.GroupTab}"
                                     Command="{Binding SetInspectorModeCommand}" CommandParameter="group" />
                             <Button Grid.Column="1" Classes="insp-tab" Classes.active="{Binding IsFileTabActive}"
-                                    Content="本文件覆盖" IsEnabled="{Binding CanUseFileMode}"
+                                    Content="{DynamicResource L.Inspector.FileTab}" IsEnabled="{Binding CanUseFileMode}"
                                     Command="{Binding SetInspectorModeCommand}" CommandParameter="file" />
                         </Grid>
 
@@ -416,7 +440,7 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
-                                <Button Classes="btn sm ghost" Content="清除本文件的所有覆盖"
+                                <Button Classes="btn sm ghost" Content="{DynamicResource L.Inspector.Reset}"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
                                         Margin="0,4,0,0" IsVisible="{Binding IsResetVisible}"
                                         Command="{Binding ResetOverridesCommand}" />
@@ -432,7 +456,8 @@
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
             <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="14,0">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
-                    <Button Classes="sb-mini" Command="{Binding OpenQueueCommand}" ToolTip.Tip="点击打开任务队列">
+                    <Button Classes="sb-mini" Command="{Binding OpenQueueCommand}"
+                            ToolTip.Tip="{DynamicResource L.Status.OpenQueue}">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,110,32,44" ColumnSpacing="9">
                             <Ellipse Width="6" Height="6" Fill="{Binding MiniDotBrush}" VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1" Text="{Binding MiniName}" FontSize="11.5" FontWeight="Medium"
@@ -451,7 +476,8 @@
                     </Button>
                     <Button Classes="mb-start" Classes.pause="{Binding QueueRunning}"
                             Command="{Binding ToggleQueueCommand}"
-                            IsEnabled="{Binding CanToggleQueue}" ToolTip.Tip="开始 / 暂停队列">
+                            IsEnabled="{Binding CanToggleQueue}"
+                            ToolTip.Tip="{DynamicResource L.Status.ToggleQueue}">
                         <Panel>
                             <PathIcon Data="{StaticResource Icon.Play}" Width="9" Height="9"
                                       IsVisible="{Binding !QueueRunning}" />
@@ -478,17 +504,18 @@
                             CornerRadius="13,13,0,0">
                         <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
                             <StackPanel Spacing="2">
-                                <TextBlock Text="任务队列" FontSize="13.5" FontWeight="SemiBold" LetterSpacing="0.2" />
+                                <TextBlock Text="{DynamicResource L.Queue.Title}" FontSize="13.5" FontWeight="SemiBold"
+                                           LetterSpacing="0.2" />
                                 <TextBlock Text="{Binding QueueStatsText}" FontSize="11" Classes="dim2" />
                             </StackPanel>
                             <Button Grid.Column="1" Classes="btn sm ghost" Content="{Binding QueuePauseText}"
                                     Command="{Binding ToggleQueueCommand}" IsEnabled="{Binding CanToggleQueue}"
                                     VerticalAlignment="Center" />
-                            <Button Grid.Column="2" Classes="btn sm ghost" Content="收起"
+                            <Button Grid.Column="2" Classes="btn sm ghost" Content="{DynamicResource L.Queue.Collapse}"
                                     Command="{Binding CloseQueueCommand}" VerticalAlignment="Center" />
                             <Button Grid.Column="3" Classes="mini-btn"
                                     Command="{Binding CloseQueueCommand}" VerticalAlignment="Center"
-                                    ToolTip.Tip="关闭">
+                                    ToolTip.Tip="{DynamicResource L.Window.Close}">
                                 <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
                             </Button>
                         </Grid>
@@ -540,11 +567,14 @@
                             <Grid ColumnDefinitions="22,20,*,110,74,54" ColumnSpacing="9" Margin="10,0,10,8">
                                 <TextBlock Text="#" FontSize="10" Classes="dim2" LetterSpacing="0.6" />
                                 <TextBlock Grid.Column="1" Text="" />
-                                <TextBlock Grid.Column="2" Text="文件" FontSize="10" Classes="dim2" LetterSpacing="0.6" />
-                                <TextBlock Grid.Column="3" Text="进度" FontSize="10" Classes="dim2" LetterSpacing="0.6" />
-                                <TextBlock Grid.Column="4" Text="状态" FontSize="10" Classes="dim2" LetterSpacing="0.6" />
-                                <TextBlock Grid.Column="5" Text="顺序" FontSize="10" Classes="dim2" LetterSpacing="0.6"
-                                           TextAlignment="Right" />
+                                <TextBlock Grid.Column="2" Text="{DynamicResource L.Queue.Col.File}" FontSize="10"
+                                           Classes="dim2" LetterSpacing="0.6" />
+                                <TextBlock Grid.Column="3" Text="{DynamicResource L.Queue.Col.Progress}" FontSize="10"
+                                           Classes="dim2" LetterSpacing="0.6" />
+                                <TextBlock Grid.Column="4" Text="{DynamicResource L.Queue.Col.Status}" FontSize="10"
+                                           Classes="dim2" LetterSpacing="0.6" />
+                                <TextBlock Grid.Column="5" Text="{DynamicResource L.Queue.Col.Order}" FontSize="10"
+                                           Classes="dim2" LetterSpacing="0.6" TextAlignment="Right" />
                             </Grid>
                             <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,6" />
 
@@ -585,11 +615,13 @@
                                                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="3"
                                                             HorizontalAlignment="Right" VerticalAlignment="Center">
                                                     <Button Classes="mini-btn" Command="{Binding MoveUpTaskCommand}"
-                                                            IsEnabled="{Binding CanMoveUp}" ToolTip.Tip="上移">
+                                                            IsEnabled="{Binding CanMoveUp}"
+                                                            ToolTip.Tip="{DynamicResource L.Queue.MoveUp}">
                                                         <PathIcon Data="{StaticResource Icon.ArrowUp}" Width="9" Height="9" />
                                                     </Button>
                                                     <Button Classes="mini-btn" Command="{Binding MoveDownTaskCommand}"
-                                                            IsEnabled="{Binding CanMoveDown}" ToolTip.Tip="下移">
+                                                            IsEnabled="{Binding CanMoveDown}"
+                                                            ToolTip.Tip="{DynamicResource L.Queue.MoveDown}">
                                                         <PathIcon Data="{StaticResource Icon.ArrowDown}" Width="9" Height="9" />
                                                     </Button>
                                                 </StackPanel>
@@ -604,6 +636,57 @@
             </Border>
         </Grid>
 
+        <!-- ==================== 设置弹窗 ==================== -->
+        <Grid Grid.RowSpan="3" IsVisible="{Binding IsSettingsOpen}" Background="#A606080C">
+            <Border Classes="modal" Width="420" HorizontalAlignment="Center" VerticalAlignment="Center"
+                    ClipToBounds="True">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
+                            CornerRadius="13,13,0,0">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{DynamicResource L.Settings.Title}" FontSize="13.5" FontWeight="SemiBold"
+                                       LetterSpacing="0.2" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="mini-btn"
+                                    Command="{Binding CloseSettingsCommand}" VerticalAlignment="Center"
+                                    ToolTip.Tip="{DynamicResource L.Window.Close}">
+                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <StackPanel Grid.Row="1" Margin="18,16,18,18" Spacing="6">
+                        <TextBlock Text="{DynamicResource L.Settings.Language}" FontSize="12" FontWeight="Medium" />
+                        <TextBlock Text="{DynamicResource L.Settings.LanguageHint}" FontSize="10.5" Classes="dim2"
+                                   TextWrapping="Wrap" Margin="0,0,0,6" />
+                        <ItemsControl ItemsSource="{Binding LanguageOptions}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LanguageOptionViewModel">
+                                    <Button Classes="lang-row" Classes.active="{Binding IsSelected}"
+                                            Command="{Binding SelectCommand}" Margin="0,0,0,6">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding Display}" FontSize="12" VerticalAlignment="Center" />
+                                            <PathIcon Grid.Column="1" Data="{StaticResource Icon.Check}"
+                                                      Width="12" Height="12"
+                                                      Foreground="{DynamicResource AccentBrush}"
+                                                      IsVisible="{Binding IsSelected}"
+                                                      VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                            Padding="18,12">
+                        <Button Classes="btn sm primary" Content="{DynamicResource L.Settings.Done}"
+                                Command="{Binding CloseSettingsCommand}" HorizontalAlignment="Right" />
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+
         <!-- ==================== 拖拽提示 ==================== -->
         <Border Grid.RowSpan="3" IsVisible="{Binding IsDragOver}" IsHitTestVisible="False"
                 Background="#B306080C" CornerRadius="12">
@@ -614,9 +697,9 @@
                         <PathIcon Data="{StaticResource Icon.Add}" Width="18" Height="18"
                                   Foreground="{DynamicResource AccentBrush}" />
                     </Border>
-                    <TextBlock Text="松开以添加文件" FontSize="14" FontWeight="Medium"
+                    <TextBlock Text="{DynamicResource L.Drop.Title}" FontSize="14" FontWeight="Medium"
                                HorizontalAlignment="Center" />
-                    <TextBlock Text="支持 MP4 / MKV / MOV / WAV / MP3 / ASS / SRT" FontSize="11"
+                    <TextBlock Text="{DynamicResource L.Drop.Hint}" FontSize="11"
                                Classes="dim2" HorizontalAlignment="Center" />
                 </StackPanel>
             </Border>
