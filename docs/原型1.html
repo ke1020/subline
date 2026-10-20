@@ -1,0 +1,1694 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subline · 声刻 — 批量字幕工作台</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0b0d11; --panel:#12151b; --panel-2:#171b22; --panel-3:#1d222b; --panel-4:#252b36;
+  --border:#242a34; --border-l:#333b48;
+  --text:#e6e9ef; --dim:#8b93a4; --dim-2:#5d6577;
+  --accent:#5b8cff; --accent-2:#9d6bff; --accent-dim:#34508f;
+  --green:#3ddc97; --amber:#f5b942; --red:#ff6b6b;
+  --radius:10px;
+  --mono:ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace;
+}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--text);overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  font-size:13px;-webkit-font-smoothing:antialiased;
+}
+.flex-1{flex:1}
+.mono{font-family:var(--mono)}
+
+/* ============ 布局 ============ */
+.app{display:flex;flex-direction:column;height:100vh}
+.body{flex:1;display:flex;min-height:0;overflow:hidden}
+
+/* ============ 标题栏 ============ */
+.titlebar{
+  height:46px;flex:0 0 46px;display:flex;align-items:center;gap:12px;
+  padding:0 14px;background:var(--panel);border-bottom:1px solid var(--border);
+}
+.brand{display:flex;align-items:center;gap:8px}
+.brand-mark{
+  width:20px;height:20px;border-radius:6px;
+  background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  box-shadow:0 0 12px rgba(91,140,255,.35);
+}
+.brand-name{font-weight:600;font-size:13.5px;letter-spacing:.2px}
+.brand-sub{font-size:11px;color:var(--dim-2);letter-spacing:1px}
+.tb-sep{width:1px;height:18px;background:var(--border)}
+.proj{display:flex;flex-direction:column;gap:1px;min-width:0}
+.proj-name{font-size:12.5px;font-weight:500}
+.proj-file{font-size:10.5px;color:var(--dim-2)}
+.tb-btn{
+  font-family:inherit;font-size:12px;color:var(--dim);background:transparent;
+  border:1px solid var(--border);border-radius:7px;padding:6px 12px;cursor:pointer;transition:.15s;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+}
+.tb-btn:hover{color:var(--text);background:var(--panel-2)}
+
+/* ============ 侧边栏 ============ */
+.sidebar{
+  width:178px;flex:0 0 178px;background:var(--panel);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;padding:12px 0;overflow-y:auto;
+}
+.side-label{
+  font-size:10px;letter-spacing:1.2px;color:var(--dim-2);text-transform:uppercase;
+  padding:0 16px 8px;font-weight:600;
+}
+.side-nav{display:flex;flex-direction:column;gap:2px;padding:0 8px}
+.side-btn{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;
+  cursor:pointer;color:var(--dim);transition:.15s;user-select:none;position:relative;
+  border:none;background:none;font-family:inherit;font-size:12.5px;text-align:left;width:100%;
+}
+.side-btn:hover{background:var(--panel-2);color:var(--text)}
+.side-btn.active{background:rgba(91,140,255,.12);color:#fff}
+.side-btn.active::before{
+  content:"";position:absolute;left:-8px;top:50%;transform:translateY(-50%);
+  width:3px;height:16px;border-radius:0 3px 3px 0;background:var(--accent);
+}
+.side-btn .ic{width:18px;display:grid;place-items:center;font-size:11px}
+.side-btn .num{
+  margin-left:auto;font-size:10.5px;font-family:var(--mono);
+  color:var(--dim-2);background:var(--panel-3);padding:1px 6px;border-radius:9px;
+}
+.side-btn.active .num{color:#9dbcff;background:rgba(91,140,255,.18)}
+.side-spacer{flex:1;min-height:20px}
+.side-action{
+  display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:8px;
+  font-size:12px;color:var(--dim);cursor:pointer;transition:.15s;border:none;
+  background:none;font-family:inherit;text-align:left;width:100%;
+}
+.side-action:hover{background:var(--panel-2);color:var(--text)}
+.side-action .ic{width:18px;text-align:center;font-size:10px;color:var(--dim-2)}
+
+/* ============ 主区 ============ */
+.main{flex:1;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+
+.toolbar{
+  height:44px;flex:0 0 44px;display:flex;align-items:center;gap:12px;
+  padding:0 16px;border-bottom:1px solid var(--border);background:var(--panel-2);
+}
+.cb-wrap{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--dim);cursor:pointer;user-select:none}
+.cb-wrap input{accent-color:var(--accent);width:13px;height:13px;cursor:pointer}
+.tb-info{font-size:11.5px;color:var(--dim-2)}
+.tb-info b{color:var(--accent);font-weight:500}
+
+.btn{
+  font-family:inherit;font-size:12px;padding:6px 12px;border-radius:7px;
+  border:1px solid var(--border);background:var(--panel-3);color:var(--text);
+  cursor:pointer;transition:.15s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+}
+.btn:hover{background:var(--panel-4);border-color:var(--border-l)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:500}
+.btn.primary:hover{background:#6d9aff;border-color:#6d9aff}
+.btn.danger{background:rgba(255,107,107,.13);border-color:rgba(255,107,107,.38);color:#ff9090;font-weight:500}
+.btn.danger:hover{background:rgba(255,107,107,.22);border-color:rgba(255,107,107,.6);color:#ffb3b3}
+.btn.ghost{background:transparent}
+.btn.ghost:hover{background:var(--panel-3)}
+.btn.sm{padding:4px 9px;font-size:11px;border-radius:6px}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* ============ 任务滚动区 ============ */
+.task-scroll{flex:1;overflow-y:auto;padding:14px 16px 60px;min-height:0}
+.task-scroll::-webkit-scrollbar,.insp-body::-webkit-scrollbar,.sidebar::-webkit-scrollbar,
+.modal-body::-webkit-scrollbar{width:9px}
+.task-scroll::-webkit-scrollbar-thumb,.insp-body::-webkit-scrollbar-thumb,
+.sidebar::-webkit-scrollbar-thumb,.modal-body::-webkit-scrollbar-thumb{
+  background:#2a303b;border-radius:5px;border:2px solid var(--bg)}
+.task-scroll::-webkit-scrollbar-track,.insp-body::-webkit-scrollbar-track,
+.sidebar::-webkit-scrollbar-track,.modal-body::-webkit-scrollbar-track{background:transparent}
+
+/* ============ 分组 ============ */
+.group{margin-bottom:18px}
+.group-head{
+  display:flex;align-items:center;gap:9px;padding:0 4px 9px;margin-bottom:8px;
+  border-bottom:1px solid var(--border);
+}
+.g-icon{font-size:12px}
+.g-name{font-size:12.5px;font-weight:600;letter-spacing:.3px}
+.g-count{
+  font-size:10px;font-family:var(--mono);color:var(--dim-2);
+  background:var(--panel-3);padding:1px 7px;border-radius:9px;
+}
+.g-done{font-size:10.5px;color:var(--dim-2);margin-left:2px}
+
+/* ============ 任务行 ============ */
+.task-row{
+  display:grid;
+  grid-template-columns:20px 26px minmax(150px,1fr) 196px 104px 32px;
+  gap:10px;align-items:center;
+  padding:9px 10px;border-radius:9px;border:1px solid transparent;
+  transition:.13s;cursor:pointer;
+}
+.task-row:hover{background:var(--panel-2);border-color:var(--border)}
+.task-row.active{background:rgba(91,140,255,.09);border-color:rgba(91,140,255,.35)}
+.tr-check{accent-color:var(--accent);width:13px;height:13px;cursor:pointer}
+.tr-icon{
+  width:26px;height:26px;border-radius:7px;display:grid;place-items:center;
+  font-size:11px;border:1px solid;
+}
+.tr-name{min-width:0}
+.tr-title{
+  font-size:12.5px;display:flex;align-items:center;gap:7px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.tr-meta{font-size:10.5px;color:var(--dim-2);font-family:var(--mono);margin-top:2px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ovr-badge{
+  font-size:9px;padding:1px 6px;border-radius:4px;flex-shrink:0;
+  background:rgba(245,185,66,.13);color:var(--amber);border:1px solid rgba(245,185,66,.3);
+  font-family:inherit;
+}
+.tr-ops{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden}
+.op-chip{
+  font-size:10px;padding:2px 7px;border-radius:5px;white-space:nowrap;
+  background:var(--panel-3);color:var(--dim-2);border:1px solid transparent;
+}
+.op-chip.on{background:rgba(91,140,255,.12);color:#9dbcff;border-color:rgba(91,140,255,.28)}
+
+.tr-status{display:flex;flex-direction:column;gap:5px;align-items:flex-start}
+.status-pill{
+  font-size:10px;padding:2px 8px 2px 7px;border-radius:10px;
+  display:inline-flex;align-items:center;gap:5px;white-space:nowrap;
+}
+.status-pill::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 5px}
+.status-pill.pending{background:rgba(255,255,255,.05);color:var(--dim-2)}
+.status-pill.running{background:rgba(91,140,255,.14);color:#8fb0ff}
+.status-pill.running::before{animation:pulse 1.4s infinite}
+.status-pill.done{background:rgba(61,220,151,.13);color:var(--green)}
+.status-pill.failed{background:rgba(255,107,107,.13);color:var(--red)}
+.status-pill.stale{background:rgba(245,185,66,.13);color:var(--amber)}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
+
+.tr-bar{width:100%;height:3px;border-radius:2px;background:var(--panel-3);overflow:hidden}
+.tr-bar i{display:block;height:100%;border-radius:2px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .25s}
+
+.mini-btn{
+  width:24px;height:24px;border-radius:6px;border:1px solid var(--border);
+  background:var(--panel-3);color:var(--dim);cursor:pointer;font-size:9px;
+  display:grid;place-items:center;flex-shrink:0;transition:.15s;font-family:inherit;
+}
+.mini-btn:hover:not(:disabled){color:var(--accent);border-color:var(--accent-dim)}
+.mini-btn:disabled{opacity:.28;cursor:not-allowed}
+
+/* ============ 参数面板（可伸缩） ============ */
+.inspector{
+  width:342px;flex:0 0 342px;background:var(--panel);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;min-height:0;
+  transition:width .2s ease,flex-basis .2s ease;
+  position:relative;overflow:hidden;
+}
+.inspector.collapsed{width:44px;flex:0 0 44px}
+.inspector.collapsed .insp-inner{display:none}
+.inspector:not(.collapsed) .insp-rail{display:none}
+
+.insp-rail{
+  display:flex;flex-direction:column;align-items:center;gap:14px;padding:12px 0;
+  height:100%;cursor:pointer;
+}
+.insp-rail:hover .rail-text{color:var(--accent)}
+.rail-btn{
+  width:26px;height:26px;border-radius:7px;border:1px solid var(--border);
+  background:var(--panel-3);color:var(--dim);cursor:pointer;font-size:11px;
+  display:grid;place-items:center;font-family:inherit;transition:.15s;
+}
+.rail-btn:hover{color:var(--accent);border-color:var(--accent-dim)}
+.rail-text{
+  writing-mode:vertical-rl;font-size:11px;letter-spacing:4px;color:var(--dim-2);
+  transition:.15s;user-select:none;
+}
+
+.insp-inner{display:flex;flex-direction:column;flex:1;min-height:0}
+.insp-head{padding:14px 14px 10px;border-bottom:1px solid var(--border)}
+.insp-head-row{display:flex;align-items:flex-start;gap:8px}
+.insp-title{font-size:13px;font-weight:600;margin-bottom:4px;letter-spacing:.3px}
+.insp-sub{font-size:11px;color:var(--dim-2);line-height:1.55}
+.insp-sub b{font-weight:500}
+
+.insp-tabs{display:flex;gap:3px;padding:10px 12px 0}
+.insp-tabs button{
+  flex:1;background:var(--panel-3);border:1px solid transparent;color:var(--dim);
+  padding:7px 4px;border-radius:7px;font-size:11.5px;cursor:pointer;
+  font-family:inherit;transition:.15s;
+}
+.insp-tabs button:hover:not(:disabled){color:var(--text);background:var(--panel-4)}
+.insp-tabs button.active{background:rgba(91,140,255,.16);color:#fff;border-color:rgba(91,140,255,.4)}
+.insp-tabs button:disabled{opacity:.35;cursor:not-allowed}
+
+/* 队列同步提示条 */
+.queue-hint{
+  display:flex;align-items:flex-start;gap:7px;padding:7px 10px;border-radius:7px;
+  font-size:10.5px;line-height:1.55;margin:9px 12px 0;
+  background:rgba(91,140,255,.08);border:1px solid rgba(91,140,255,.22);color:#9dbcff;
+}
+.queue-hint .qh-ic{flex:0 0 auto;font-size:10px;padding-top:1px}
+.queue-hint.warn{background:rgba(245,185,66,.08);border-color:rgba(245,185,66,.25);color:#f0d6a0}
+
+.insp-body{flex:1;overflow-y:auto;padding:12px 12px 40px;min-height:0}
+
+.param-sec{
+  background:var(--panel-2);border:1px solid var(--border);border-radius:9px;
+  padding:11px 12px;margin-bottom:9px;transition:.15s;
+}
+.param-sec-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.op-toggle{display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none}
+.op-toggle input{accent-color:var(--accent);width:13px;height:13px;cursor:pointer}
+.op-toggle span{font-size:12px;font-weight:500}
+.op-state{font-size:10px;color:var(--dim-2)}
+.param-fields{margin-top:11px;display:flex;flex-direction:column;gap:9px;transition:.2s}
+.param-sec.off .param-fields{opacity:.32;pointer-events:none}
+.param-sec.off .op-state{color:var(--dim-2)}
+
+.pfield>label{
+  display:flex;align-items:center;gap:6px;
+  font-size:10.5px;color:var(--dim);margin-bottom:4px;letter-spacing:.2px;
+}
+.ovr-dot{
+  width:5px;height:5px;border-radius:50%;background:var(--amber);display:inline-block;
+  box-shadow:0 0 6px rgba(245,185,66,.6);
+}
+
+select,input[type=text]{
+  width:100%;background:var(--panel-3);border:1px solid var(--border);color:var(--text);
+  padding:6px 9px;border-radius:6px;font-size:11.5px;font-family:inherit;outline:none;transition:.15s;
+}
+select{
+  appearance:none;padding-right:24px;cursor:pointer;
+  background-image:url("data:image/svg+xml;charset=utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238b93a4' stroke-width='1.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat:no-repeat;background-position:right 9px center;
+}
+select:focus,input[type=text]:focus{border-color:var(--accent-dim);background-color:#232936}
+
+.range-wrap{display:flex;align-items:center;gap:9px}
+input[type=range]{flex:1;accent-color:var(--accent);height:4px;cursor:pointer}
+.range-val{font-family:var(--mono);font-size:10.5px;color:var(--dim);min-width:42px;text-align:right}
+
+/* 片段编辑器 */
+.seg-list{display:flex;flex-direction:column;gap:6px}
+.seg-row{display:grid;grid-template-columns:1fr 14px 1fr 22px;gap:6px;align-items:center}
+.seg-row input{padding:5px 4px;font-family:var(--mono);font-size:10.5px;text-align:center}
+.seg-arrow{text-align:center;color:var(--dim-2);font-size:10px}
+.seg-del{
+  width:22px;height:22px;border-radius:5px;border:1px solid var(--border);
+  background:var(--panel-3);color:var(--dim-2);cursor:pointer;font-size:9px;
+  display:grid;place-items:center;font-family:inherit;transition:.15s;
+}
+.seg-del:hover{color:var(--red);border-color:rgba(255,107,107,.45)}
+.seg-empty{
+  font-size:10.5px;color:var(--dim-2);text-align:center;padding:8px;
+  border:1px dashed var(--border);border-radius:6px;
+}
+
+/* ============ 状态栏（迷你任务栏 + 硬件信息） ============ */
+.statusbar{
+  height:38px;flex:0 0 38px;display:flex;align-items:center;gap:12px;padding:0 14px;
+  background:var(--panel);border-top:1px solid var(--border);font-size:11px;color:var(--dim-2);
+}
+
+.sb-mini{
+  display:flex;align-items:center;gap:9px;min-width:0;max-width:640px;
+  cursor:pointer;transition:.15s;
+}
+.sb-mini:hover .mb-name{color:#fff}
+.sb-mini.empty .mb-name,
+.sb-mini.empty .mb-step{color:var(--dim-2)}
+
+.mb-dot{
+  width:6px;height:6px;border-radius:50%;background:var(--accent);flex:0 0 6px;
+  box-shadow:0 0 7px rgba(91,140,255,.7);animation:pulse 1.4s infinite;
+}
+.mb-dot.paused{background:var(--amber);box-shadow:0 0 7px rgba(245,185,66,.6);animation:none}
+.mb-dot.idle{background:var(--green);box-shadow:0 0 7px rgba(61,220,151,.6);animation:none}
+
+.mb-name{
+  color:var(--text);font-weight:500;font-size:11.5px;min-width:0;
+  max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  transition:.15s;
+}
+.mb-step{
+  color:var(--dim-2);font-size:10.5px;min-width:0;max-width:180px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.mb-bar{width:110px;height:4px;border-radius:2px;background:var(--panel-3);overflow:hidden;flex-shrink:0}
+.mb-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:2px;transition:width .25s}
+.mb-pct{color:var(--dim);font-size:10.5px;min-width:32px;text-align:right;flex-shrink:0}
+.mb-queue{color:var(--dim-2);font-size:10.5px;white-space:nowrap;flex-shrink:0}
+
+.mb-start{
+  width:22px;height:22px;border-radius:6px;border:1px solid rgba(91,140,255,.42);
+  background:rgba(91,140,255,.16);color:#9dbcff;cursor:pointer;font-size:9px;
+  display:grid;place-items:center;flex-shrink:0;font-family:inherit;transition:.15s;
+}
+.mb-start:hover:not(:disabled){background:rgba(91,140,255,.3);color:#fff}
+.mb-start.pause{background:rgba(245,185,66,.16);border-color:rgba(245,185,66,.45);color:var(--amber)}
+.mb-start.pause:hover{background:rgba(245,185,66,.28);color:#ffd27a}
+.mb-start:disabled{opacity:.35;cursor:not-allowed}
+
+.sb-sep{width:1px;height:16px;background:var(--border)}
+
+/* ============ 任务队列弹窗 ============ */
+.modal-mask{
+  position:fixed;inset:0;background:rgba(6,8,12,.62);backdrop-filter:blur(3px);
+  display:none;place-items:center;z-index:600;
+}
+.modal-mask.show{display:grid}
+.modal{
+  width:min(800px,94vw);max-height:84vh;background:var(--panel);
+  border:1px solid var(--border-l);border-radius:14px;
+  display:flex;flex-direction:column;overflow:hidden;
+  box-shadow:0 28px 90px rgba(0,0,0,.65);animation:pop .18s ease;
+}
+@keyframes pop{from{opacity:0;transform:scale(.98) translateY(8px)}to{opacity:1;transform:none}}
+.modal-head{
+  display:flex;align-items:center;gap:10px;padding:13px 16px;
+  border-bottom:1px solid var(--border);background:var(--panel-2);flex:0 0 auto;
+}
+.modal-title{font-size:13.5px;font-weight:600;letter-spacing:.2px}
+.modal-sub{font-size:11px;color:var(--dim-2)}
+.modal-body{flex:1;overflow-y:auto;padding:14px 16px 20px;min-height:0}
+
+.now-card{
+  background:linear-gradient(135deg,rgba(91,140,255,.1),rgba(157,107,255,.07));
+  border:1px solid rgba(91,140,255,.3);border-radius:11px;
+  padding:12px 14px;margin-bottom:14px;
+}
+.now-head{display:flex;align-items:center;gap:9px;margin-bottom:9px}
+.now-tag{
+  font-size:9.5px;padding:2px 7px;border-radius:5px;flex-shrink:0;
+  background:rgba(91,140,255,.2);color:#9dbcff;border:1px solid rgba(91,140,255,.35);
+}
+.now-name{font-size:12.5px;font-weight:500;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.now-pct{font-family:var(--mono);font-size:11px;color:#9dbcff}
+.now-bar{height:5px;border-radius:3px;background:rgba(0,0,0,.35);overflow:hidden;margin-bottom:10px}
+.now-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .25s}
+.now-steps{display:flex;gap:7px;flex-wrap:wrap}
+.step-chip{font-size:10.5px;padding:3px 9px;border-radius:6px;border:1px solid transparent;white-space:nowrap}
+.step-chip.done{background:rgba(61,220,151,.13);color:var(--green);border-color:rgba(61,220,151,.28)}
+.step-chip.running{background:rgba(91,140,255,.16);color:#a9c4ff;border-color:rgba(91,140,255,.4)}
+.step-chip.pending{background:rgba(255,255,255,.04);color:var(--dim-2);border-color:var(--border)}
+.now-empty{
+  text-align:center;font-size:12px;color:var(--dim-2);padding:16px 0;line-height:1.7;
+}
+
+.q-listhead{
+  display:flex;align-items:center;gap:8px;padding:0 10px 8px;
+  font-size:10px;color:var(--dim-2);letter-spacing:.6px;border-bottom:1px solid var(--border);
+  margin-bottom:6px;text-transform:uppercase;font-weight:600;
+}
+.q-row{
+  display:grid;grid-template-columns:22px 20px 1fr 110px 74px 54px;
+  gap:9px;align-items:center;padding:8px 10px;border-radius:9px;
+  border:1px solid transparent;transition:.13s;
+}
+.q-row:hover{background:var(--panel-2);border-color:var(--border)}
+.q-row.running{background:rgba(91,140,255,.08);border-color:rgba(91,140,255,.3)}
+.q-row.done{opacity:.6}
+.q-idx{font-family:var(--mono);font-size:10.5px;color:var(--dim-2);text-align:center}
+.q-icon{font-size:11px;text-align:center}
+.q-main{min-width:0}
+.q-name{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.q-step{font-size:10px;color:var(--dim-2);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.q-bar{height:4px;border-radius:2px;background:var(--panel-3);overflow:hidden}
+.q-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));border-radius:2px;transition:width .25s}
+.q-actions{display:flex;gap:3px;justify-content:flex-end}
+
+/* ============ Toast ============ */
+.toast{
+  position:fixed;left:50%;bottom:56px;transform:translate(-50%,10px);
+  background:var(--panel-4);border:1px solid var(--border-l);color:var(--text);
+  padding:9px 16px;border-radius:9px;font-size:12px;box-shadow:0 8px 28px rgba(0,0,0,.55);
+  opacity:0;transition:.25s;pointer-events:none;z-index:999;white-space:nowrap;
+}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ================= 标题栏 ================= -->
+  <header class="titlebar">
+    <div class="brand">
+      <div class="brand-mark"></div>
+      <span class="brand-name">Subline</span>
+      <span class="brand-sub">声刻</span>
+    </div>
+    <div class="tb-sep"></div>
+    <div class="proj">
+      <span class="proj-name">批量任务 · 旅行vlog</span>
+      <span class="proj-file" id="projFile">12 个文件 · 视频 5 / 音频 4 / 字幕 3</span>
+    </div>
+    <div class="flex-1"></div>
+    <span class="tb-info">已自动保存 12:04</span>
+    <button class="tb-btn" id="btnAddFile">＋ 添加文件</button>
+  </header>
+
+  <div class="body">
+
+    <!-- ================= 侧边栏 ================= -->
+    <aside class="sidebar">
+      <div class="side-label">文件类型</div>
+      <nav class="side-nav" id="filterNav">
+        <button class="side-btn active" data-filter="all"><span class="ic">▦</span>全部文件<span class="num" id="numAll">12</span></button>
+        <button class="side-btn" data-filter="video"><span class="ic">▣</span>视频<span class="num" id="numVideo">5</span></button>
+        <button class="side-btn" data-filter="audio"><span class="ic">♪</span>音频<span class="num" id="numAudio">4</span></button>
+        <button class="side-btn" data-filter="subtitle"><span class="ic">≡</span>字幕<span class="num" id="numSub">3</span></button>
+      </nav>
+
+      <div class="side-spacer"></div>
+
+      <div class="side-nav">
+        <button class="side-action" data-batch="models"><span class="ic">◈</span>模型管理</button>
+        <button class="side-action" data-batch="logs"><span class="ic">≡</span>运行日志</button>
+      </div>
+    </aside>
+
+    <!-- ================= 主区 ================= -->
+    <main class="main">
+      <div class="toolbar">
+        <label class="cb-wrap"><input type="checkbox" id="checkAll">全选</label>
+        <span class="tb-info" id="selInfo">已选 <b>0</b> 项</span>
+        <div class="flex-1"></div>
+        <button class="btn sm ghost" id="btnRemoveSel">移除所选</button>
+        <button class="btn sm primary" id="btnEnqueueSel">加入队列</button>
+      </div>
+
+      <div class="task-scroll" id="taskScroll">
+        <div id="groupContainer"></div>
+      </div>
+    </main>
+
+    <!-- ================= 参数面板（可伸缩） ================= -->
+    <aside class="inspector" id="inspector">
+      <div class="insp-rail" id="inspRail">
+        <button class="rail-btn" id="btnInspOpen" title="展开参数面板">‹</button>
+        <span class="rail-text">处理参数</span>
+      </div>
+      <div class="insp-inner">
+        <div class="insp-head">
+          <div class="insp-head-row">
+            <div style="flex:1;min-width:0">
+              <div class="insp-title">处理参数</div>
+              <div class="insp-sub" id="inspSub"></div>
+            </div>
+            <button class="mini-btn" id="btnInspClose" title="收起参数面板">›</button>
+          </div>
+        </div>
+        <div class="insp-tabs" id="inspTabs">
+          <button data-mode="group" class="active">组共享</button>
+          <button data-mode="file">本文件覆盖</button>
+        </div>
+        <div id="queueHint"></div>
+        <div class="insp-body" id="inspBody"></div>
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- ================= 状态栏（迷你任务栏 + 硬件信息） ================= -->
+  <footer class="statusbar">
+    <div class="sb-mini empty" id="sbMini" title="点击打开任务队列">
+      <span class="mb-dot idle" id="mbDot"></span>
+      <span class="mb-name" id="mbName">队列为空</span>
+      <span class="mb-step" id="mbStep">添加文件后加入队列</span>
+      <div class="mb-bar"><i id="mbBarFill" style="width:0%"></i></div>
+      <span class="mb-pct" id="mbPct">0%</span>
+      <span class="mb-queue" id="mbQueue">0 / 0</span>
+      <button class="mb-start" id="mbStart" title="开始队列" disabled>▶</button>
+    </div>
+    <div class="flex-1"></div>
+    <span class="mono">GPU 6.2 / 8.0 GB</span>
+    <div class="sb-sep"></div>
+    <span class="mono">ffmpeg 6.1 · CUDA 12.4</span>
+  </footer>
+
+</div>
+
+<!-- ================= 任务队列弹窗 ================= -->
+<div class="modal-mask" id="queueMask">
+  <div class="modal">
+    <div class="modal-head">
+      <div style="flex:1;min-width:0">
+        <div class="modal-title">任务队列</div>
+        <div class="modal-sub" id="qStats">串行执行 · 0 / 0 已完成</div>
+      </div>
+      <button class="btn sm ghost" id="btnQueuePause">开始</button>
+      <button class="btn sm ghost" id="btnQueueMin">收起</button>
+      <button class="mini-btn" id="btnQueueClose" title="关闭">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="now-card" id="nowCard"></div>
+      <div class="q-listhead">
+        <span style="width:22px">#</span>
+        <span style="width:20px"></span>
+        <span style="flex:1">文件</span>
+        <span style="width:110px">进度</span>
+        <span style="width:74px">状态</span>
+        <span style="width:54px;text-align:right">顺序</span>
+      </div>
+      <div id="qList"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   元数据
+   ============================================================ */
+const GROUP_META = {
+  video:    {label:'视频', icon:'▣', color:'#5b8cff'},
+  audio:    {label:'音频', icon:'♪', color:'#3ddc97'},
+  subtitle: {label:'字幕', icon:'≡', color:'#9d6bff'}
+};
+
+const STATUS_META = {
+  pending: {l:'排队中', c:'pending'},
+  running: {l:'运行中', c:'running'},
+  done:    {l:'已完成', c:'done'},
+  failed:  {l:'失败',   c:'failed'},
+  stale:   {l:'待更新', c:'stale'}
+};
+
+/* ============================================================
+   组共享参数
+   ============================================================ */
+const GROUP_PARAMS = {
+  video: {
+    ops: {transcode:true, extractSegments:false, extractAudio:true},
+    container:'MP4',
+    vcodec:'H.264 · NVENC（硬件）',
+    quality:'均衡（CRF 23）',
+    scale:'保持原始',
+    segments:[
+      {start:'00:00:10', end:'00:00:42'},
+      {start:'00:02:15', end:'00:02:58'}
+    ],
+    audioFormat:'WAV',
+    sampleRate:'16000 Hz',
+    channels:'单声道'
+  },
+  audio: {
+    ops: {transcode:true, extractSegments:false, asr:true},
+    format:'WAV',
+    sampleRate:'16000 Hz',
+    channels:'单声道',
+    normalize:'开启（-16 LUFS）',
+    segments:[
+      {start:'00:00:05', end:'00:00:35'}
+    ],
+    asrModel:'Faster-Whisper large-v3',
+    asrLang:'中文',
+    vad:'开启',
+    maxLine:'中文 22 字'
+  },
+  subtitle: {
+    ops: {proofread:true, translate:false, tts:true},
+    proofreadModel:'Qwen2.5-14B-Instruct',
+    translateTarget:'English',
+    translateModel:'Qwen2.5-14B-Instruct',
+    ttsModel:'CosyVoice2-0.5B',
+    voice:'女声 · 温柔叙述',
+    speed:100,
+    alignMode:'混合模式（音频驱动 + 漂移 ≤15%）',
+    bgm:'开启（-12 dB）'
+  }
+};
+
+/* ============================================================
+   参数表单结构
+   ============================================================ */
+const SCHEMA = {
+  video: [
+    {op:'transcode', label:'转码', fields:[
+      {k:'container', l:'容器', o:['MP4','MKV','MOV']},
+      {k:'vcodec',    l:'视频编码', o:['H.264 · NVENC（硬件）','H.265 · NVENC（硬件）','H.264 · libx264（软件）','ProRes 422']},
+      {k:'quality',   l:'质量', o:['高（CRF 18）','均衡（CRF 23）','小体积（CRF 28）']},
+      {k:'scale',     l:'分辨率', o:['保持原始','1920×1080','1280×720']}
+    ]},
+    {op:'extractSegments', label:'片段', fields:[
+      {k:'segments', l:'片段列表', type:'segments'}
+    ]},
+    {op:'extractAudio', label:'抽取音频', fields:[
+      {k:'audioFormat', l:'音频格式', o:['WAV','FLAC','MP3 320k','AAC']},
+      {k:'sampleRate',  l:'采样率',   o:['16000 Hz','44100 Hz','48000 Hz']},
+      {k:'channels',    l:'声道',     o:['单声道','立体声']}
+    ]}
+  ],
+  audio: [
+    {op:'transcode', label:'转码', fields:[
+      {k:'format',     l:'输出格式', o:['WAV','FLAC','MP3 320k','AAC']},
+      {k:'sampleRate', l:'采样率',   o:['16000 Hz','44100 Hz','48000 Hz']},
+      {k:'channels',   l:'声道',     o:['单声道','立体声']},
+      {k:'normalize',  l:'响度标准化', o:['开启（-16 LUFS）','关闭']}
+    ]},
+    {op:'extractSegments', label:'片段', fields:[
+      {k:'segments', l:'片段列表', type:'segments'}
+    ]},
+    {op:'asr', label:'转写', fields:[
+      {k:'asrModel', l:'转写模型', o:['Faster-Whisper large-v3','Whisper large-v3','SenseVoice-Small','Paraformer-zh','阿里云 · 智能语音']},
+      {k:'asrLang',  l:'语言',     o:['中文','英文','自动检测']},
+      {k:'vad',      l:'VAD 静音切分', o:['开启','关闭']},
+      {k:'maxLine',  l:'单行字数', o:['中文 22 字','中文 18 字','英文 42 字']}
+    ]}
+  ],
+  subtitle: [
+    {op:'proofread', label:'纠错', fields:[
+      {k:'proofreadModel', l:'纠错模型', o:['Qwen2.5-14B-Instruct','Qwen2.5-7B-Instruct','DeepSeek-V3','GPT-4o mini']}
+    ]},
+    {op:'translate', label:'翻译', fields:[
+      {k:'translateTarget', l:'目标语言', o:['English','日本語','한국어','Español','Français']},
+      {k:'translateModel',  l:'翻译模型', o:['Qwen2.5-14B-Instruct','DeepSeek-V3','GPT-4o mini']}
+    ]},
+    {op:'tts', label:'配音', fields:[
+      {k:'ttsModel',  l:'配音模型', o:['CosyVoice2-0.5B','GPT-SoVITS','MiniMax speech-02','Azure Neural TTS']},
+      {k:'voice',     l:'音色',     o:['女声 · 温柔叙述','男声 · 沉稳磁性','男声 · 青年活力']},
+      {k:'speed',     l:'语速',     range:[50,150]},
+      {k:'alignMode', l:'对齐策略', o:['混合模式（音频驱动 + 漂移 ≤15%）','字幕驱动（变速压缩/拉伸）','音频驱动（回写字幕时间轴）']},
+      {k:'bgm',       l:'保留 BGM', o:['开启（-12 dB）','关闭']}
+    ]}
+  ]
+};
+
+/* ============================================================
+   文件数据
+   ============================================================ */
+let FILES = [
+  {id:'v1', name:'旅行vlog_4K.mp4',   type:'video', size:'2.10 GB', dur:'00:12:34', info:'3840×2160 · HEVC',   status:'pending', progress:0, ovr:{}},
+  {id:'v2', name:'航拍素材_A001.mp4', type:'video', size:'1.42 GB', dur:'00:08:12', info:'3840×2160 · H.264',  status:'pending', progress:0, ovr:{quality:'高（CRF 18）'}},
+  {id:'v3', name:'访谈_主镜头.mov',   type:'video', size:'3.80 GB', dur:'00:24:08', info:'1920×1080 · ProRes', status:'pending', progress:0, ovr:{}},
+  {id:'v4', name:'空镜_延时.mkv',     type:'video', size:'860 MB',  dur:'00:05:40', info:'3840×2160 · HEVC',   status:'pending', progress:0, ovr:{extractSegments:true}},
+  {id:'v5', name:'片头动画.mp4',      type:'video', size:'120 MB',  dur:'00:00:18', info:'1920×1080 · H.264',  status:'pending', progress:0, ovr:{}},
+
+  {id:'a1', name:'旅行vlog_4K.wav',   type:'audio', size:'141 MB',  dur:'00:12:34', info:'48 kHz · 立体声', status:'pending', progress:0, ovr:{}},
+  {id:'a2', name:'访谈_录音.wav',     type:'audio', size:'265 MB',  dur:'00:24:08', info:'48 kHz · 单声道', status:'pending', progress:0, ovr:{asrLang:'自动检测'}},
+  {id:'a3', name:'BGM_轻音乐.mp3',    type:'audio', size:'12 MB',   dur:'00:03:20', info:'44.1 kHz · 立体声', status:'pending', progress:0, ovr:{ops:{transcode:true, extractSegments:false, asr:false}}},
+  {id:'a4', name:'现场环境音.m4a',    type:'audio', size:'48 MB',   dur:'00:06:15', info:'48 kHz · 立体声', status:'pending', progress:0, ovr:{}},
+
+  {id:'s1', name:'旅行vlog_zh-CN.ass', type:'subtitle', size:'18 KB', dur:'00:12:34', info:'42 条 · zh-CN',  status:'pending', progress:0, ovr:{}},
+  {id:'s2', name:'访谈_中英双语.srt',  type:'subtitle', size:'32 KB', dur:'00:24:08', info:'186 条 · zh/en', status:'pending', progress:0, ovr:{ttsModel:'MiniMax speech-02', translateTarget:'日本語'}},
+  {id:'s3', name:'片头字幕.ass',       type:'subtitle', size:'4 KB',  dur:'00:00:18', info:'6 条 · zh-CN',   status:'pending', progress:0, ovr:{}}
+];
+
+/* ============================================================
+   状态
+   ============================================================ */
+let filterType     = 'all';
+let currentType    = 'video';
+let inspMode       = 'group';       // group | file
+let selectedFileId = null;
+const checkedIds   = new Set();
+
+/* 队列：加入后不自动执行，需手动开启 */
+let QUEUE        = [];
+let queueRunning = false;
+let queueTimer   = null;
+
+/* ============================================================
+   工具
+   ============================================================ */
+const $  = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+
+function getEffectiveParams(f){
+  const base = GROUP_PARAMS[f.type];
+  const ovr  = f.ovr || {};
+  return {...base, ...ovr, ops:{...base.ops, ...(ovr.ops || {})}};
+}
+
+function countOverrides(f){
+  const ovr = f.ovr || {};
+  let n = 0;
+  Object.keys(ovr).forEach(k=>{
+    if(k === 'ops') n += Object.keys(ovr.ops || {}).length;
+    else n++;
+  });
+  return n;
+}
+
+function toast(msg){
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  document.body.appendChild(el);
+  requestAnimationFrame(()=>el.classList.add('show'));
+  setTimeout(()=>{
+    el.classList.remove('show');
+    setTimeout(()=>el.remove(), 300);
+  }, 2200);
+}
+
+/* ============================================================
+   渲染：任务列表
+   ============================================================ */
+function rowHTML(f){
+  const eff  = getEffectiveParams(f);
+  const meta = GROUP_META[f.type];
+  const sm   = STATUS_META[f.status];
+  const ovrN = countOverrides(f);
+
+  const chips = SCHEMA[f.type].map(sec=>{
+    const on = eff.ops[sec.op];
+    let label = sec.label;
+    if(sec.op === 'extractSegments'){
+      const n = (eff.segments || []).length;
+      label = `片段 ×${n}`;
+    }
+    return `<span class="op-chip${on ? ' on' : ''}">${label}</span>`;
+  }).join('');
+
+  return `
+  <div class="task-row${f.id === selectedFileId ? ' active' : ''}" data-id="${f.id}">
+    <input type="checkbox" class="tr-check" data-check="${f.id}"${checkedIds.has(f.id) ? ' checked' : ''}>
+    <div class="tr-icon" style="color:${meta.color};border-color:${meta.color}55;background:${meta.color}14">${meta.icon}</div>
+    <div class="tr-name">
+      <div class="tr-title">${f.name}${ovrN ? `<span class="ovr-badge">${ovrN} 项覆盖</span>` : ''}</div>
+      <div class="tr-meta">${f.size} · ${f.dur} · ${f.info}</div>
+    </div>
+    <div class="tr-ops">${chips}</div>
+    <div class="tr-status">
+      <span class="status-pill ${sm.c}" data-status-for="${f.id}">${sm.l}</span>
+      <div class="tr-bar"><i data-bar-for="${f.id}" style="width:${f.progress}%"></i></div>
+    </div>
+    <div><button class="mini-btn" data-act="run" data-id="${f.id}" title="加入队列">＋</button></div>
+  </div>`;
+}
+
+function renderGroups(){
+  const types = filterType === 'all' ? ['video','audio','subtitle'] : [filterType];
+  const wrap  = $('#groupContainer');
+
+  wrap.innerHTML = types.map(type=>{
+    const files = FILES.filter(f=>f.type === type);
+    if(!files.length) return '';
+    const meta = GROUP_META[type];
+    const done = files.filter(f=>f.status === 'done').length;
+
+    return `
+    <section class="group">
+      <div class="group-head">
+        <span class="g-icon" style="color:${meta.color}">${meta.icon}</span>
+        <span class="g-name">${meta.label}</span>
+        <span class="g-count">${files.length}</span>
+        <span class="g-done">${done}/${files.length} 已完成</span>
+        <div class="flex-1"></div>
+        <button class="btn sm ghost" data-group-params="${type}">共享参数</button>
+      </div>
+      <div class="group-body">${files.map(rowHTML).join('')}</div>
+    </section>`;
+  }).join('');
+
+  updateToolbar();
+  updateCounts();
+}
+
+/* 局部同步单个文件的 DOM（避免整表重建） */
+function syncFileDOM(id){
+  const f = FILES.find(x=>x.id === id);
+  if(!f) return;
+
+  const pill = $(`[data-status-for="${id}"]`);
+  if(pill){
+    pill.className = 'status-pill ' + STATUS_META[f.status].c;
+    pill.textContent = STATUS_META[f.status].l;
+  }
+  const bar = $(`[data-bar-for="${id}"]`);
+  if(bar){
+    bar.style.width = f.progress + '%';
+    bar.style.background = f.status === 'failed' ? 'var(--red)' : '';
+  }
+}
+
+/* ============================================================
+   参数 ↔ 队列 同步
+   ============================================================ */
+/* 返回本次参数变更影响的文件集合 */
+function affectedFiles(){
+  if(isFileMode()){
+    const f = activeFile();
+    return f ? [f] : [];
+  }
+  return FILES.filter(f=>f.type === currentType);
+}
+
+/* 参数变更后：同步队列中未开始的任务，并给出反馈 */
+function syncQueueAfterParamsChanged(){
+  const files = affectedFiles();
+  if(!files.length) return;
+
+  let synced = 0, running = 0, finished = 0;
+
+  files.forEach(f=>{
+    const q = QUEUE.find(x=>x.fileId === f.id);
+    if(!q) return;
+
+    if(q.status === 'running'){
+      running++;
+      return;
+    }
+
+    if(q.status === 'pending'){
+      // 未开始：按新参数重建步骤，保持排队状态
+      q.steps = buildSteps(f);
+      q.progress = 0;
+      q.steps.forEach(s=>{ s.status = 'pending'; s.progress = 0; });
+      synced++;
+      return;
+    }
+
+    // done / failed：旧结果已产出，不自动重置
+    finished++;
+  });
+
+  if(synced || running || finished) renderQueue();
+
+  if(running && synced){
+    toast(`已同步 ${synced} 个待执行任务；${running} 个正在执行，变更将在重新加入队列后生效`);
+  }else if(running){
+    toast(`${running} 个任务正在执行，参数变更将在重新加入队列后生效`);
+  }else if(synced){
+    toast(`参数变更已同步到队列（${synced} 个待执行任务）`);
+  }else if(finished){
+    toast('参数已更新，重新加入队列后生效');
+  }
+}
+
+/* 参数面板顶部的队列同步提示条 */
+function renderQueueHint(){
+  const el = $('#queueHint');
+  if(!el) return;
+
+  const files = affectedFiles();
+  if(!files.length){ el.innerHTML = ''; return; }
+
+  const qs = files
+    .map(f=>QUEUE.find(x=>x.fileId === f.id))
+    .filter(Boolean);
+
+  if(!qs.length){ el.innerHTML = ''; return; }
+
+  const running  = qs.filter(q=>q.status === 'running').length;
+  const pending  = qs.filter(q=>q.status === 'pending').length;
+  const finished = qs.filter(q=>q.status === 'done' || q.status === 'failed').length;
+
+  let cls = '', text = '';
+
+  if(running){
+    cls  = 'warn';
+    text = `队列中有 ${running} 个任务正在执行，参数变更将在重新加入队列后生效`;
+  }else if(pending){
+    text = `队列中有 ${pending} 个待执行任务，参数变更会自动同步`;
+  }else if(finished){
+    cls  = 'warn';
+    text = `队列中有 ${finished} 个已结束任务，参数变更需重新加入队列才能生效`;
+  }
+
+  el.innerHTML = text
+    ? `<div class="queue-hint ${cls}"><span class="qh-ic">⇄</span><span>${text}</span></div>`
+    : '';
+}
+
+/* ============================================================
+   渲染：参数面板
+   ============================================================ */
+function renderInspector(){
+  const type = currentType;
+  const meta = GROUP_META[type];
+  const file = FILES.find(f=>f.id === selectedFileId && f.type === type) || null;
+  const useFile = inspMode === 'file' && file;
+
+  const params = useFile ? getEffectiveParams(file) : GROUP_PARAMS[type];
+
+  /* 标签页 */
+  $$('#inspTabs button').forEach(b=>{
+    const m = b.dataset.mode;
+    b.disabled = (m === 'file' && !file);
+    b.classList.toggle('active', m === (useFile ? 'file' : 'group'));
+  });
+
+  /* 副标题 */
+  if(useFile){
+    $('#inspSub').innerHTML = `<b style="color:${meta.color}">${meta.icon} ${file.name}</b><br>单独覆盖此文件的处理方式`;
+  }else{
+    const n = FILES.filter(f=>f.type === type).length;
+    $('#inspSub').innerHTML = `<b style="color:${meta.color}">${meta.icon} ${meta.label}</b> · ${n} 个文件共享同一套参数`;
+  }
+
+  /* 表单 */
+  let html = '';
+
+  SCHEMA[type].forEach(sec=>{
+    const on = !!params.ops[sec.op];
+
+    html += `<div class="param-sec${on ? '' : ' off'}">
+      <div class="param-sec-head">
+        <label class="op-toggle">
+          <input type="checkbox" data-op="${sec.op}"${on ? ' checked' : ''}>
+          <span>${sec.label}</span>
+        </label>
+        <span class="op-state">${on ? '启用' : '关闭'}</span>
+      </div>
+      <div class="param-fields">`;
+
+    sec.fields.forEach(fld=>{
+      const raw = params[fld.k];
+      const val = raw === undefined ? (fld.range ? 100 : '') : raw;
+      const isOvr = useFile && file.ovr[fld.k] !== undefined;
+
+      /* —— 片段编辑器 —— */
+      if(fld.type === 'segments'){
+        const segs = Array.isArray(val) ? val : [];
+        html += `<div class="pfield">
+          <label>${fld.l}${isOvr ? '<i class="ovr-dot" title="此文件已覆盖"></i>' : ''}</label>
+          <div class="seg-list">`;
+
+        if(!segs.length){
+          html += `<div class="seg-empty">尚未添加片段</div>`;
+        }
+
+        segs.forEach((s, i)=>{
+          html += `<div class="seg-row">
+            <input type="text" data-seg="${i}" data-part="start" value="${s.start}" placeholder="00:00:00">
+            <span class="seg-arrow">→</span>
+            <input type="text" data-seg="${i}" data-part="end" value="${s.end}" placeholder="00:00:30">
+            <button class="seg-del" data-del-seg="${i}" title="删除片段">✕</button>
+          </div>`;
+        });
+
+        html += `</div>
+          <button class="btn sm ghost" data-add-seg style="width:100%;margin-top:6px">＋ 添加片段</button>
+        </div>`;
+        return;
+      }
+
+      html += `<div class="pfield">
+        <label>${fld.l}${isOvr ? '<i class="ovr-dot" title="此文件已覆盖"></i>' : ''}</label>`;
+
+      if(fld.range){
+        html += `<div class="range-wrap">
+          <input type="range" data-k="${fld.k}" min="${fld.range[0]}" max="${fld.range[1]}" value="${val}">
+          <span class="range-val" data-rv="${fld.k}">${(Number(val)/100).toFixed(2)}×</span>
+        </div>`;
+      }else{
+        html += `<select data-k="${fld.k}">`;
+        fld.o.forEach(o=>{
+          html += `<option${o === val ? ' selected' : ''}>${o}</option>`;
+        });
+        html += `</select>`;
+      }
+
+      html += `</div>`;
+    });
+
+    html += `</div></div>`;
+  });
+
+  if(useFile){
+    html += `<button class="btn ghost sm" style="width:100%;margin-top:6px" data-reset>清除本文件的所有覆盖</button>`;
+  }
+
+  $('#inspBody').innerHTML = html;
+
+  /* 队列同步提示条 */
+  renderQueueHint();
+}
+
+/* ============================================================
+   渲染：统计
+   ============================================================ */
+function updateCounts(){
+  const nv = FILES.filter(f=>f.type === 'video').length;
+  const na = FILES.filter(f=>f.type === 'audio').length;
+  const ns = FILES.filter(f=>f.type === 'subtitle').length;
+
+  $('#numAll').textContent   = FILES.length;
+  $('#numVideo').textContent = nv;
+  $('#numAudio').textContent = na;
+  $('#numSub').textContent   = ns;
+
+  $('#projFile').textContent = `${FILES.length} 个文件 · 视频 ${nv} / 音频 ${na} / 字幕 ${ns}`;
+}
+
+function updateToolbar(){
+  const vis = FILES.filter(f=>filterType === 'all' || f.type === filterType);
+  const allChecked = vis.length > 0 && vis.every(f=>checkedIds.has(f.id));
+
+  $('#checkAll').checked = allChecked;
+  $('#selInfo').innerHTML = `已选 <b>${checkedIds.size}</b> 项`;
+}
+
+/* ============================================================
+   参数读写
+   ============================================================ */
+function activeFile(){
+  return FILES.find(f=>f.id === selectedFileId) || null;
+}
+function isFileMode(){
+  return inspMode === 'file' && !!activeFile();
+}
+function setParam(k, v){
+  const file = activeFile();
+  if(isFileMode() && file){
+    file.ovr[k] = v;
+  }else{
+    GROUP_PARAMS[currentType][k] = v;
+  }
+}
+function currentSegments(){
+  const file = activeFile();
+  let src;
+  if(isFileMode() && file){
+    src = {...GROUP_PARAMS[currentType], ...file.ovr};
+  }else{
+    src = GROUP_PARAMS[currentType];
+  }
+  return (src.segments || []).map(s=>({...s}));
+}
+function writeSegments(arr){
+  setParam('segments', arr);
+  syncQueueAfterParamsChanged();
+  renderInspector();
+  renderGroups();
+}
+
+/* ============================================================
+   任务队列
+   ============================================================ */
+function buildSteps(f){
+  const eff = getEffectiveParams(f);
+  const steps = [];
+
+  if(f.type === 'video'){
+    if(eff.ops.transcode)        steps.push({key:'transcode',     label:'视频转码'});
+    if(eff.ops.extractSegments)  steps.push({key:'segments',      label:`片段抽取（${(eff.segments||[]).length} 段）`});
+    if(eff.ops.extractAudio)     steps.push({key:'extractAudio',  label:'抽取音频'});
+  }else if(f.type === 'audio'){
+    if(eff.ops.transcode)        steps.push({key:'transcode',     label:'音频转码'});
+    if(eff.ops.extractSegments)  steps.push({key:'segments',      label:`片段抽取（${(eff.segments||[]).length} 段）`});
+    if(eff.ops.asr)              steps.push({key:'asr',           label:'语音转写'});
+  }else{
+    if(eff.ops.proofread) steps.push({key:'proofread', label:'字幕纠错'});
+    if(eff.ops.translate) steps.push({key:'translate', label:'字幕翻译'});
+    if(eff.ops.tts)       steps.push({key:'tts',       label:'TTS 配音'});
+  }
+
+  if(!steps.length) steps.push({key:'skip', label:'无启用操作'});
+
+  return steps.map(s=>({...s, status:'pending', progress:0}));
+}
+
+function makeQueueItem(f){
+  return {
+    fileId: f.id,
+    name:   f.name,
+    type:   f.type,
+    steps:  buildSteps(f),
+    status: 'pending',
+    progress: 0
+  };
+}
+
+/* 加入队列：不自动运行，等待手动开启 */
+function enqueueFiles(files){
+  let added = 0;
+  files.forEach(f=>{
+    const exist = QUEUE.find(q=>q.fileId === f.id);
+    if(exist){
+      if(exist.status === 'done' || exist.status === 'failed'){
+        exist.steps = buildSteps(f);
+        exist.status = 'pending';
+        exist.progress = 0;
+        added++;
+      }
+    }else{
+      QUEUE.push(makeQueueItem(f));
+      added++;
+    }
+    f.status = 'pending';
+    f.progress = 0;
+  });
+
+  renderGroups();
+  renderQueue();
+  renderQueueHint();
+  return added;
+}
+
+function startQueueTimer(){
+  if(queueTimer) return;
+  queueTimer = setInterval(tick, 220);
+}
+
+/* tick：只有 queueRunning 为 true 时推进 */
+function tick(){
+  if(!queueRunning || !QUEUE.length) return;
+
+  let cur = QUEUE.find(q=>q.status === 'running');
+
+  /* 取下一个待执行任务 */
+  if(!cur){
+    cur = QUEUE.find(q=>q.status === 'pending');
+    if(!cur){ updateMiniBar(); return; }
+    cur.status = 'running';
+    cur.steps.forEach((s, i)=>{
+      s.status = i === 0 ? 'running' : 'pending';
+      s.progress = 0;
+    });
+    const f = FILES.find(x=>x.id === cur.fileId);
+    if(f){ f.status = 'running'; f.progress = 0; syncFileDOM(f.id); }
+    renderQueueHint();
+  }
+
+  const step = cur.steps.find(s=>s.status === 'running');
+  if(!step){ finishTask(cur); return; }
+
+  step.progress = Math.min(100, step.progress + 2 + Math.random() * 4.5);
+
+  if(step.progress >= 100){
+    step.progress = 100;
+    step.status = 'done';
+    const next = cur.steps.find(s=>s.status === 'pending');
+    if(next){
+      next.status = 'running';
+    }else{
+      finishTask(cur);
+      return;
+    }
+  }
+
+  cur.progress = Math.round(
+    cur.steps.reduce((a, s)=> a + (s.status === 'done' ? 100 : s.progress), 0) / cur.steps.length
+  );
+
+  const f = FILES.find(x=>x.id === cur.fileId);
+  if(f){ f.status = 'running'; f.progress = cur.progress; syncFileDOM(f.id); }
+
+  updateMiniBar();
+  updateNowCard();
+  updateQueueRows();
+}
+
+function finishTask(q){
+  q.status = 'done';
+  q.progress = 100;
+  q.steps.forEach(s=>{ s.status = 'done'; s.progress = 100; });
+
+  const f = FILES.find(x=>x.id === q.fileId);
+  if(f){ f.status = 'done'; f.progress = 100; syncFileDOM(f.id); }
+
+  /* 队列全部完成 → 自动回到待启动状态 */
+  if(QUEUE.length && QUEUE.every(x=>x.status === 'done')){
+    queueRunning = false;
+  }
+
+  renderQueue();
+  renderQueueHint();
+  updateMiniBar();
+}
+
+/* ---------- 队列渲染 ---------- */
+function nowCardHTML(){
+  const cur = QUEUE.find(q=>q.status === 'running');
+
+  if(!cur){
+    const doneN = QUEUE.filter(q=>q.status === 'done').length;
+    if(!QUEUE.length){
+      return `<div class="now-empty">队列为空<br><span style="font-size:11px">勾选文件后点击「加入队列」</span></div>`;
+    }
+    if(doneN === QUEUE.length){
+      return `<div class="now-empty">全部任务已完成</div>`;
+    }
+    return `<div class="now-empty">${queueRunning ? '正在调度…' : '队列已就绪，等待开始'}</div>`;
+  }
+
+  const meta = GROUP_META[cur.type];
+  const steps = cur.steps.map(s=>{
+    if(s.status === 'done')    return `<span class="step-chip done">✓ ${s.label}</span>`;
+    if(s.status === 'running') return `<span class="step-chip running">● ${s.label} ${Math.round(s.progress)}%</span>`;
+    return `<span class="step-chip pending">○ ${s.label}</span>`;
+  }).join('');
+
+  return `<div class="now-head">
+      <span class="now-tag">${queueRunning ? '正在执行' : '已暂停'}</span>
+      <span style="color:${meta.color};font-size:11px">${meta.icon}</span>
+      <span class="now-name">${cur.name}</span>
+      <span class="now-pct">${cur.progress}%</span>
+    </div>
+    <div class="now-bar"><i style="width:${cur.progress}%"></i></div>
+    <div class="now-steps">${steps}</div>`;
+}
+
+function qRowHTML(q, i){
+  const meta = GROUP_META[q.type];
+  const sm   = STATUS_META[q.status];
+  const step = q.steps.find(s=>s.status === 'running') || q.steps.find(s=>s.status === 'pending');
+
+  let stepInfo;
+  if(q.status === 'done'){
+    stepInfo = '全部步骤已完成';
+  }else if(q.status === 'running' && step){
+    stepInfo = `步骤 ${q.steps.indexOf(step) + 1}/${q.steps.length} · ${step.label}`;
+  }else if(step){
+    stepInfo = `待执行 · ${step.label} 等 ${q.steps.length} 个步骤`;
+  }else{
+    stepInfo = '等待调度';
+  }
+
+  const canMove = q.status !== 'running';
+
+  return `<div class="q-row${q.status === 'running' ? ' running' : ''}${q.status === 'done' ? ' done' : ''}"
+               data-qrow="${q.fileId}">
+    <span class="q-idx">${i + 1}</span>
+    <span class="q-icon" style="color:${meta.color}">${meta.icon}</span>
+    <div class="q-main">
+      <div class="q-name">${q.name}</div>
+      <div class="q-step">${stepInfo}</div>
+    </div>
+    <div class="q-bar"><i style="width:${q.progress}%"></i></div>
+    <span class="status-pill ${sm.c} q-status">${sm.l}</span>
+    <div class="q-actions">
+      <button class="mini-btn" data-move="-1" data-i="${i}" ${canMove && i > 0 ? '' : 'disabled'} title="上移">↑</button>
+      <button class="mini-btn" data-move="1" data-i="${i}" ${canMove && i < QUEUE.length - 1 ? '' : 'disabled'} title="下移">↓</button>
+    </div>
+  </div>`;
+}
+
+function renderQueue(){
+  $('#nowCard').innerHTML = nowCardHTML();
+  $('#qList').innerHTML   = QUEUE.map(qRowHTML).join('');
+
+  const doneN = QUEUE.filter(q=>q.status === 'done').length;
+  $('#qStats').textContent = `串行执行 · ${doneN} / ${QUEUE.length} 已完成`;
+
+  updateMiniBar();
+}
+
+function updateNowCard(){
+  const card = $('#nowCard');
+  if(card) card.innerHTML = nowCardHTML();
+}
+
+function updateQueueRows(){
+  QUEUE.forEach(q=>{
+    const row = $(`[data-qrow="${q.fileId}"]`);
+    if(!row) return;
+
+    row.classList.toggle('running', q.status === 'running');
+    row.classList.toggle('done', q.status === 'done');
+
+    const bar = row.querySelector('.q-bar i');
+    if(bar) bar.style.width = q.progress + '%';
+
+    const pill = row.querySelector('.q-status');
+    if(pill){
+      pill.className = 'status-pill ' + STATUS_META[q.status].c + ' q-status';
+      pill.textContent = STATUS_META[q.status].l;
+    }
+
+    const step = q.steps.find(s=>s.status === 'running') || q.steps.find(s=>s.status === 'pending');
+    const stepEl = row.querySelector('.q-step');
+    if(stepEl){
+      if(q.status === 'done'){
+        stepEl.textContent = '全部步骤已完成';
+      }else if(q.status === 'running' && step){
+        stepEl.textContent = `步骤 ${q.steps.indexOf(step) + 1}/${q.steps.length} · ${step.label}`;
+      }
+    }
+  });
+}
+
+function moveTask(idx, dir){
+  const j = idx + dir;
+  if(j < 0 || j >= QUEUE.length) return;
+  if(QUEUE[idx].status === 'running' || QUEUE[j].status === 'running') return;
+  [QUEUE[idx], QUEUE[j]] = [QUEUE[j], QUEUE[idx]];
+  renderQueue();
+}
+
+/* ---------- 迷你任务栏（直接融入状态栏） ---------- */
+function updateMiniBar(){
+  const dot      = $('#mbDot');
+  const startBtn = $('#mbStart');
+  const sbMini   = $('#sbMini');
+  const qBtn     = $('#btnQueuePause');
+
+  const doneN = QUEUE.filter(q=>q.status === 'done').length;
+  const cur   = QUEUE.find(q=>q.status === 'running');
+
+  /* 空队列 */
+  if(!QUEUE.length){
+    sbMini.classList.add('empty');
+    dot.className = 'mb-dot idle';
+    $('#mbName').textContent = '队列为空';
+    $('#mbStep').textContent = '添加文件后加入队列';
+    $('#mbBarFill').style.width = '0%';
+    $('#mbPct').textContent = '0%';
+    $('#mbQueue').textContent = '0 / 0';
+    startBtn.disabled = true;
+    startBtn.textContent = '▶';
+    startBtn.classList.remove('pause');
+    startBtn.title = '开始队列';
+    if(qBtn){ qBtn.textContent = '开始'; qBtn.disabled = true; }
+    return;
+  }
+
+  sbMini.classList.remove('empty');
+  startBtn.disabled = false;
+  if(qBtn) qBtn.disabled = false;
+
+  if(cur){
+    const step = cur.steps.find(s=>s.status === 'running');
+    const idx  = step ? cur.steps.indexOf(step) + 1 : cur.steps.length;
+    dot.className = 'mb-dot' + (queueRunning ? '' : ' paused');
+    $('#mbName').textContent = cur.name;
+    $('#mbStep').textContent = `步骤 ${idx}/${cur.steps.length} · ${step ? step.label : '收尾中'}`;
+    $('#mbBarFill').style.width = cur.progress + '%';
+    $('#mbPct').textContent = cur.progress + '%';
+  }else if(doneN === QUEUE.length){
+    dot.className = 'mb-dot idle';
+    $('#mbName').textContent = '全部任务已完成';
+    $('#mbStep').textContent = `共 ${QUEUE.length} 个任务`;
+    $('#mbBarFill').style.width = '100%';
+    $('#mbPct').textContent = '100%';
+  }else{
+    dot.className = 'mb-dot paused';
+    $('#mbName').textContent = queueRunning ? '正在调度…' : '队列已就绪';
+    $('#mbStep').textContent = queueRunning ? '准备下一个任务' : '点击右侧 ▶ 开始执行';
+    $('#mbBarFill').style.width = '0%';
+    $('#mbPct').textContent = '0%';
+  }
+
+  $('#mbQueue').textContent = `${doneN} / ${QUEUE.length}`;
+
+  if(queueRunning){
+    startBtn.textContent = '‖';
+    startBtn.classList.add('pause');
+    startBtn.title = '暂停队列';
+  }else{
+    startBtn.textContent = '▶';
+    startBtn.classList.remove('pause');
+    startBtn.title = '开始队列';
+  }
+
+  if(qBtn) qBtn.textContent = queueRunning ? '暂停' : '开始';
+}
+
+/* ---------- 队列启动/暂停（手动） ---------- */
+function toggleQueue(){
+  if(!QUEUE.length){ toast('队列为空，请先加入任务'); return; }
+
+  if(!queueRunning && QUEUE.every(q=>q.status === 'done')){
+    toast('队列已完成，请添加新任务');
+    return;
+  }
+
+  queueRunning = !queueRunning;
+  toast(queueRunning ? '队列开始执行' : '队列已暂停');
+  updateMiniBar();
+  updateNowCard();
+  renderQueueHint();
+}
+
+/* ============================================================
+   交互：任务列表
+   ============================================================ */
+function initListEvents(){
+  const wrap = $('#groupContainer');
+
+  wrap.addEventListener('click', e=>{
+    /* 组共享参数 */
+    const gp = e.target.closest('[data-group-params]');
+    if(gp){
+      currentType = gp.dataset.groupParams;
+      inspMode = 'group';
+      selectedFileId = null;
+      openInspector();
+      renderGroups();
+      renderInspector();
+      return;
+    }
+
+    /* 复选框 */
+    const cb = e.target.closest('[data-check]');
+    if(cb){
+      const id = cb.dataset.check;
+      if(cb.checked) checkedIds.add(id); else checkedIds.delete(id);
+      updateToolbar();
+      return;
+    }
+
+    /* 单行加入队列 */
+    const act = e.target.closest('[data-act]');
+    if(act){
+      const f = FILES.find(x=>x.id === act.dataset.id);
+      const n = enqueueFiles([f]);
+      if(n) toast(`已加入队列：${f.name}（点击 ▶ 开始执行）`);
+      else toast('该文件已在队列中');
+      return;
+    }
+
+    /* 选中行 */
+    const row = e.target.closest('.task-row');
+    if(row){
+      selectedFileId = row.dataset.id;
+      const f = FILES.find(x=>x.id === row.dataset.id);
+      currentType = f.type;
+      inspMode = 'file';
+      renderGroups();
+      renderInspector();
+    }
+  });
+}
+
+/* ============================================================
+   交互：参数面板
+   ============================================================ */
+function openInspector(){ $('#inspector').classList.remove('collapsed'); }
+function closeInspector(){ $('#inspector').classList.add('collapsed'); }
+
+function initInspectorEvents(){
+  $('#btnInspClose').addEventListener('click', closeInspector);
+  $('#btnInspOpen').addEventListener('click', openInspector);
+  $('#inspRail').addEventListener('click', e=>{
+    if(!e.target.closest('button')) openInspector();
+  });
+
+  /* 标签页 */
+  $('#inspTabs').addEventListener('click', e=>{
+    const b = e.target.closest('button');
+    if(!b || b.disabled) return;
+    inspMode = b.dataset.mode;
+    renderInspector();
+  });
+
+  /* change：开关 / 下拉 / 滑块 / 片段时间 */
+  $('#inspBody').addEventListener('change', e=>{
+    const el = e.target;
+
+    /* 片段时间编辑 */
+    if(el.dataset.seg !== undefined){
+      const i    = Number(el.dataset.seg);
+      const part = el.dataset.part;
+      const arr  = currentSegments();
+      if(arr[i]) arr[i][part] = el.value;
+      writeSegments(arr);   // 内部已同步队列
+      return;
+    }
+
+    /* 操作开关 */
+    if(el.dataset.op){
+      const op  = el.dataset.op;
+      const val = el.checked;
+      const file = activeFile();
+
+      if(isFileMode() && file){
+        file.ovr.ops = file.ovr.ops || {};
+        file.ovr.ops[op] = val;
+      }else{
+        GROUP_PARAMS[currentType].ops[op] = val;
+      }
+      syncQueueAfterParamsChanged();
+      renderInspector();
+      renderGroups();
+      return;
+    }
+
+    /* 普通字段 */
+    if(el.dataset.k){
+      const k   = el.dataset.k;
+      const val = el.type === 'range' ? Number(el.value) : el.value;
+      setParam(k, val);
+      syncQueueAfterParamsChanged();
+      renderInspector();
+      renderGroups();
+    }
+  });
+
+  /* 滑块实时数值 */
+  $('#inspBody').addEventListener('input', e=>{
+    const el = e.target;
+    if(el.dataset.k && el.type === 'range'){
+      const rv = $(`[data-rv="${el.dataset.k}"]`);
+      if(rv) rv.textContent = (Number(el.value) / 100).toFixed(2) + '×';
+    }
+  });
+
+  /* 片段增删 / 清除覆盖 */
+  $('#inspBody').addEventListener('click', e=>{
+    const add = e.target.closest('[data-add-seg]');
+    if(add){
+      const arr = currentSegments();
+      arr.push({start:'00:00:00', end:'00:00:30'});
+      writeSegments(arr);   // 内部已同步队列
+      return;
+    }
+
+    const del = e.target.closest('[data-del-seg]');
+    if(del){
+      const i = Number(del.dataset.delSeg);
+      const arr = currentSegments();
+      arr.splice(i, 1);
+      writeSegments(arr);   // 内部已同步队列
+      return;
+    }
+
+    if(e.target.closest('[data-reset]')){
+      const file = activeFile();
+      if(file){
+        file.ovr = {};
+        syncQueueAfterParamsChanged();
+        renderInspector();
+        renderGroups();
+        toast('已清除本文件的覆盖，恢复为组共享参数');
+      }
+    }
+  });
+}
+
+/* ============================================================
+   交互：侧边栏 / 工具栏 / 队列弹窗
+   ============================================================ */
+function initSideEvents(){
+  /* 类型筛选 */
+  $$('#filterNav .side-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      $$('#filterNav .side-btn').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      filterType = btn.dataset.filter;
+      renderGroups();
+    });
+  });
+
+  /* 侧边栏其他动作 */
+  $$('.side-action').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const a = btn.dataset.batch;
+      if(a === 'models'){ toast('模型管理：本地模型 / 远程 API'); return; }
+      if(a === 'logs'){ toast('运行日志：可查看队列执行明细'); return; }
+    });
+  });
+
+  /* 全选 */
+  $('#checkAll').addEventListener('change', e=>{
+    const vis = FILES.filter(f=>filterType === 'all' || f.type === filterType);
+    if(e.target.checked) vis.forEach(f=>checkedIds.add(f.id));
+    else vis.forEach(f=>checkedIds.delete(f.id));
+    renderGroups();
+  });
+
+  /* 工具栏：移除所选（副操作） */
+  $('#btnRemoveSel').addEventListener('click', ()=>{
+    if(!checkedIds.size){ toast('请先勾选文件'); return; }
+
+    const n = checkedIds.size;
+    FILES = FILES.filter(f=>!checkedIds.has(f.id));
+    QUEUE = QUEUE.filter(q=>!checkedIds.has(q.fileId));
+    checkedIds.clear();
+
+    if(selectedFileId && !FILES.some(f=>f.id === selectedFileId)) selectedFileId = null;
+    if(!QUEUE.length) queueRunning = false;
+
+    renderGroups();
+    renderInspector();
+    renderQueue();
+    toast(`已移除 ${n} 个文件`);
+  });
+
+  /* 工具栏：加入队列（主操作） */
+  $('#btnEnqueueSel').addEventListener('click', ()=>{
+    if(!checkedIds.size){ toast('请先勾选文件'); return; }
+    const n = enqueueFiles(FILES.filter(f=>checkedIds.has(f.id)));
+    toast(n ? `已加入队列 ${n} 个文件（点击状态栏 ▶ 开始）` : '所选文件已在队列中');
+    openQueue();
+  });
+
+  /* 状态栏迷你栏：点击打开队列，按钮切换开始/暂停 */
+  $('#sbMini').addEventListener('click', e=>{
+    if(e.target.closest('#mbStart')) return;
+    openQueue();
+  });
+  $('#mbStart').addEventListener('click', e=>{
+    e.stopPropagation();
+    toggleQueue();
+  });
+
+  $('#btnAddFile').addEventListener('click', ()=>{
+    toast('打开文件选择器：支持 MP4 / MKV / MOV / WAV / MP3 / ASS / SRT');
+  });
+}
+
+/* ---------- 队列弹窗 ---------- */
+function openQueue(){
+  renderQueue();
+  $('#queueMask').classList.add('show');
+}
+function closeQueue(){
+  $('#queueMask').classList.remove('show');
+  updateMiniBar();
+}
+
+function initQueueModal(){
+  $('#btnQueueClose').addEventListener('click', closeQueue);
+  $('#btnQueueMin').addEventListener('click', closeQueue);
+
+  $('#queueMask').addEventListener('click', e=>{
+    if(e.target.id === 'queueMask') closeQueue();
+  });
+
+  /* 弹窗内开始/暂停 */
+  $('#btnQueuePause').addEventListener('click', toggleQueue);
+
+  /* 顺序调整 */
+  $('#qList').addEventListener('click', e=>{
+    const btn = e.target.closest('[data-move]');
+    if(!btn || btn.disabled) return;
+    moveTask(Number(btn.dataset.i), Number(btn.dataset.move));
+  });
+}
+
+/* ============================================================
+   启动
+   ============================================================ */
+document.addEventListener('DOMContentLoaded', ()=>{
+  renderGroups();
+  renderInspector();
+  initListEvents();
+  initInspectorEvents();
+  initSideEvents();
+  initQueueModal();
+
+  /* 队列初始为空，等待用户加入并手动开启 */
+  QUEUE = [];
+  queueRunning = false;
+  startQueueTimer();
+  renderQueue();
+  updateCounts();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,777 @@
+# Avalonia 桌面应用 AI 编码规范（修订版）
+
+> 适用模板：`avalonia.mvvm`（Avalonia 12.x，MVVM 架构，Desktop）
+> 目标读者：AI 编码助手（Claude Code / Cursor / Copilot 等）与团队成员
+> 规范性质：**强制项**（MUST）、**推荐项**（SHOULD）、**禁止项**（MUST NOT）
+
+> **版本说明**：本文档面向 Avalonia 12.x，示例代码以 Avalonia 11.0 起长期稳定的 API（编译绑定、`StyledProperty`、`ControlTheme`、`TopLevel.StorageProvider`、`Dispatcher.UIThread`、`Avalonia.Headless.XUnit`）为基础编写。Avalonia 12 若对个别 API 有调整（重点：Headless 测试辅助类、`StorageProvider` 文件过滤器字段、`ItemsRepeater`/虚拟化面板、`ControlTheme` 选择器），以实际编译警告与官方 12.x 文档为准；AI 生成代码时 MUST NOT 编造未经编译验证的 API。
+>
+> **本次修订**：新增调试/测试临时产物（日志、脚本、临时文件等）统一写入项目根目录 `.tmp/` 的约束，涉及 2.2、14、17、18 章。
+
+---
+
+## 目录
+
+1. 目的与适用范围
+2. 项目创建与结构
+3. 命名约定
+4. MVVM 分层职责
+5. ViewModel 编写规范
+6. View（XAML）编写规范
+7. 数据绑定规范
+8. 命令与异步规范
+9. 依赖注入与生命周期
+10. 导航与对话框
+11. 样式、资源与主题
+12. 自定义控件
+13. 平台相关代码
+14. 错误处理与日志
+15. 性能与资源
+16. 测试规范
+17. AI 行为准则（生成代码的硬性规则）
+18. 常见陷阱与自检清单
+
+---
+
+## 1. 目的与适用范围
+
+本文档规定使用 Avalonia + `avalonia.mvvm` 模板编写桌面应用时的代码规范，供 AI 生成代码时遵循，也用于人工评审。所有新增代码 MUST 遵守本文档；修改既有代码 SHOULD 逐步向本规范靠拢。
+
+规范围绕四条主线展开：**命名与分层**、**编译绑定**、**异步与线程**、**依赖注入与生命周期**。调试与测试期间产生的一切临时产物统一收敛到项目根目录 `.tmp/`，避免污染源码树。
+
+---
+
+## 2. 项目创建与结构
+
+### 2.1 创建命令
+
+```bash
+dotnet new avalonia.mvvm -o MyApp
+```
+
+- MVVM 框架 MUST 统一使用 **CommunityToolkit.Mvvm**（模板支持选择；若默认生成 ReactiveUI，AI MUST 先替换为 CommunityToolkit.Mvvm 再继续生成业务代码）。
+- 目标框架、Avalonia 版本以模板默认值为准，AI MUST NOT 擅自降级或引入不兼容包。
+- 由于 CommunityToolkit.Mvvm 依赖源生成器，`csproj` 中 MUST 保证 `LangVersion` 支持 `partial` 属性/方法（模板默认即可）。
+
+具体模板参数以 `dotnet new avalonia.mvvm --help` 为准。
+
+### 2.2 目录结构
+
+MUST 保持如下结构（模板已生成，新增文件按此归类）：
+
+```
+MyApp/
+├── Program.cs                 # 入口
+├── App.axaml / App.axaml.cs   # 应用级资源、主题、启动逻辑、DI 组装
+├── ViewLocator.cs             # ViewModel → View 解析
+├── ViewModels/
+│   ├── ViewModelBase.cs
+│   └── MainWindowViewModel.cs
+├── Views/
+│   ├── MainWindow.axaml(.cs)
+│   └── ...
+├── Models/                    # 领域模型/数据结构（如无则不必创建）
+├── Services/                  # 业务服务、导航、对话框、外部接口封装
+├── Styles/                    # 全局样式、主题资源字典
+├── Assets/                    # 图片、字体、图标
+├── .tmp/                      # 调试/测试临时产物（日志、脚本、导出数据），不入版本库
+├── .gitignore
+└── MyApp.csproj
+```
+
+- View 与 ViewModel MUST 分目录存放。
+- 每个功能模块的 View/ViewModel SHOULD 按功能命名，避免出现 `Page1ViewModel`、`TestView` 之类无意义名称。
+- 若项目规模扩大到多模块，SHOULD 按功能拆分子目录（如 `ViewModels/Orders/`、`Views/Orders/`），并同步调整 `ViewLocator` 的映射规则，禁止半途切换命名约定。
+
+### 2.3 调试与测试临时产物
+
+- 调试、测试、排查问题期间产生的**日志、脚本、临时文件**（含导出数据、抓包记录、截图、临时工程、一次性 SQL、压测脚本等）MUST 统一写入项目根目录 `.tmp/` 下，MUST NOT 在源码目录、`bin/`、`obj/`、用户主目录或系统临时目录中生成。
+- `.tmp/` MUST 加入 `.gitignore`；其内容 MUST NOT 提交到版本库，`git status` 中不应出现 `.tmp/` 下的文件。
+- `.tmp/` 内容 SHOULD 按用途分子目录（如 `.tmp/logs/`、`.tmp/scripts/`、`.tmp/exports/`），文件名 SHOULD 带时间戳或任务标识，便于事后清理。
+- `.tmp/` MUST NOT 被业务代码引用，也 MUST NOT 作为应用的运行时数据目录；正式运行时的日志、配置、缓存 MUST 写入平台标准的应用数据目录（如 `%AppData%`、`~/.local/share`），不得写入 `.tmp/` 或安装目录。
+- 调试任务结束后 SHOULD 清理 `.tmp/` 中不再需要的产物；AI 生成脚本时，脚本自身 SHOULD 在结束时打印产物路径，便于用户定位与清理。
+
+---
+
+## 3. 命名约定
+
+| 类型 | 规则 | 示例 |
+|---|---|---|
+| 窗口 | `XxxWindow` | `MainWindow`、`SettingsWindow` |
+| 用户控件/页面 | `XxxView` | `OrderListView`、`SettingsView` |
+| ViewModel | `XxxViewModel`，与 View 前缀对应 | `OrderListViewModel` |
+| Model | 领域名词 | `Order`、`Customer` |
+| Service | `IXxxService` / `XxxService` | `IOrderService` / `OrderService` |
+| 导航/对话框服务 | `INavigationService` / `IDialogService` | — |
+| 命令属性 | `XxxCommand`（由 `[RelayCommand]` 自动生成） | `SaveCommand` |
+| 可观察属性 | PascalCase 属性 | `SelectedOrder` |
+| 私有字段 | `_camelCase` | `_orderService` |
+| XAML 文件 | `.axaml` 扩展名 | `OrderListView.axaml` |
+| 资源键 | 语义化 + 前缀 | `AppPrimaryBrush`、`AppContentPadding` |
+
+- XAML 控件 `x:Name` MUST 使用 PascalCase（如 `SearchBox`）。
+- AI MUST NOT 创建与 View/ViewModel 命名不对应的文件，否则 `ViewLocator` 将无法解析。
+
+---
+
+## 4. MVVM 分层职责
+
+| 层 | 职责 | 禁止 |
+|---|---|---|
+| **View (.axaml)** | 布局、样式、绑定、可视化状态 | 业务逻辑、直接访问服务/数据库、`x:Name` + 后台代码做业务判断 |
+| **ViewModel** | 状态、命令、输入校验、调用 Service、向 View 暴露属性 | 引用 `Avalonia.Controls` 具体控件类型、直接操作 UI 元素 |
+| **Model** | 纯数据结构/领域对象 | 引用 Avalonia 类型 |
+| **Service** | IO、网络、文件、导航、对话框、平台调用 | 引用 View/ViewModel |
+
+- ViewModel MUST NOT 引用控件类型（如 `TextBox`、`Button`）。需要交互时通过属性/命令/服务完成。
+- View 的 code-behind（`.axaml.cs`）MUST 仅保留构造函数和纯 UI 相关代码（如原生窗口句柄、拖拽），业务逻辑一律放 ViewModel。
+- Model MUST 为 POCO，不依赖 Avalonia。
+- 依赖方向 MUST 单向向内：View → ViewModel → Service → Model。任何反向引用（Service 引用 ViewModel、Model 引用 Service）MUST 视为架构违规。
+
+---
+
+## 5. ViewModel 编写规范
+
+### 5.1 基类与继承
+
+- 所有 ViewModel MUST 继承 `ViewModelBase`（模板生成，继承 `ObservableObject`）。
+- ViewModel MUST 使用 `CommunityToolkit.Mvvm` 的源生成器，不手写 `INotifyPropertyChanged`。
+
+### 5.2 可观察属性
+
+```csharp
+public partial class OrderListViewModel : ViewModelBase
+{
+    [ObservableProperty]
+    private string _searchText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    private Order? _selectedOrder;
+
+    [ObservableProperty]
+    private ObservableCollection<Order> _orders = new();
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasError))]
+    private string? _errorMessage;
+
+    public bool HasError => !string.IsNullOrEmpty(ErrorMessage);
+}
+```
+
+- 可观察属性 MUST 用 `[ObservableProperty]` 标注 `private` 字段，禁止手写 `SetProperty`。
+- 集合属性 MUST 使用 `ObservableCollection<T>`（或 `AvaloniaList<T>`），并初始化，避免 null。
+- 属性需要联动/校验时 MUST 使用 `partial void OnXxxChanged(...)` 钩子或 `[NotifyCanExecuteChangedFor]` / `[NotifyPropertyChangedFor]`，禁止在 setter 里写重逻辑。
+- 派生属性 MUST 通过 `[NotifyPropertyChangedFor(nameof(Derived))]` 或 `OnXxxChanged` 手动通知。
+
+### 5.3 命令
+
+```csharp
+[RelayCommand(CanExecute = nameof(CanSave))]
+private async Task SaveAsync(CancellationToken token)
+{
+    try
+    {
+        IsBusy = true;
+        await _orderService.SaveAsync(CurrentOrder, token);
+        StatusMessage = "保存成功";
+    }
+    catch (OperationCanceledException) { /* 用户主动取消，静默 */ }
+    catch (Exception ex)
+    {
+        _logger.LogError(ex, "保存订单失败");
+        ErrorMessage = "保存失败，请稍后重试";
+    }
+    finally { IsBusy = false; }
+}
+
+private bool CanSave() => CurrentOrder is not null && !IsBusy;
+```
+
+- 命令 MUST 用 `[RelayCommand]` 生成，异步命令 MUST 返回 `Task` 并接受 `CancellationToken`。
+- 命令中 MUST NOT 出现 `async void`。
+- 命令执行期间 SHOULD 通过 `IsBusy` / `CanExecute` 防止重复提交。
+- 命令内部的异常 MUST 被 try/catch 捕获并转换为用户可读状态（见第 14 章）。
+
+### 5.4 构造函数与依赖
+
+```csharp
+public partial class OrderListViewModel : ViewModelBase
+{
+    private readonly IOrderService _orderService;
+    private readonly INavigationService _navigation;
+    private readonly ILogger<OrderListViewModel> _logger;
+
+    public OrderListViewModel(
+        IOrderService orderService,
+        INavigationService navigation,
+        ILogger<OrderListViewModel> logger)
+    {
+        _orderService = orderService;
+        _navigation = navigation;
+        _logger = logger;
+    }
+}
+```
+
+- ViewModel MUST 通过构造函数注入依赖（Service、日志等），禁止 `new` 具体服务或使用服务定位器。
+- ViewModel MUST NOT 在构造函数中做耗时操作或 IO；初始化放 `InitializeAsync()` 或由命令/导航回调触发。
+
+### 5.5 集合更新
+
+- 更新集合 SHOULD 修改集合本身（`Add`/`Remove`/`Clear` + `Add`），而非整体替换，避免 UI 重建与闪烁。
+- `ObservableCollection` 的修改 MUST 发生在 UI 线程（见第 8 章）。
+
+---
+
+## 6. View（XAML）编写规范
+
+### 6.1 基本结构
+
+```xml
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:MyApp.ViewModels"
+             x:Class="MyApp.Views.OrderListView"
+             x:DataType="vm:OrderListViewModel">
+    <Grid RowDefinitions="Auto,*">
+        <TextBox Text="{Binding SearchText}" Watermark="搜索..." />
+        <ListBox Grid.Row="1" ItemsSource="{Binding Orders}" />
+    </Grid>
+</UserControl>
+```
+
+- 每个 View MUST 设置 `x:DataType`，以启用编译绑定。
+- `xmlns:vm` MUST 指向正确的 ViewModels 命名空间。
+- 布局 SHOULD 优先使用 `Grid`，避免深层嵌套 `StackPanel`。
+- 布局尺寸 SHOULD 使用 `Auto`/`*`/比例，避免大量硬编码像素宽高。
+
+### 6.2 设计与预览
+
+- View SHOULD 提供 `<Design.DataContext>`，以便设计器实时预览：
+
+```xml
+<Design.DataContext>
+    <vm:OrderListViewModel />
+</Design.DataContext>
+```
+
+- 若 ViewModel 构造函数依赖注入且无参构造不可用，SHOULD 提供设计时构造函数或 mock 实现，禁止因此放弃设计时预览。
+
+### 6.3 资源与样式
+
+- View 级资源放 `<UserControl.Resources>`，应用级放 `App.axaml`。
+- 重复样式 SHOULD 提取为 `Styles` 或 `ControlTheme`，禁止在多个 View 中复制大段样式。
+- 颜色/字体/间距 SHOULD 使用资源键或主题变量，禁止散落魔法值。
+
+### 6.4 代码后置
+
+- `.axaml.cs` MUST 只做 `InitializeComponent()` 和纯 UI 初始化。
+- 禁止在 code-behind 中写业务逻辑或直接操作 ViewModel 状态（通过绑定/命令替代）。
+
+---
+
+## 7. 数据绑定规范
+
+- MUST 使用 **CompiledBinding**。模板默认开启；若关闭，`csproj` MUST 显式设置：
+
+```xml
+<PropertyGroup>
+  <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+</PropertyGroup>
+```
+
+- `DataTemplate` 内 MUST 同样声明 `x:DataType`，否则内部绑定退化为反射绑定：
+
+```xml
+<ListBox.ItemTemplate>
+    <DataTemplate x:DataType="vm:OrderItemViewModel">
+        <TextBlock Text="{Binding Number}" />
+    </DataTemplate>
+</ListBox.ItemTemplate>
+```
+
+- 绑定模式 SHOULD 显式声明：`{Binding Foo, Mode=TwoWay}`；只读展示用 `OneWay`/`OneTime`。
+- 命令绑定 MUST 使用生成的 `XxxCommand`（如 `Command="{Binding SaveCommand}"`）。
+- MUST NOT 使用 `Binding` 绑定到不存在或非 public 的成员；AI 生成前须核对 ViewModel 成员。
+- 需要转换时 SHOULD 使用 `IValueConverter` 或 `FuncValueConverter`，并在资源中注册；禁止在 View 中直接调用方法完成转换。
+- 列表绑定 MUST 设置 `ItemsSource`，禁止绑定到非集合类型。
+- 优先在 ViewModel 中预先计算派生属性，而非用多层 Converter / MultiBinding 堆叠。
+
+---
+
+## 8. 命令与异步规范
+
+### 8.1 异步
+
+- 所有 IO/网络/文件操作 MUST 为异步（`async/await`）。
+- 异步命令 MUST 支持 `CancellationToken`，并在 ViewModel 持有对应 `CancellationTokenSource` 以便取消。
+- MUST NOT 使用 `.Result` / `.Wait()` 阻塞 UI 线程。
+- 长时间任务 SHOULD 在 ViewModel 暴露 `IsBusy` 绑定到 `ProgressBar`/禁用按钮。
+- `async void` 仅允许用于事件处理器（如 `Click`），且必须在内部 try/catch 处理异常。
+
+### 8.2 线程
+
+- UI 更新 MUST 在 UI 线程进行；后台线程更新 UI 时 MUST 使用 `Dispatcher.UIThread.Post/InvokeAsync`。
+- **`ObservableCollection<T>` 的增删改 MUST 在 UI 线程执行**——后台取数据、UI 线程填充，或统一通过 `Dispatcher.UIThread.InvokeAsync` 包装。这是运行时崩溃最常见来源之一。
+- 低优先级后台任务（日志、埋点）SHOULD 使用 `DispatcherPriority.Background`。
+- ViewModel MUST NOT 直接引用 `Dispatcher`；确需跨线程回调时，SHOULD 通过注入的 `IUiDispatcher` 之类抽象转发，或在 Service 层封装（便于单元测试）。
+
+```csharp
+// 抽象示例，避免 ViewModel 强依赖 Avalonia 线程设施
+public interface IUiDispatcher
+{
+    Task InvokeAsync(Action action);
+    Task<T> InvokeAsync<T>(Func<T> func);
+}
+```
+
+---
+
+## 9. 依赖注入与生命周期
+
+### 9.1 注册与解析
+
+- 应用 MUST 使用 `Microsoft.Extensions.DependencyInjection` 管理依赖。
+- 在 `App.axaml.cs` 中构建 `ServiceProvider`，并注册 View/ViewModel/Service：
+
+```csharp
+public partial class App : Application
+{
+    public static IServiceProvider Services { get; private set; } = default!;
+
+    public override void OnFrameworkInitializationCompleted()
+    {
+        var services = new ServiceCollection();
+
+        // Service
+        services.AddSingleton<INavigationService, NavigationService>();
+        services.AddSingleton<IDialogService, DialogService>();
+        services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+        services.AddSingleton<IOrderService, OrderService>();
+        services.AddLogging(b => b.AddDebug());
+
+        // ViewModel：根级单例，页面级 Transient
+        services.AddSingleton<MainWindowViewModel>();
+        services.AddTransient<OrderListViewModel>();
+
+        // View
+        services.AddSingleton<MainWindow>();
+
+        Services = services.BuildServiceProvider();
+
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            var window = Services.GetRequiredService<MainWindow>();
+            window.DataContext = Services.GetRequiredService<MainWindowViewModel>();
+            desktop.MainWindow = window;
+        }
+        base.OnFrameworkInitializationCompleted();
+    }
+}
+```
+
+- 生命周期 MUST 按需选择：
+
+| 类型 | 生命周期 | 理由 |
+|---|---|---|
+| 无状态服务（导航、对话框、工具类） | `Singleton` | 减少分配、共享状态 |
+| 有状态业务服务（缓存、会话） | `Singleton` 或 `Scoped` | 需谨慎，避免长持有资源 |
+| 页面级 ViewModel | `Transient` | 每次导航独立状态 |
+| 根 ViewModel（`MainWindowViewModel`） | `Singleton` | 应用级状态 |
+| `HttpClient` | `IHttpClientFactory` | 避免套接字耗尽 |
+| `DbContext` / 可释放资源 | `Scoped` 或 `Transient` | 避免长生命周期持有 |
+
+- 禁止在业务代码中使用 `ServiceLocator` 或 `new` 具体实现（除非是值对象/POCO）。
+- 需要长时间存活订阅的对象 MUST 实现 `IDisposable` 并在 DI 中正确释放；`Singleton` ViewModel 禁止在构造时订阅短命对象。
+
+### 9.2 ViewLocator
+
+- 保持模板 `ViewLocator` 的命名约定：`XxxViewModel` → `XxxView`。AI 新增页面 MUST 遵守该约定。
+- 若需自定义 `ViewLocator`，MUST 统一在 `ViewLocator.cs` 中处理，禁止分散在 View 中。
+- 当 View 本身需要构造注入时，`ViewLocator` MUST 通过 `App.Services.GetService(type)` 解析，而非 `Activator.CreateInstance`：
+
+```csharp
+public sealed class ViewLocator : IDataTemplate
+{
+    public Control? Build(object? data)
+    {
+        if (data is null) return null;
+
+        var viewName = data.GetType().FullName!
+            .Replace("ViewModels", "Views", StringComparison.Ordinal)
+            .Replace("ViewModel", "View", StringComparison.Ordinal);
+        var type = Type.GetType(viewName);
+
+        if (type is null)
+            return new TextBlock { Text = $"未找到视图: {viewName}" };
+
+        var view = (Control)App.Services.GetRequiredService(type);
+        view.DataContext = data;
+        return view;
+    }
+
+    public bool Match(object? data) => data is ViewModelBase;
+}
+```
+
+- 在 `App.axaml` 注册：
+
+```xml
+<Application.DataTemplates>
+    <local:ViewLocator />
+</Application.DataTemplates>
+```
+
+---
+
+## 10. 导航与对话框
+
+> ViewModel MUST NOT 直接 `new Window().Show()` 或 `new OpenFileDialog().ShowAsync()`。所有与窗口/文件选择器的交互 MUST 通过注入的服务完成，以保证可测试性。
+
+### 10.1 导航服务
+
+页面切换 MUST 通过宿主 `ContentControl` + 导航服务实现：
+
+```csharp
+public interface INavigationService
+{
+    Task NavigateToAsync<TViewModel>(object? parameter = null) where TViewModel : ViewModelBase;
+    Task GoBackAsync();
+    bool CanGoBack { get; }
+}
+
+public interface INavigationAware
+{
+    Task OnNavigatedToAsync(object? parameter);
+    Task OnNavigatedFromAsync();
+}
+```
+
+- `NavigationService` 实现 MUST 通过 DI 解析目标 ViewModel（保证构造函数注入生效）。
+- 导航服务 MUST 在栈中维护页面状态，`GoBackAsync` 必须能返回上一页。
+- 需要参数的页面 ViewModel MUST 实现 `INavigationAware`，导航服务 MUST 在切换前后调用对应钩子。
+- 根 View 中 MUST 用 `ContentControl` 承载当前页面，并绑定到导航服务的 `Current`：
+
+```xml
+<ContentControl Content="{Binding Navigation.Current}" />
+```
+
+- 页面切换导致旧 ViewModel 释放时，MUST 取消其进行中的 `CancellationTokenSource`，禁止后台任务在页面离开后继续操作状态。
+
+### 10.2 对话框服务
+
+- 文件选择器 MUST 使用 Avalonia 的 `TopLevel.StorageProvider`，封装在 `IDialogService` 中：
+
+```csharp
+public interface IDialogService
+{
+    Task<bool> ConfirmAsync(string title, string message);
+    Task<string?> PickOpenFileAsync(string title, params string[] patterns);
+    Task<string?> PickSaveFileAsync(string title, string defaultName, params string[] patterns);
+}
+```
+
+- `IDialogService` 的 UI 实现 MUST 在主窗口 `TopLevel` 上执行，禁止在多线程后台直接调用。
+- 需要显示模态对话框（`Window.ShowDialog`）的复杂场景 SHOULD 由 `IDialogService` 暴露专用方法（如 `ShowEditOrderDialogAsync(Order order)`），而非让 ViewModel 自己构造窗口。
+- 用户可见的按钮文案 MUST 通过资源或常量提供，禁止在服务内部散落中文/英文字符串。
+
+---
+
+## 11. 样式、资源与主题
+
+- 应用 MUST 在 `App.axaml` 中统一设置主题与全局样式：
+
+```xml
+<Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://MyApp/Styles/AppStyles.axaml" />
+</Application.Styles>
+```
+
+- 主题 SHOULD 支持浅色/深色切换，使用 `ThemeVariant` 与资源键，禁止硬编码颜色：
+
+```xml
+<ResourceDictionary xmlns="https://github.com/avaloniaui">
+    <SolidColorBrush x:Key="AppPrimaryBrush">#3B82F6</SolidColorBrush>
+    <Thickness x:Key="AppContentPadding">16</Thickness>
+</ResourceDictionary>
+```
+
+- 需要跟随主题变化的资源 MUST 使用 `DynamicResource` 引用；不变的结构化资源可用 `StaticResource`。
+- 图标 MUST 使用矢量资源，禁止位图与字体图标，具体约定见 11.1。
+- 全局资源键 SHOULD 语义化命名（如 `AppPrimaryBrush`、`AppPadding`）。
+- 重复的可复用外观 SHOULD 用 `ControlTheme` 定义（见第 12 章），不要用多层 `Style` 选择器硬堆。
+
+### 11.1 图标规范（Subline 项目约定）
+
+**唯一图标源：Fluent System Icons**（<https://github.com/microsoft/fluentui-system-icons>，MIT License）。
+
+- 所有图标 MUST 以 `PathGeometry` 资源集中在 `Subline/Styles/Icons.axaml`，并通过 `App.axaml` 的 `ResourceDictionary.MergedDictionaries` 全局引入。
+- 资源键命名 MUST 为 `Icon.<语义名>`（PascalCase），如 `Icon.Add`、`Icon.Dismiss`、`Icon.ChevronLeft`；同一语义只允许存在一个键。
+- View 中使用 MUST 通过 `PathIcon` + `StaticResource` 渲染：
+
+```xml
+<PathIcon Data="{StaticResource Icon.Add}" Width="12" Height="12" />
+```
+
+- 颜色 MUST 由 `Foreground`（含继承、`DynamicResource` 画刷、`Binding`）决定，MUST NOT 在路径资源内写死填充色，以保证换肤与禁用态生效。
+- 尺寸约定（`PathIcon.Width/Height`，单位 px）：窗口按钮 9–10；工具栏按钮 11–12；列表行内图标 11–12；侧栏导航 12–13；空状态大图标 20+。图标 MUST 用 `Width/Height` 控制大小，禁止用 `FontSize`、`ScaleTransform` 之类变形手段。
+- **禁止**用 Unicode 符号充当图标（如 `✕ ↑ ↓ ▣ ♪ ≡ ◈ ‹ › ⇄ ＋`）、禁止 Segoe Fluent/MDL2 字体图标、禁止在 View 内写内联路径字符串、禁止在 C# 中返回图标字符拼进文本属性。
+- 领域类型图标（视频/音频/字幕/全部）MUST 经 `Converters/BatchFileIconConverter`（资源键 `FileTypeIcon`）从 `BatchFileType` 映射：
+
+```xml
+<PathIcon Data="{Binding Type, Converter={StaticResource FileTypeIcon}}"
+          Width="11" Height="11" Foreground="{Binding AccentBrush}" />
+```
+
+- 新增图标流程（MUST 按此执行，不得凭记忆手写路径）：
+  1. 从 npm CDN 取官方 SVG：`https://cdn.jsdelivr.net/npm/@fluentui/svg-icons@latest/icons/{snake_name}_{size}_{variant}.svg`（如 `add_16_regular.svg`）；`raw.githubusercontent.com` 的目录链接易 404，不作为首选。
+  2. 读取 SVG 中 `<path d="..." />` 的 `d` 值。
+  3. 追加到 `Icons.axaml`：`<PathGeometry x:Key="Icon.Xxx" FillRule="NonZero" Figures="..." />`（属性写法，禁止作为元素文本内容，XAML 编译器不支持）。
+  4. 如需新语义键，同步在 11.1 与本文件清单外的说明中保持一致，禁止重复添加近乎相同的图形。
+- 校验：新增/替换图标后 MUST 通过 `dotnet build`（0 警告 0 错误）+ 截图目视确认图标清晰、居中、无空白方块与错位。
+
+#### 11.1.1 已踩过的坑与避坑策略
+
+> 详细复现与解决过程见 `.ai/troubleshooting/fluent-icons-integration.md`；遇到同类现象 MUST 先查该文档再试新方案。
+
+| 现象 | 根因 | 规避策略 |
+|---|---|---|
+| `<StreamGeometry x:Key="Icon.X">路径</StreamGeometry>` 编译报 `AVLN2000: No Content property` | `StreamGeometry` 无可赋值的内容属性，XAML 编译器不支持元素文本写法 | 一律写成属性形式：`<PathGeometry x:Key="Icon.X" FillRule="NonZero" Figures="..." />` |
+| 从 `raw.githubusercontent.com` 批量下载出现大量 404，并生成 14 字节假 SVG | 资产目录名/文件名不能由图标语义名反推，编号与变体不一致 | 只用 `https://cdn.jsdelivr.net/npm/@fluentui/svg-icons@latest/icons/{snake}_{size}_{variant}.svg`；下载后 MUST 校验内容含 `<svg` 且体积 > 200 B，否则重下 |
+| 并行下载、`WebClient`、`api.github.com`、`registry.npmjs.org` 均被沙箱拦截 | 运行环境网络白名单有限 | 一次一个 `curl -o` 串行下载，源限定 `cdn.jsdelivr.net` / `unpkg.com`；批量脚本 MUST 逐个校验 |
+| 转换器里 `Application.Current.TryFindResource(...)` 报 `CS1061` | 该方法是 `Avalonia.Controls.ResourceNodeExtensions` 的扩展方法 | 转换器文件 MUST `using Avalonia.Controls;` |
+| 按钮内放两个 `PathIcon`（播放/暂停切换）编译报 `AVLN3000: Unable to set Content multiple times` | `ContentControl` 只允许一个内容元素 | 用 `<Panel>` 包住多个图标，按 `IsVisible` 切换显示 |
+| 用 `sed` 批量改写资源标签"执行成功"但文件未变化 | 换行符/多行结构导致静默不匹配 | 结构化改写 MUST 用脚本并打印匹配数量，数量为 0 立即停下排查，禁止假定成功 |
+| 移除 ViewModel 中的字符图标后编译通过，但界面出现空白/错位 | 遗留的 `TypeIcon`、`FileVisuals.Icon()`、`MiniStartGlyph` 等字符串属性仍被旧绑定或拼接引用 | 删除图标属性 MUST 全局搜索绑定与字符串拼接（含 `OnPropertyChanged` 调用）；「图标 + 文本」场景改为 `PathIcon` + `TextBlock` 两段布局 |
+| 同一文件连续并行 `edit` 报 "File has been modified since it was last read" | 并行写冲突 | 同一文件 MUST 串行编辑；批量改动前先重新读取 |
+| 截图黑屏/找不到窗口/只截到左上角 | 后台进程随 shell 退出、未按 DPI 放大 | `explorer.exe` 分离启动 + 独立截图脚本 + 按 `GetDpiForWindow/96` 放大，成品放 `.tmp/` 并清理 |
+
+---
+
+## 12. 自定义控件
+
+> 需要可换肤、可模板化的控件时，MUST 继承 `Control`（而非 `UserControl`），并配套 `ControlTheme`。
+
+### 12.1 属性定义
+
+```csharp
+public class RatingControl : Control
+{
+    public static readonly StyledProperty<int> ValueProperty =
+        AvaloniaProperty.Register<RatingControl, int>(
+            nameof(Value), defaultBindingMode: BindingMode.TwoWay);
+
+    public static readonly StyledProperty<int> MaximumProperty =
+        AvaloniaProperty.Register<RatingControl, int>(nameof(Maximum), 5);
+
+    public int Value
+    {
+        get => GetValue(ValueProperty);
+        set => SetValue(ValueProperty, value);
+    }
+
+    public int Maximum
+    {
+        get => GetValue(MaximumProperty);
+        set => SetValue(MaximumProperty, value);
+    }
+
+    static RatingControl()
+    {
+        AffectsRender<RatingControl>(ValueProperty, MaximumProperty);
+    }
+}
+```
+
+- 面向外部的状态 MUST 用 `StyledProperty`；仅用于内部/派生的状态 SHOULD 用 `DirectProperty`。
+- 属性变更 MUST 通过 `AffectsRender` / `AffectsMeasure` / `AffectsArrange` 触发更新，禁止手动调用 `InvalidateVisual` 散落各处。
+- 绘制型控件 MUST 重写 `Render(DrawingContext)`；组合型控件 SHOULD 用 `Template`。
+
+### 12.2 ControlTheme
+
+- 自定义控件 MUST 在 `Styles/` 下提供 `ControlTheme`，供应用统一换肤：
+
+```xml
+<ControlTheme x:Key="{x:Type local:RatingControl}" TargetType="local:RatingControl">
+    <Setter Property="Template">
+        <ControlTemplate>
+            <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{TemplateBinding Value}" />
+            </StackPanel>
+        </ControlTemplate>
+    </Setter>
+</ControlTheme>
+```
+
+- `ControlTheme` 内的交互样式 MUST 使用 `^` 前缀选择器（`Selector="^:pointerover"`），保证只匹配自身。
+- 自定义控件 MUST NOT 从控件内部访问 ViewModel 业务逻辑；交互只能通过属性/命令/绑定。
+- 优先用 `StreamGeometry` 静态资源化图形，避免在 `Render` 中每次新建几何对象。
+
+---
+
+## 13. 平台相关代码
+
+- 平台差异 MUST 通过接口 + 平台实现封装，禁止在 ViewModel 中 `if (OperatingSystem.IsWindows())` 散落判断。
+- 涉及窗口句柄、托盘、文件选择器等平台能力 MUST 放在 `Services` 层，通过接口注入。
+- 使用 Avalonia 内置 API（如 `StorageProvider`、`TopLevel`）优先，避免过度 P/Invoke。
+- 需要 P/Invoke 时 MUST 集中在一个平台服务中，并注明最低系统版本与回退行为。
+
+---
+
+## 14. 错误处理与日志
+
+- 所有异步命令、IO 操作 MUST 包裹 try/catch，并在 ViewModel 层将异常转换为用户可读的状态提示（如 `ErrorMessage` 属性）。
+- 禁止吞异常（空 `catch`）；必须记录日志或向用户提示。
+- `OperationCanceledException` 作为正常取消流程，SHOULD 静默处理，不展示错误。
+- 日志 SHOULD 使用 `Microsoft.Extensions.Logging`，通过构造函数注入 `ILogger<T>`。
+- 未处理异常 SHOULD 在 `Program.cs`/`App.axaml.cs` 注册全局处理器，记录并友好提示。
+- 用户可见的错误文案 MUST 通过资源或常量提供，便于后续本地化。
+- **调试/测试期日志落盘**：临时诊断日志 MUST 写入 `.tmp/logs/`（见 2.3），MUST NOT 写到应用目录、源码目录或系统临时目录；正式运行时的持久化日志 MUST 写入平台标准的应用数据目录，两者 MUST NOT 混用同一路径。
+
+---
+
+## 15. 性能与资源
+
+### 15.1 绑定与渲染
+
+- 全工程 MUST 开启编译绑定（第 7 章）。
+- `DataTemplate` 内 MUST 声明 `x:DataType`，减少运行时反射。
+- 优先在 ViewModel 中预处理派生数据，避免在 XAML 中使用多层 `Converter` / `MultiBinding`。
+
+### 15.2 列表虚拟化
+
+- `ListBox` / `ItemsControl` 默认启用虚拟化；自定义 `ItemsPanel` 时 MUST 使用 `VirtualizingStackPanel`（或 12.x 的等效虚拟化面板）。
+- 虚拟化列表 MUST NOT 在外层套 `ScrollViewer`——这会关闭虚拟化并拖垮性能。
+- 大列表的 `ItemTemplate` SHOULD 保持简单，复杂交互放到详情页。
+
+### 15.3 资源与线程
+
+- `Geometry`、`Bitmap`、`IBrush` 等资源 SHOULD 静态化/缓存复用，禁止在 `Render` 或高频回调中重复创建。
+- 低优先级任务（日志、埋点、统计）SHOULD 使用 `DispatcherPriority.Background`。
+- 后台线程完成工作后，MUST 通过 `Dispatcher.UIThread` 回到 UI 线程更新集合与属性。
+
+---
+
+## 16. 测试规范
+
+### 16.1 分层测试
+
+| 层 | 工具 | 重点 |
+|---|---|---|
+| ViewModel | xUnit + FluentAssertions（可选） | 命令执行、状态流转、校验、异步流程、异常转换 |
+| Service | xUnit + mock | 依赖替换、边界、取消 |
+| View | `Avalonia.Headless.XUnit` | 绑定是否生效、导航是否正确、控件状态 |
+| 端到端 | `Avalonia.Headless` 或 Appium | 关键流程冒烟 |
+
+### 16.2 基本要求
+
+- ViewModel 与 Service MUST 可独立于 UI 测试。
+- 依赖 MUST 通过构造函数注入，便于 mock。
+- 测试 SHOULD 覆盖：命令执行、状态变更通知、校验逻辑、异步流程、取消。
+- View 层一般不做单元测试；关键页面 SHOULD 用 Headless 测试验证绑定与导航。
+- 测试产生的快照、截图、失败日志 MUST 输出到 `.tmp/`（建议 `.tmp/test-artifacts/`），MUST NOT 落进测试工程目录或解决方案根目录。
+
+```csharp
+[AvaloniaFact]
+public void Clicking_load_should_fill_list()
+{
+    var vm = new OrderListViewModel(
+        new FakeOrderService(),
+        new FakeNavigationService(),
+        NullLogger<OrderListViewModel>.Instance);
+
+    var view = new OrderListView { DataContext = vm };
+    var window = new Window { Content = view };
+    window.Show();
+
+    view.FindControl<Button>("LoadButton")!.Command!.Execute(null);
+
+    Assert.Single(vm.Orders);
+}
+```
+
+> 注：`Avalonia.Headless.XUnit` 的 `[AvaloniaFact]`、`AvaloniaTestApplication` 等辅助 API 在 11.x 与 12.x 间可能有调整，AI 生成测试代码时 MUST 以实际编译结果为准，不得编造属性/方法。
+
+---
+
+## 17. AI 行为准则（生成代码的硬性规则）
+
+AI 在生成或修改代码时 MUST 遵守：
+
+1. **先看后写**：MUST 先阅读现有 `ViewModels/`、`Views/`、`App.axaml`、`ViewLocator.cs`，保持命名与风格一致。
+2. **不引入多余框架**：MUST NOT 擅自引入 ReactiveUI、Prism、MvvmLight 等；统一 CommunityToolkit.Mvvm。
+3. **不破坏绑定**：修改 ViewModel 成员后 MUST 同步检查所有 XAML 绑定与 `x:DataType`。
+4. **命名对齐**：新增 View/ViewModel MUST 符合 `XxxView` / `XxxViewModel` 约定，否则 MUST 同时更新 `ViewLocator`。
+5. **异步优先**：任何 IO MUST 异步，并支持取消；禁止 `.Result`/`.Wait()`/`async void`（事件处理器除外）。
+6. **不写业务到 code-behind**：业务逻辑、状态管理 MUST 在 ViewModel。
+7. **绑定用编译绑定**：MUST 保证 `x:DataType` 存在，不关闭编译绑定。
+8. **不硬编码**：颜色、尺寸、字符串提示 SHOULD 使用资源或常量；用户可见文本 SHOULD 支持本地化预留。
+9. **DI 一致**：新增 ViewModel/Service MUST 在 `App.axaml.cs` 注册，并保持生命周期合理。
+10. **交互通过服务**：窗口、对话框、文件选择器 MUST 通过 `INavigationService` / `IDialogService` 调用，MUST NOT 在 ViewModel 中直接 `new Window()`。
+11. **线程安全**：修改 `ObservableCollection` MUST 在 UI 线程；后台任务完成后的 UI 更新 MUST 经 `Dispatcher.UIThread`（或 `IUiDispatcher` 抽象）。
+12. **最小改动**：修改 SHOULD 局限在目标文件与必要关联处，禁止无关重构。
+13. **给出可运行代码**：生成代码 MUST 可编译；如依赖 NuGet 包，MUST 在 `csproj` 中声明并说明。
+14. **不自造 API**：不确定的 Avalonia API MUST 查证对应版本文档，禁止编造控件/属性/方法；Avalonia 12 引入的新 API 若无把握，SHOULD 使用 11.x 稳定 API 并在注释中说明。
+15. **注释克制**：仅对非显然逻辑加注释；禁止逐行注释。
+16. **危险操作需确认**：删除文件、重命名公共成员、修改 `App.axaml` 全局资源前，AI SHOULD 先说明影响。
+17. **临时产物集中存放**：调试/测试产生的日志、脚本、临时文件 MUST 写入项目根目录 `.tmp/` 下，MUST NOT 在源码目录、`bin/`、`obj/`、用户主目录或系统临时目录生成；`.tmp/` MUST 存在于 `.gitignore` 中，生成脚本 MUST 自建所需子目录（如 `.tmp/logs/`、`.tmp/scripts/`）而非假定其存在。
+
+---
+
+## 18. 常见陷阱与自检清单
+
+### 18.1 常见陷阱
+
+| 反模式 | 正确做法 |
+|---|---|
+| ViewModel 直接 `new Window().Show()` | 通过 `INavigationService` / `IDialogService` |
+| ViewModel 引用 `Dispatcher` / `Control` | 通过 `IUiDispatcher` / `IDialogService` 抽象 |
+| `{Binding}` 无 `x:DataType` | 编译绑定 + 声明数据类型 |
+| 后台线程修改 `ObservableCollection` | `Dispatcher.UIThread.InvokeAsync` 或 `IUiDispatcher` |
+| `async void` | `[RelayCommand]` + 返回 `Task` |
+| `ViewLocator` 用 `Activator.CreateInstance` 且 View 有依赖注入 | 通过 `App.Services.GetService(type)` |
+| `ItemsControl` 外包 `ScrollViewer` | 内置滚动 + 虚拟化面板 |
+| 视图里写颜色/尺寸魔法值 | `DynamicResource` + 主题字典 |
+| 所有服务都 `Singleton` | 按状态/资源需要选择 `Singleton`/`Scoped`/`Transient` |
+| 无状态地反复 `new OrderListViewModel()` 后仍被订阅持有 | 页面离开时取消 `CancellationTokenSource`，订阅用 `IDisposable` 管理 |
+| `Control` 内直接取 ViewModel 业务逻辑 | 通过属性/命令/绑定交互 |
+| `Render` 里新建 `Geometry`/`Brush` | 缓存为静态字段或资源 |
+| 用 `✕`/`↑`/`▣` 等 Unicode 符号或字体图标充当图标 | 使用 `Styles/Icons.axaml` 的 `Icon.*` 资源 + `PathIcon`（见 11.1） |
+| 调试日志、临时脚本、导出文件散落在源码目录或系统临时目录 | 统一写入项目根 `.tmp/`，`.gitignore` 忽略 |
+| 把 `.tmp/` 当运行时数据目录 | 运行时数据走平台应用数据目录，`.tmp/` 只放调试/测试产物 |
+
+### 18.2 提交前自检清单
+
+- [ ] 新文件位于正确目录，命名符合 `XxxView` / `XxxViewModel`
+- [ ] ViewModel 继承 `ViewModelBase`，使用 `[ObservableProperty]` / `[RelayCommand]`
+- [ ] View 设置了 `x:DataType`，绑定成员存在且拼写正确
+- [ ] `DataTemplate` 内也声明了 `x:DataType`
+- [ ] 异步命令返回 `Task`，支持 `CancellationToken`，无 `async void` / `.Result` / `.Wait()`
+- [ ] 新增 Service/ViewModel 已在 DI 中注册，生命周期合理
+- [ ] 窗口/对话框/文件选择器通过 `INavigationService` / `IDialogService` 调用
+- [ ] `ObservableCollection` 的修改在 UI 线程
+- [ ] 无业务逻辑写入 code-behind
+- [ ] 无硬编码颜色/尺寸（或已提取资源/主题变量）
+- [ ] 异常已捕获并记录日志/提示用户，`OperationCanceledException` 被正确静默
+- [ ] 自定义控件使用 `StyledProperty` + `ControlTheme`，属性变更走 `Affects*`
+- [ ] 图标全部来自 `Styles/Icons.axaml` 的 `Icon.*` 资源并用 `PathIcon` 渲染，无 Unicode 符号/字体图标/内联路径
+- [ ] 列表虚拟化未被外层 `ScrollViewer` 破坏
+- [ ] 调试/测试日志、脚本、临时文件均写入根目录 `.tmp/`（含 `.tmp/logs/`、`.tmp/scripts/` 等），未污染源码目录、`bin/`、`obj/`、用户目录或系统临时目录
+- [ ] `.tmp/` 已在 `.gitignore` 中，`git status` 无 `.tmp/` 下的文件
+- [ ] 代码可编译，依赖包已在 `csproj` 声明
+- [ ] 未引入模板外的 MVVM 框架
+- [ ] Avalonia 12 中如有不确定的 API 已核对官方文档，无编造
+
+---
+
+## 一句话总结
+
+用 `avalonia.mvvm` 创建项目，统一 **CommunityToolkit.Mvvm + 编译绑定 + 构造函数注入 + 异步命令 + 导航/对话框服务抽象**，View 只做展示、ViewModel 承载状态与逻辑、Service 封装外部依赖与平台交互；AI 生成代码必须遵守 **命名、绑定、异步、DI、线程安全、临时产物归集 `.tmp/`** 六条主线，且对 Avalonia 12 的具体 API 以实际编译与官方文档为准。
+
+---
