@@ -9,4 +9,6 @@ public sealed class AppSettings
     public string? FfprobePath { get; set; }
 
     public string? PreferencesTab { get; set; }
+
+    public Dictionary<string, List<string>> SectionOrder { get; set; } = new();
 }

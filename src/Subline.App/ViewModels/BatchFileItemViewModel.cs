@@ -107,9 +107,11 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
     public void RefreshChips(ParameterSet group)
     {
         Chips.Clear();
-        foreach (var section in ParamSchema.For(Type))
+
+        var definitions = ParamSchema.For(Type).ToDictionary(section => section.OpKey);
+        foreach (var opKey in _owner.GetSectionOrder(Type))
         {
-            if (section.IsAdvanced)
+            if (!definitions.TryGetValue(opKey, out var section) || section.IsAdvanced)
             {
                 continue;
             }

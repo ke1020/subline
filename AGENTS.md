@@ -635,6 +635,17 @@ public interface IDialogService
 - 支持整段粘贴：`start - end`（分隔符 `-`/`–`/`—`/`~`/`→`/`,`/`，`）与多条（`;`/`；`/换行）；首条填入当前行，其余插入到其后。粘贴 MUST 在 `SegmentViewModel.OnStartChanged/OnEndChanged` 中先于 `Push()` 尝试，命中即整体替换。
 - 片段输入的可编辑性受该参数节开关约束（节关闭时输入框禁用）；验证以 ViewModel 断言（`.tmp/SmokeTest`）+ 参数面板截图为据。
 
+### 11.8 参数节拖拽排序（Subline 项目约定）
+
+- 参数节顺序的唯一真源是 `MainViewModel.GetSectionOrder(BatchFileType)`（内部字典 `_sectionOrder`），同时驱动三处消费点：`BuildInspector()` 的参数节渲染顺序、`BuildSteps()` 的队列步骤顺序、`BatchFileItemViewModel.RefreshChips()` 的行内操作芯片顺序。**禁止**在任一处硬编码节顺序。
+- 默认顺序：视频 `extractAudio → transcode → extractSegments`，音频 `transcode → extractSegments → asr`；`ParamSchema` 的节数组与 `MediaJobPlanner.VideoOrder` / `AudioOrder` MUST 保持一致。
+- 用户调整后的顺序 MUST 写入 `AppSettings.SectionOrder`（键 `video` / `audio` / `subtitle`，值为 opKey 列表）并 `Save()`；读取 MUST 经 `NormalizeSectionOrder` 过滤未知键、补齐缺失项，避免旧配置导致节丢失。
+- `IMediaJobPlanner.CreatePlan(..., sectionOrder)` 按传入顺序生成 `MediaJobStep`，缺省回落到 `VideoOrder` / `AudioOrder`；新增参数节 MUST 同时更新 Schema、默认顺序数组与 `BuildSteps` 的 `opKey → Step.*` 映射。
+- 字幕的三个节（校对 / 翻译 / 配音）`IsReorderable == false`，不显示手柄，也不参与排序。
+- 拖拽交互：`Border.sec-handle` 手柄 `PointerPressed` → `BeginSectionDrag`，移动经 `UpdateSectionDropTarget` 高亮目标节，释放走 `CompleteSectionDrag`（`MoveSectionTo` + 持久化 + 重建面板），`PointerCaptureLost` 走 `CancelSectionDrag`。code-behind 只负责把指针坐标换算成节索引（`SectionIndexAt`），MUST NOT 直接改顺序。
+- 视觉：源节 `.dragging`（降透明），目标节 `.drop-target`（强调边框 + 提亮底色）；手柄 `Cursor=SizeNorthSouth`，图标只能用 `Icon.ReOrderDotsVertical`。
+- 验证：ViewModel 断言（默认顺序、拖动标记、拖后芯片与队列步骤同步、设置落盘）+ 参数面板截图；UI 自动化无法模拟该指针拖拽，**不得**以自动化点击结果作为通过依据。
+
 ---
 
 ## 12. 自定义控件

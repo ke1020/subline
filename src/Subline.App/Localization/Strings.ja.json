@@ -38,6 +38,7 @@
   "Inspector.Segments.InvalidRange": "終了は開始より後にしてください",
   "Inspector.Segments.InvalidCount": "{0} 件が無効",
   "Inspector.Segments.Delete": "区間を削除",
+  "Inspector.SectionDrag": "ドラッグして並べ替え",
   "Status.OpenQueue": "タスクキューを開く",
   "Status.ToggleQueue": "キューの開始 / 一時停止",
   "Status.QueueEmpty": "キューは空です",

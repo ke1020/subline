@@ -426,12 +426,14 @@
 
                         <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" Padding="12,12,12,40">
                             <StackPanel>
-                                <ItemsControl ItemsSource="{Binding Sections}">
+                                <ItemsControl x:Name="SectionList" ItemsSource="{Binding Sections}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:ParamSectionViewModel">
-                                            <Border Classes="param-sec" Classes.off="{Binding IsOff}">
+                                            <Border Classes="param-sec" Classes.off="{Binding IsOff}"
+                                                    Classes.dragging="{Binding IsDragging}"
+                                                    Classes.drop-target="{Binding IsDropTarget}">
                                                 <StackPanel>
-                                                    <Grid ColumnDefinitions="*,Auto">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
                                                         <CheckBox Classes="op-toggle" Content="{Binding Label}"
                                                                   IsVisible="{Binding IsToggleVisible}"
                                                                   IsChecked="{Binding IsEnabled, Mode=TwoWay}" />
@@ -442,6 +444,14 @@
                                                                    Foreground="{DynamicResource Dim2Brush}"
                                                                    IsVisible="{Binding IsToggleVisible}"
                                                                    VerticalAlignment="Center" />
+                                                        <Border Grid.Column="2" Classes="sec-handle" Background="Transparent"
+                                                                IsVisible="{Binding IsReorderable}"
+                                                                ToolTip.Tip="{DynamicResource L.Inspector.SectionDrag}"
+                                                                PointerPressed="OnSectionHandlePointerPressed">
+                                                            <PathIcon Data="{StaticResource Icon.ReOrderDotsVertical}"
+                                                                      Width="10" Height="10" VerticalAlignment="Center"
+                                                                      Foreground="{DynamicResource Dim2Brush}" />
+                                                        </Border>
                                                     </Grid>
                                                     <StackPanel Margin="0,11,0,0" Spacing="9"
                                                                 Opacity="{Binding FieldsOpacity}"

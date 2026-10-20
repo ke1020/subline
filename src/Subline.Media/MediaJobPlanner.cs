@@ -4,14 +4,29 @@ namespace Subline.Media;
 
 public interface IMediaJobPlanner
 {
-    MediaJobPlan? CreatePlan(BatchFileType type, string sourcePath, ParameterSet group, FileOverrides? overrides);
+    MediaJobPlan? CreatePlan(BatchFileType type, string sourcePath, ParameterSet group, FileOverrides? overrides,
+        IReadOnlyList<string>? sectionOrder = null);
 }
 
 public sealed class MediaJobPlanner : IMediaJobPlanner
 {
     public const string OutputFolderName = "Subline";
 
-    public MediaJobPlan? CreatePlan(BatchFileType type, string sourcePath, ParameterSet group, FileOverrides? overrides)
+    private static readonly string[] VideoOrder =
+    {
+        MediaParameterValues.OpExtractAudio,
+        MediaParameterValues.OpTranscode,
+        MediaParameterValues.OpExtractSegments
+    };
+
+    private static readonly string[] AudioOrder =
+    {
+        MediaParameterValues.OpTranscode,
+        MediaParameterValues.OpExtractSegments
+    };
+
+    public MediaJobPlan? CreatePlan(BatchFileType type, string sourcePath, ParameterSet group, FileOverrides? overrides,
+        IReadOnlyList<string>? sectionOrder = null)
     {
         if (type == BatchFileType.Subtitle || string.IsNullOrWhiteSpace(sourcePath))
         {
@@ -23,14 +38,18 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
         var stem = Path.GetFileNameWithoutExtension(fullPath);
         var sourceExtension = Path.GetExtension(fullPath).TrimStart('.');
 
+        var order = sectionOrder is { Count: > 0 }
+            ? sectionOrder
+            : type == BatchFileType.Video ? VideoOrder : AudioOrder;
+
         var steps = new List<MediaJobStep>();
         if (type == BatchFileType.Video)
         {
-            AppendVideoSteps(steps, group, overrides, outputDirectory, stem, sourceExtension);
+            AppendVideoSteps(steps, order, group, overrides, outputDirectory, stem, sourceExtension);
         }
         else
         {
-            AppendAudioSteps(steps, group, overrides, outputDirectory, stem, sourceExtension);
+            AppendAudioSteps(steps, order, group, overrides, outputDirectory, stem, sourceExtension);
         }
 
         return steps.Count == 0 ? null : new MediaJobPlan(fullPath, outputDirectory, steps);
@@ -47,57 +66,76 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
         return Path.Combine(directory, OutputFolderName);
     }
 
-    private static void AppendVideoSteps(List<MediaJobStep> steps, ParameterSet group, FileOverrides? overrides,
+    private static void AppendVideoSteps(List<MediaJobStep> steps, IReadOnlyList<string> order,
+        ParameterSet group, FileOverrides? overrides,
         string outputDirectory, string stem, string sourceExtension)
     {
         var video = MediaParameterResolver.ResolveVideo(group, overrides);
         var audio = MediaParameterResolver.ResolveAudio(group, overrides, isVideo: true);
         var transcode = MediaParameterResolver.IsEnabled(group, overrides, MediaParameterValues.OpTranscode);
 
-        if (transcode)
+        foreach (var op in order)
         {
-            steps.Add(new MediaJobStep(
-                MediaStepKind.VideoTranscode,
-                Path.Combine(outputDirectory, $"{stem}_transcode.{video.ContainerExtension}"),
-                video,
-                audio));
-        }
+            if (!MediaParameterResolver.IsEnabled(group, overrides, op))
+            {
+                continue;
+            }
 
-        if (MediaParameterResolver.IsEnabled(group, overrides, MediaParameterValues.OpExtractSegments))
-        {
-            var segments = MediaParameterResolver.Segments(group, overrides);
-            var extension = transcode ? video.ContainerExtension : sourceExtension;
-            AppendSegments(steps, outputDirectory, stem, extension, segments, video, audio);
-        }
+            switch (op)
+            {
+                case MediaParameterValues.OpExtractAudio:
+                    steps.Add(new MediaJobStep(
+                        MediaStepKind.ExtractAudio,
+                        Path.Combine(outputDirectory, $"{stem}.{audio.Extension}"),
+                        Audio: audio));
+                    break;
 
-        if (MediaParameterResolver.IsEnabled(group, overrides, MediaParameterValues.OpExtractAudio))
-        {
-            steps.Add(new MediaJobStep(
-                MediaStepKind.ExtractAudio,
-                Path.Combine(outputDirectory, $"{stem}.{audio.Extension}"),
-                Audio: audio));
+                case MediaParameterValues.OpTranscode:
+                    steps.Add(new MediaJobStep(
+                        MediaStepKind.VideoTranscode,
+                        Path.Combine(outputDirectory, $"{stem}_transcode.{video.ContainerExtension}"),
+                        video,
+                        audio));
+                    break;
+
+                case MediaParameterValues.OpExtractSegments:
+                    var extension = transcode ? video.ContainerExtension : sourceExtension;
+                    AppendSegments(steps, outputDirectory, stem, extension,
+                        MediaParameterResolver.Segments(group, overrides), video, audio);
+                    break;
+            }
         }
     }
 
-    private static void AppendAudioSteps(List<MediaJobStep> steps, ParameterSet group, FileOverrides? overrides,
+    private static void AppendAudioSteps(List<MediaJobStep> steps, IReadOnlyList<string> order,
+        ParameterSet group, FileOverrides? overrides,
         string outputDirectory, string stem, string sourceExtension)
     {
         var audio = MediaParameterResolver.ResolveAudio(group, overrides, isVideo: false);
         var transcode = MediaParameterResolver.IsEnabled(group, overrides, MediaParameterValues.OpTranscode);
 
-        if (transcode)
+        foreach (var op in order)
         {
-            steps.Add(new MediaJobStep(
-                MediaStepKind.AudioTranscode,
-                Path.Combine(outputDirectory, $"{stem}_transcode.{audio.Extension}"),
-                Audio: audio));
-        }
+            if (!MediaParameterResolver.IsEnabled(group, overrides, op))
+            {
+                continue;
+            }
 
-        if (MediaParameterResolver.IsEnabled(group, overrides, MediaParameterValues.OpExtractSegments))
-        {
-            var segments = MediaParameterResolver.Segments(group, overrides);
-            var extension = transcode ? audio.Extension : sourceExtension;
-            AppendSegments(steps, outputDirectory, stem, extension, segments, null, audio);
+            switch (op)
+            {
+                case MediaParameterValues.OpTranscode:
+                    steps.Add(new MediaJobStep(
+                        MediaStepKind.AudioTranscode,
+                        Path.Combine(outputDirectory, $"{stem}_transcode.{audio.Extension}"),
+                        Audio: audio));
+                    break;
+
+                case MediaParameterValues.OpExtractSegments:
+                    var extension = transcode ? audio.Extension : sourceExtension;
+                    AppendSegments(steps, outputDirectory, stem, extension,
+                        MediaParameterResolver.Segments(group, overrides), null, audio);
+                    break;
+            }
         }
     }
 

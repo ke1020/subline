@@ -325,12 +325,13 @@ public sealed partial class ParamSectionViewModel : ObservableObject
     [ObservableProperty]
     private bool _isEnabled;
 
-    public ParamSectionViewModel(MainViewModel owner, ParamSectionDef definition, bool isEnabled)
+    public ParamSectionViewModel(MainViewModel owner, ParamSectionDef definition, bool isEnabled, bool isReorderable)
     {
         _owner = owner;
         OpKey = definition.OpKey;
         Label = owner.Localize(definition.LabelKey);
         IsAdvanced = definition.IsAdvanced;
+        IsReorderable = isReorderable;
         _isEnabled = isEnabled;
         Fields = new ObservableCollection<ParamFieldViewModel>();
     }
@@ -338,8 +339,15 @@ public sealed partial class ParamSectionViewModel : ObservableObject
     public string OpKey { get; }
     public string Label { get; }
     public bool IsAdvanced { get; }
+    public bool IsReorderable { get; }
     public bool IsToggleVisible => !IsAdvanced;
     public ObservableCollection<ParamFieldViewModel> Fields { get; }
+
+    [ObservableProperty]
+    private bool _isDragging;
+
+    [ObservableProperty]
+    private bool _isDropTarget;
 
     public bool IsOff => !IsEnabled;
     public double FieldsOpacity => IsEnabled ? 1 : 0.32;

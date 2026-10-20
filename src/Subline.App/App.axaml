@@ -963,6 +963,33 @@
             <Setter Property="Margin" Value="0,0,0,9" />
         </Style>
 
+        <Style Selector="Border.param-sec.dragging">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+
+        <Style Selector="Border.param-sec.drop-target">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+        </Style>
+
+        <Style Selector="Border.sec-handle">
+            <Setter Property="Cursor" Value="SizeNorthSouth" />
+            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="CornerRadius" Value="4" />
+        </Style>
+
+        <Style Selector="Border.sec-handle:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+        </Style>
+
+        <Style Selector="Border.sec-handle PathIcon">
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+
+        <Style Selector="Border.sec-handle:pointerover PathIcon">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
         <Style Selector="CheckBox.op-toggle">
             <Setter Property="Theme" Value="{StaticResource CompactCheckBoxTheme}" />
             <Setter Property="FontSize" Value="12" />

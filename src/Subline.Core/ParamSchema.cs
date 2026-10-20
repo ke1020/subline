@@ -72,6 +72,15 @@ public static class ParamSchema
 
     private static readonly IReadOnlyList<ParamSectionDef> Video = new[]
     {
+        new ParamSectionDef("extractAudio", "Param.ExtractAudio",
+            Select("audioFormat", "Param.AudioFormat",
+                ("WAV", "WAV"), ("FLAC", "FLAC"), ("MP3 320k", "MP3 320k"),
+                ("AAC", "AAC"), ("ALAC", "Opt.Alac"), ("AIFF", "Opt.Aiff")),
+            Select("sampleRate", "Param.SampleRate",
+                ("16000 Hz", "16000 Hz"), ("22050 Hz", "22050 Hz"), ("32000 Hz", "32000 Hz"),
+                ("44100 Hz", "44100 Hz"), ("48000 Hz", "48000 Hz"), ("96000 Hz", "96000 Hz")),
+            Select("channels", "Param.Channels",
+                ("单声道", "Opt.Mono"), ("立体声", "Opt.Stereo"))),
         new ParamSectionDef("transcode", "Param.Transcode",
             Select("container", "Param.OutputFormat",
                 ("MP4", "MP4"), ("MKV", "MKV"), ("MOV", "MOV"), ("MXF", "Opt.ContainerMxf")),
@@ -113,16 +122,7 @@ public static class ParamSchema
             Select("subtitleMode", "Param.SubtitleTrack",
                 ("copy", "Opt.CopySource"), ("remove", "Opt.Remove"))),
         new ParamSectionDef("extractSegments", "Param.Segments",
-            new ParamFieldDef("segments", "Param.SegmentList", ParamFieldKind.Segments)),
-        new ParamSectionDef("extractAudio", "Param.ExtractAudio",
-            Select("audioFormat", "Param.AudioFormat",
-                ("WAV", "WAV"), ("FLAC", "FLAC"), ("MP3 320k", "MP3 320k"),
-                ("AAC", "AAC"), ("ALAC", "Opt.Alac"), ("AIFF", "Opt.Aiff")),
-            Select("sampleRate", "Param.SampleRate",
-                ("16000 Hz", "16000 Hz"), ("22050 Hz", "22050 Hz"), ("32000 Hz", "32000 Hz"),
-                ("44100 Hz", "44100 Hz"), ("48000 Hz", "48000 Hz"), ("96000 Hz", "96000 Hz")),
-            Select("channels", "Param.Channels",
-                ("单声道", "Opt.Mono"), ("立体声", "Opt.Stereo")))
+            new ParamFieldDef("segments", "Param.SegmentList", ParamFieldKind.Segments))
     };
 
     private static readonly IReadOnlyList<ParamSectionDef> Audio = new[]

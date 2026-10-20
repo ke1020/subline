@@ -38,6 +38,7 @@
   "Inspector.Segments.InvalidRange": "End must be after start",
   "Inspector.Segments.InvalidCount": "{0} invalid segment(s)",
   "Inspector.Segments.Delete": "Delete segment",
+  "Inspector.SectionDrag": "Drag to reorder",
   "Status.OpenQueue": "Open task queue",
   "Status.ToggleQueue": "Start / pause queue",
   "Status.QueueEmpty": "Queue is empty",

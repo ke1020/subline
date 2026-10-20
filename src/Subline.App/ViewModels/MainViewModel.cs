@@ -26,6 +26,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IFFmpegLocator _ffmpegLocator;
     private readonly ISettingsStore _settings;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
+    private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
     private readonly List<BatchFileItemViewModel> _files = new();
     private readonly List<QueueTaskViewModel> _queue = new();
     private readonly Timer _timer;
@@ -132,6 +133,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ffmpegLocator = ffmpegLocator;
         _settings = settings;
         _groupParams = BatchData.CreateGroupParams();
+        settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
+
+        foreach (var type in new[] { BatchFileType.Video, BatchFileType.Audio, BatchFileType.Subtitle })
+        {
+            _sectionOrder[type] = NormalizeSectionOrder(type,
+                settings.Current.SectionOrder.GetValueOrDefault(SectionOrderKey(type)));
+        }
 
         _ffmpegPathText = settings.Current.FfmpegPath ?? string.Empty;
         _ffprobePathText = settings.Current.FfprobePath ?? string.Empty;
@@ -349,6 +357,135 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ShowToast(added > 0
             ? Localize("Toast.SingleEnqueued", file.Name)
             : Localize("Toast.AlreadyQueued"));
+    }
+
+    public IReadOnlyList<string> GetSectionOrder(BatchFileType type)
+        => _sectionOrder.TryGetValue(type, out var order)
+            ? order
+            : ParamSchema.For(type).Select(section => section.OpKey).ToList();
+
+    private static string SectionOrderKey(BatchFileType type) => type switch
+    {
+        BatchFileType.Video => "video",
+        BatchFileType.Audio => "audio",
+        _ => "subtitle"
+    };
+
+    private static List<string> NormalizeSectionOrder(BatchFileType type, List<string>? stored)
+    {
+        var definitions = ParamSchema.For(type);
+        var result = new List<string>();
+
+        if (stored is not null)
+        {
+            foreach (var opKey in stored)
+            {
+                if (!result.Contains(opKey) && definitions.Any(section => section.OpKey == opKey))
+                {
+                    result.Add(opKey);
+                }
+            }
+        }
+
+        foreach (var section in definitions)
+        {
+            if (!result.Contains(section.OpKey))
+            {
+                result.Add(section.OpKey);
+            }
+        }
+
+        return result;
+    }
+
+    public ParamSectionViewModel? DraggingSection { get; private set; }
+
+    public bool BeginSectionDrag(ParamSectionViewModel? section)
+    {
+        if (section is null || !section.IsReorderable || !Sections.Contains(section))
+        {
+            return false;
+        }
+
+        CancelSectionDrag();
+        DraggingSection = section;
+        section.IsDragging = true;
+        return true;
+    }
+
+    public void UpdateSectionDropTarget(int index)
+    {
+        if (DraggingSection is null || Sections.Count == 0)
+        {
+            return;
+        }
+
+        var target = Math.Clamp(index, 0, Sections.Count - 1);
+        for (var i = 0; i < Sections.Count; i++)
+        {
+            Sections[i].IsDropTarget = i == target && !ReferenceEquals(Sections[i], DraggingSection);
+        }
+    }
+
+    public void CompleteSectionDrag()
+    {
+        if (DraggingSection is null)
+        {
+            return;
+        }
+
+        var section = DraggingSection;
+        var target = Sections.ToList().FindIndex(item => item.IsDropTarget);
+        CancelSectionDrag();
+
+        if (target >= 0)
+        {
+            MoveSectionTo(section, target);
+        }
+    }
+
+    public void CancelSectionDrag()
+    {
+        if (DraggingSection is not null)
+        {
+            DraggingSection.IsDragging = false;
+        }
+
+        DraggingSection = null;
+
+        foreach (var section in Sections)
+        {
+            section.IsDropTarget = false;
+        }
+    }
+
+    public void MoveSectionTo(ParamSectionViewModel? section, int targetIndex)
+    {
+        if (section is null)
+        {
+            return;
+        }
+
+        if (!_sectionOrder.TryGetValue(_currentType, out var order))
+        {
+            return;
+        }
+
+        var from = Sections.IndexOf(section);
+        if (from < 0)
+        {
+            return;
+        }
+
+        order.Remove(section.OpKey);
+        targetIndex = Math.Clamp(targetIndex, 0, order.Count);
+        order.Insert(targetIndex, section.OpKey);
+
+        _settings.Current.SectionOrder[SectionOrderKey(_currentType)] = order.ToList();
+        _settings.Save();
+
+        BuildInspector();
+        OnParamsEdited();
     }
 
     public void SelectGroupParams(BatchFileType type)
@@ -1156,7 +1293,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             var file = FindFile(task.FileId);
             var plan = file?.SourcePath is { Length: > 0 } sourcePath
-                ? _jobPlanner.CreatePlan(file.Type, sourcePath, _groupParams[file.Type], file.Overrides)
+                ? _jobPlanner.CreatePlan(file.Type, sourcePath, _groupParams[file.Type], file.Overrides,
+                    GetSectionOrder(file.Type))
                 : null;
 
             if (plan is null)
@@ -1494,56 +1632,33 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var steps = new List<QueueStepViewModel>();
         var segmentCount = (file.Overrides.Segments ?? group.Segments).Count;
 
-        if (file.Type == BatchFileType.Video)
+        foreach (var opKey in GetSectionOrder(file.Type))
         {
-            if (IsOn("transcode"))
+            if (!IsOn(opKey))
             {
-                steps.Add(new QueueStepViewModel(this, "Step.VideoTranscode"));
+                continue;
             }
 
-            if (IsOn("extractSegments"))
+            var stepKey = opKey switch
             {
-                steps.Add(new QueueStepViewModel(this, "Step.Segments", segmentCount));
+                "transcode" => file.Type == BatchFileType.Audio ? "Step.AudioTranscode" : "Step.VideoTranscode",
+                "extractSegments" => "Step.Segments",
+                "extractAudio" => "Step.ExtractAudio",
+                "asr" => "Step.Asr",
+                "proofread" => "Step.Proofread",
+                "translate" => "Step.Translate",
+                "tts" => "Step.Tts",
+                _ => null
+            };
+
+            if (stepKey is null)
+            {
+                continue;
             }
 
-            if (IsOn("extractAudio"))
-            {
-                steps.Add(new QueueStepViewModel(this, "Step.ExtractAudio"));
-            }
-        }
-        else if (file.Type == BatchFileType.Audio)
-        {
-            if (IsOn("transcode"))
-            {
-                steps.Add(new QueueStepViewModel(this, "Step.AudioTranscode"));
-            }
-
-            if (IsOn("extractSegments"))
-            {
-                steps.Add(new QueueStepViewModel(this, "Step.Segments", segmentCount));
-            }
-
-            if (IsOn("asr"))
-            {
-                steps.Add(new QueueStepViewModel(this, "Step.Asr"));
-            }
-        }
-        else
-        {
-            if (IsOn("proofread"))
-            {
-                steps.Add(new QueueStepViewModel(this, "Step.Proofread"));
-            }
-
-            if (IsOn("translate"))
-            {
-                steps.Add(new QueueStepViewModel(this, "Step.Translate"));
-            }
-
-            if (IsOn("tts"))
-            {
-                steps.Add(new QueueStepViewModel(this, "Step.Tts"));
-            }
+            steps.Add(stepKey == "Step.Segments"
+                ? new QueueStepViewModel(this, stepKey, segmentCount)
+                : new QueueStepViewModel(this, stepKey));
         }
 
         if (steps.Count == 0)
@@ -1663,13 +1778,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         Sections.Clear();
 
-        foreach (var definition in ParamSchema.For(_currentType))
+        var definitions = ParamSchema.For(_currentType).ToDictionary(section => section.OpKey);
+        foreach (var opKey in GetSectionOrder(_currentType))
         {
+            if (!definitions.TryGetValue(opKey, out var definition))
+            {
+                continue;
+            }
+
             var isOn = file is not null && file.Overrides.Ops.TryGetValue(definition.OpKey, out var overridden)
                 ? overridden
                 : group.Ops.GetValueOrDefault(definition.OpKey);
 
-            var section = new ParamSectionViewModel(this, definition, isOn);
+            var section = new ParamSectionViewModel(this, definition, isOn,
+                _currentType != BatchFileType.Subtitle);
 
             foreach (var field in definition.Fields)
             {

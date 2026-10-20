@@ -16,6 +16,7 @@ public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _hideDragOverlayTimer;
     private bool _queueDragActive;
+    private bool _sectionDragActive;
 
     public MainWindow()
     {
@@ -34,6 +35,94 @@ public partial class MainWindow : Window
         QueueList.AddHandler(PointerMovedEvent, OnQueuePointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         QueueList.AddHandler(PointerReleasedEvent, OnQueuePointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         QueueList.PointerCaptureLost += OnQueuePointerCaptureLost;
+
+        SectionList.AddHandler(PointerMovedEvent, OnSectionPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+        SectionList.AddHandler(PointerReleasedEvent, OnSectionPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        SectionList.PointerCaptureLost += OnSectionPointerCaptureLost;
+    }
+
+    private void OnSectionHandlePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        if (sender is not Control handle || handle.DataContext is not ParamSectionViewModel section)
+        {
+            return;
+        }
+
+        if (!e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed || !vm.BeginSectionDrag(section))
+        {
+            return;
+        }
+
+        _sectionDragActive = true;
+        e.Pointer.Capture(SectionList);
+        e.Handled = true;
+    }
+
+    private void OnSectionPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_sectionDragActive || DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        vm.UpdateSectionDropTarget(SectionIndexAt(e.GetPosition(SectionList)));
+        e.Handled = true;
+    }
+
+    private void OnSectionPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_sectionDragActive || DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        _sectionDragActive = false;
+        vm.CompleteSectionDrag();
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
+
+    private void OnSectionPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (!_sectionDragActive)
+        {
+            return;
+        }
+
+        _sectionDragActive = false;
+
+        if (DataContext is MainViewModel vm)
+        {
+            vm.CancelSectionDrag();
+        }
+    }
+
+    private int SectionIndexAt(Point position)
+    {
+        var sections = SectionList.GetVisualDescendants()
+            .OfType<Border>()
+            .Where(border => border.Classes.Contains("param-sec"))
+            .ToList();
+
+        for (var i = 0; i < sections.Count; i++)
+        {
+            if (sections[i].TranslatePoint(default, SectionList) is not { } origin)
+            {
+                continue;
+            }
+
+            if (position.Y < origin.Y + sections[i].Bounds.Height)
+            {
+                return i;
+            }
+        }
+
+        return Math.Max(0, sections.Count - 1);
     }
 
     private void OnQueueHandlePointerPressed(object? sender, PointerPressedEventArgs e)
