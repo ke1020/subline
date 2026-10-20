@@ -49,6 +49,7 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
     }
 
     public string Id { get; }
+    public string? SourcePath { get; init; }
     public string Name { get; }
     public BatchFileType Type { get; }
     public string Size { get; }

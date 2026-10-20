@@ -1,8 +1,12 @@
 using System;
+using System.Diagnostics;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
+using Subline.ViewModels;
 
 namespace Subline.Views;
 
@@ -11,11 +15,19 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+
+        DragDrop.SetAllowDrop(this, true);
+        AddHandler(DragDrop.DragEnterEvent, OnDragOver, handledEventsToo: true);
+        AddHandler(DragDrop.DragOverEvent, OnDragOver, handledEventsToo: true);
+        AddHandler(DragDrop.DragLeaveEvent, OnDragLeave, handledEventsToo: true);
+        AddHandler(DragDrop.DropEvent, OnDrop, handledEventsToo: true);
     }
 
     protected override void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
+
+        UpdateFrameCorner();
 
         var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
         if (screen is null || screen.Scaling <= 0)
@@ -59,11 +71,98 @@ public partial class MainWindow : Window
         BeginMoveDrag(e);
     }
 
+    private void OnDragOver(object? sender, DragEventArgs e)
+    {
+        var accepted = e.DataTransfer is { } dataTransfer && dataTransfer.Contains(DataFormat.File);
+        e.DragEffects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
+        e.Handled = true;
+
+        if (DataContext is MainViewModel vm && vm.IsDragOver != accepted)
+        {
+            vm.IsDragOver = accepted;
+        }
+    }
+
+    private void OnDragLeave(object? sender, DragEventArgs e)
+    {
+        e.Handled = true;
+
+        var position = e.GetPosition(this);
+        var stillInside = position.X >= 0 && position.Y >= 0
+            && position.X <= ClientSize.Width && position.Y <= ClientSize.Height;
+
+        if (!stillInside && DataContext is MainViewModel vm)
+        {
+            vm.IsDragOver = false;
+        }
+    }
+
+    private async void OnDrop(object? sender, DragEventArgs e)
+    {
+        e.Handled = true;
+
+        if (DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        vm.IsDragOver = false;
+
+        var items = e.DataTransfer is { } dataTransfer ? dataTransfer.TryGetFiles() : null;
+        if (items is null)
+        {
+            return;
+        }
+
+        var paths = items
+            .Select(item => item.TryGetLocalPath())
+            .Where(path => !string.IsNullOrEmpty(path))
+            .Select(path => path!)
+            .ToList();
+
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await vm.ImportDroppedFilesAsync(paths);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"拖放导入失败: {ex}");
+        }
+    }
+
     private void ToggleMaximize()
     {
         WindowState = WindowState == WindowState.Maximized
             ? WindowState.Normal
             : WindowState.Maximized;
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+
+        if (change.Property == WindowStateProperty)
+        {
+            UpdateFrameCorner();
+        }
+    }
+
+    private void UpdateFrameCorner()
+    {
+        if (this.FindControl<Border>("RootFrame") is { } frame)
+        {
+            frame.CornerRadius = WindowState == WindowState.Maximized
+                ? new CornerRadius(0)
+                : new CornerRadius(12);
+        }
     }
 
     private void Minimize_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)

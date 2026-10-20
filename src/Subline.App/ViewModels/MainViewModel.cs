@@ -4,6 +4,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Subline.Core;
+using Subline.Media;
 using Subline.Services;
 
 namespace Subline.ViewModels;
@@ -15,10 +16,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private static readonly IBrush GreenDotBrush = new SolidColorBrush(Color.Parse("#3DDC97"));
 
     private readonly IUiDispatcher _dispatcher;
+    private readonly IDialogService _dialogs;
+    private readonly IMediaProbe _probe;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly List<BatchFileItemViewModel> _files = new();
     private readonly List<QueueTaskViewModel> _queue = new();
     private readonly Timer _timer;
+    private int _nextFileId;
 
     private CancellationTokenSource? _toastCts;
     private BatchFileType _currentType = BatchFileType.Video;
@@ -42,6 +46,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private bool _queueRunning;
+
+    [ObservableProperty]
+    private bool _isDragOver;
 
     [ObservableProperty]
     private string _toastMessage = string.Empty;
@@ -85,9 +92,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private string _nowEmptyText = string.Empty;
 
-    public MainViewModel(IUiDispatcher dispatcher)
+    public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe)
     {
         _dispatcher = dispatcher;
+        _dialogs = dialogs;
+        _probe = probe;
         _groupParams = BatchData.CreateGroupParams();
 
         foreach (var (data, overrides) in BatchData.CreateFiles())
@@ -428,8 +437,284 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    private void AddFile()
-        => ShowToast("打开文件选择器：支持 MP4 / MKV / MOV / WAV / MP3 / ASS / SRT");
+    private async Task AddFilesAsync(CancellationToken cancellationToken)
+    {
+        IReadOnlyList<string> paths;
+        try
+        {
+            paths = await _dialogs.PickOpenFilesAsync("添加文件", cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            ShowToast($"打开文件选择器失败：{ex.Message}");
+            return;
+        }
+
+        if (paths.Count == 0)
+        {
+            return;
+        }
+
+        await ImportFilesAsync(paths, cancellationToken);
+    }
+
+    public async Task<int> ImportFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
+    {
+        var added = 0;
+        var duplicated = 0;
+        var unsupported = 0;
+        BatchFileItemViewModel? lastAdded = null;
+
+        foreach (var path in paths)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            var type = BatchFileTypes.FromPath(path);
+            if (type is null)
+            {
+                unsupported++;
+                continue;
+            }
+
+            if (_files.Any(f => string.Equals(f.SourcePath, path, StringComparison.OrdinalIgnoreCase)))
+            {
+                duplicated++;
+                continue;
+            }
+
+            var name = Path.GetFileName(path);
+            var fileSize = TryGetFileSize(path);
+            var data = type == BatchFileType.Subtitle
+                ? new BatchFileData($"n{++_nextFileId}", name, type.Value, FormatSize(fileSize), "—", BuildSubtitleInfo(path))
+                : await BuildMediaFileDataAsync(path, name, type.Value, fileSize, cancellationToken);
+
+            var file = new BatchFileItemViewModel(data, new FileOverrides(), this) { SourcePath = path };
+            file.RefreshChips(_groupParams[type.Value]);
+            _files.Add(file);
+            lastAdded = file;
+            added++;
+        }
+
+        if (added == 0)
+        {
+            ShowToast(duplicated > 0
+                ? "所选文件已在列表中"
+                : unsupported > 0 ? "未识别到支持的媒体或字幕文件" : "未添加任何文件");
+            return 0;
+        }
+
+        RebuildGroups();
+        NotifyCounts();
+
+        if (lastAdded is not null)
+        {
+            if (Filter != "all" && Filter != FilterKeyOf(lastAdded.Type))
+            {
+                Filter = "all";
+            }
+
+            SelectFileFromRow(lastAdded);
+        }
+
+        var summary = $"已添加 {added} 个文件";
+        if (duplicated > 0)
+        {
+            summary += $" · 跳过 {duplicated} 个重复";
+        }
+
+        if (unsupported > 0)
+        {
+            summary += $" · 跳过 {unsupported} 个不支持";
+        }
+
+        ShowToast(summary);
+        return added;
+    }
+
+    public Task<int> ImportDroppedFilesAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default)
+    {
+        var expanded = new List<string>(paths.Count);
+        var foldersScanned = 0;
+
+        foreach (var path in paths)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+
+            if (!Directory.Exists(path))
+            {
+                expanded.Add(path);
+                continue;
+            }
+
+            foldersScanned++;
+            try
+            {
+                expanded.AddRange(Directory.EnumerateFiles(path, "*", new EnumerationOptions
+                {
+                    RecurseSubdirectories = false,
+                    IgnoreInaccessible = true,
+                }).Where(file => BatchFileTypes.FromPath(file) is not null));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                ShowToast($"文件夹无法读取：{Path.GetFileName(path)}");
+            }
+        }
+
+        if (expanded.Count == 0)
+        {
+            if (foldersScanned > 0)
+            {
+                ShowToast("拖入的文件夹中没有支持的媒体或字幕文件");
+            }
+            else
+            {
+                ShowToast("未识别到支持的媒体或字幕文件");
+            }
+
+            return Task.FromResult(0);
+        }
+
+        return ImportFilesAsync(expanded, cancellationToken);
+    }
+
+    private async Task<BatchFileData> BuildMediaFileDataAsync(string path, string name, BatchFileType type,
+        long fileSize, CancellationToken cancellationToken)
+    {
+        MediaProbeInfo? info;
+        try
+        {
+            info = await _probe.ProbeAsync(path, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            info = null;
+        }
+
+        var size = info?.SizeBytes > 0 ? info.SizeBytes : fileSize;
+        return new BatchFileData($"n{++_nextFileId}", name, type, FormatSize(size),
+            FormatDuration(info?.Duration), BuildMediaInfo(type, info));
+    }
+
+    private static long TryGetFileSize(string path)
+    {
+        try
+        {
+            return new FileInfo(path).Length;
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private static string FormatSize(long bytes)
+    {
+        const double kilobyte = 1024;
+        const double megabyte = kilobyte * 1024;
+        const double gigabyte = megabyte * 1024;
+
+        if (bytes >= gigabyte)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{bytes / gigabyte:0.##} GB");
+        }
+
+        if (bytes >= megabyte)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{bytes / megabyte:0.#} MB");
+        }
+
+        if (bytes >= kilobyte)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"{bytes / kilobyte:0.#} KB");
+        }
+
+        return $"{bytes} B";
+    }
+
+    private static string FormatDuration(TimeSpan? duration)
+    {
+        if (duration is null)
+        {
+            return "—";
+        }
+
+        var value = duration.Value;
+        return $"{(int)value.TotalHours:00}:{value.Minutes:00}:{value.Seconds:00}";
+    }
+
+    private static string BuildMediaInfo(BatchFileType type, MediaProbeInfo? info)
+    {
+        if (info is null)
+        {
+            return "未知";
+        }
+
+        if (type == BatchFileType.Video && info.Width is int width && info.Height is int height)
+        {
+            return info.VideoCodec is null ? $"{width}×{height}" : $"{width}×{height} · {info.VideoCodec}";
+        }
+
+        if (type == BatchFileType.Audio && info.SampleRate is int sampleRate)
+        {
+            var kilohertz = string.Create(CultureInfo.InvariantCulture, $"{sampleRate / 1000.0:0.#} kHz");
+            return info.Channels switch
+            {
+                1 => $"{kilohertz} · 单声道",
+                2 => $"{kilohertz} · 立体声",
+                > 2 => $"{kilohertz} · {info.Channels} 声道",
+                _ => kilohertz
+            };
+        }
+
+        return info.VideoCodec ?? info.AudioCodec ?? "未知";
+    }
+
+    private static string BuildSubtitleInfo(string path)
+    {
+        try
+        {
+            var extension = Path.GetExtension(path);
+            var isTimedText = extension.Equals(".srt", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".vtt", StringComparison.OrdinalIgnoreCase);
+
+            var count = 0;
+            foreach (var line in File.ReadLines(path))
+            {
+                var matched = isTimedText
+                    ? line.Contains("-->", StringComparison.Ordinal)
+                    : line.TrimStart().StartsWith("Dialogue:", StringComparison.OrdinalIgnoreCase);
+
+                if (matched)
+                {
+                    count++;
+                }
+            }
+
+            return count > 0 ? $"{count} 条" : "空字幕";
+        }
+        catch
+        {
+            return "—";
+        }
+    }
+
+    private static string FilterKeyOf(BatchFileType type) => type switch
+    {
+        BatchFileType.Video => "video",
+        BatchFileType.Audio => "audio",
+        _ => "subtitle"
+    };
 
     [RelayCommand]
     private void ShowModels() => ShowToast("模型管理：本地模型 / 远程 API");

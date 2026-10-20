@@ -24,6 +24,7 @@ public partial class App : Application
         var services = new ServiceCollection();
 
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+        services.AddSingleton<IDialogService, FileDialogService>();
 
         services.AddSublineMedia();
         services.AddSublineAi();
@@ -37,6 +38,7 @@ public partial class App : Application
         {
             var window = _provider.GetRequiredService<MainWindow>();
             window.DataContext = _provider.GetRequiredService<MainViewModel>();
+
             desktop.MainWindow = window;
         }
 

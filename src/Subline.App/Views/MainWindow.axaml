@@ -11,6 +11,8 @@
         Width="1440" Height="900"
         MinWidth="1080" MinHeight="680"
         WindowDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
         WindowStartupLocation="CenterScreen">
 
     <Window.DataTemplates>
@@ -83,6 +85,7 @@
         </DataTemplate>
     </Window.DataTemplates>
 
+    <Border Name="RootFrame" Background="{DynamicResource BgBrush}" CornerRadius="12" ClipToBounds="True">
     <Grid RowDefinitions="46,*,38">
 
         <!-- ==================== 标题栏 ==================== -->
@@ -105,7 +108,7 @@
                            VerticalAlignment="Center" Margin="0,0,10,0" />
 
                 <Button Grid.Column="5" Classes="tb-btn"
-                        Command="{Binding AddFileCommand}" VerticalAlignment="Center">
+                        Command="{Binding AddFilesCommand}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
                         <TextBlock Text="添加文件" />
@@ -601,10 +604,29 @@
             </Border>
         </Grid>
 
+        <!-- ==================== 拖拽提示 ==================== -->
+        <Border Grid.RowSpan="3" IsVisible="{Binding IsDragOver}" IsHitTestVisible="False"
+                Background="#B306080C" CornerRadius="12">
+            <Border Classes="dropzone" BorderBrush="{DynamicResource AccentBrush}"
+                    Background="#145B8CFF" Margin="18">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
+                    <Border Classes="dz-icon">
+                        <PathIcon Data="{StaticResource Icon.Add}" Width="18" Height="18"
+                                  Foreground="{DynamicResource AccentBrush}" />
+                    </Border>
+                    <TextBlock Text="松开以添加文件" FontSize="14" FontWeight="Medium"
+                               HorizontalAlignment="Center" />
+                    <TextBlock Text="支持 MP4 / MKV / MOV / WAV / MP3 / ASS / SRT" FontSize="11"
+                               Classes="dim2" HorizontalAlignment="Center" />
+                </StackPanel>
+            </Border>
+        </Border>
+
         <!-- ==================== Toast ==================== -->
         <Border Grid.RowSpan="3" Classes="toast" IsVisible="{Binding IsToastVisible}" IsHitTestVisible="False"
                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,56">
             <TextBlock Text="{Binding ToastMessage}" />
         </Border>
     </Grid>
+    </Border>
 </Window>
