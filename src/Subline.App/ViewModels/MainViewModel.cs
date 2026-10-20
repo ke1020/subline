@@ -216,6 +216,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public string VideoCountText => CountOf(BatchFileType.Video).ToString(CultureInfo.InvariantCulture);
     public string AudioCountText => CountOf(BatchFileType.Audio).ToString(CultureInfo.InvariantCulture);
     public string SubtitleCountText => CountOf(BatchFileType.Subtitle).ToString(CultureInfo.InvariantCulture);
+    public bool IsFilesEmpty => _files.Count == 0;
 
     public ObservableCollection<FileGroupViewModel> Groups { get; } = new();
     public ObservableCollection<ParamSectionViewModel> Sections { get; } = new();
@@ -413,7 +414,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    public void UpdateSectionDropTarget(int index)
+    public void UpdateSectionDropTarget(int index, bool insertAfter = false)
     {
         if (DraggingSection is null || Sections.Count == 0)
         {
@@ -423,7 +424,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var target = Math.Clamp(index, 0, Sections.Count - 1);
         for (var i = 0; i < Sections.Count; i++)
         {
-            Sections[i].IsDropTarget = i == target && !ReferenceEquals(Sections[i], DraggingSection);
+            var isTarget = i == target && !ReferenceEquals(Sections[i], DraggingSection);
+            Sections[i].IsDropTarget = isTarget;
+            Sections[i].IsDropBefore = isTarget && !insertAfter;
+            Sections[i].IsDropAfter = isTarget && insertAfter;
         }
     }
 
@@ -436,11 +440,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var section = DraggingSection;
         var target = Sections.ToList().FindIndex(item => item.IsDropTarget);
+        var insertAfter = target >= 0 && Sections[target].IsDropAfter;
         CancelSectionDrag();
 
         if (target >= 0)
         {
-            MoveSectionTo(section, target);
+            MoveSectionTo(section, target + (insertAfter ? 1 : 0));
         }
     }
 
@@ -456,6 +461,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         foreach (var section in Sections)
         {
             section.IsDropTarget = false;
+            section.IsDropBefore = false;
+            section.IsDropAfter = false;
         }
     }
 
@@ -477,9 +484,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        var slot = Math.Clamp(targetIndex, 0, order.Count);
+        if (slot > from)
+        {
+            slot--;
+        }
+
+        if (slot == from)
+        {
+            return;
+        }
+
         order.Remove(section.OpKey);
-        targetIndex = Math.Clamp(targetIndex, 0, order.Count);
-        order.Insert(targetIndex, section.OpKey);
+        order.Insert(slot, section.OpKey);
 
         _settings.Current.SectionOrder[SectionOrderKey(_currentType)] = order.ToList();
         _settings.Save();
@@ -514,7 +531,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         return true;
     }
 
-    public void UpdateQueueDropTarget(int index)
+    public void UpdateQueueDropTarget(int index, bool insertAfter = false)
     {
         if (DraggingTask is null || _queue.Count == 0)
         {
@@ -524,7 +541,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var target = Math.Clamp(index, 0, _queue.Count - 1);
         for (var i = 0; i < _queue.Count; i++)
         {
-            _queue[i].IsDropTarget = i == target && !ReferenceEquals(_queue[i], DraggingTask);
+            var isTarget = i == target && !ReferenceEquals(_queue[i], DraggingTask);
+            _queue[i].IsDropTarget = isTarget;
+            _queue[i].IsDropBefore = isTarget && !insertAfter;
+            _queue[i].IsDropAfter = isTarget && insertAfter;
         }
     }
 
@@ -537,11 +557,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var task = DraggingTask;
         var target = _queue.FindIndex(q => q.IsDropTarget);
+        var insertAfter = target >= 0 && _queue[target].IsDropAfter;
         CancelQueueDrag();
 
         if (target >= 0)
         {
-            MoveTaskTo(task, target);
+            MoveTaskTo(task, target + (insertAfter ? 1 : 0));
         }
     }
 
@@ -557,6 +578,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         foreach (var task in _queue)
         {
             task.IsDropTarget = false;
+            task.IsDropBefore = false;
+            task.IsDropAfter = false;
         }
     }
 
@@ -573,14 +596,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var target = Math.Clamp(targetIndex, 0, _queue.Count - 1);
-        if (target == from)
+        var slot = Math.Clamp(targetIndex, 0, _queue.Count);
+        if (slot > from)
+        {
+            slot--;
+        }
+
+        if (slot == from)
         {
             return;
         }
 
         _queue.RemoveAt(from);
-        _queue.Insert(target, task);
+        _queue.Insert(slot, task);
         RefreshQueue();
     }
 
@@ -735,6 +763,32 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NotifyCounts();
         RefreshSelectionCounts();
         ShowToast(Localize("Toast.Removed", targets.Count));
+    }
+
+    [RelayCommand]
+    private void ClearFiles()
+    {
+        if (_files.Count == 0)
+        {
+            ShowToast(Localize("Toast.ListEmpty"));
+            return;
+        }
+
+        var count = _files.Count;
+        _runCts?.Cancel();
+        CancelQueueDrag();
+        _files.Clear();
+        _queue.Clear();
+        ActiveFile = null;
+        IsFileMode = false;
+        QueueRunning = false;
+
+        RebuildGroups();
+        BuildInspector();
+        RefreshQueue();
+        NotifyCounts();
+        RefreshSelectionCounts();
+        ShowToast(Localize("Toast.Cleared", count));
     }
 
     [RelayCommand]
@@ -2015,6 +2069,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(AudioCountText));
         OnPropertyChanged(nameof(SubtitleCountText));
         OnPropertyChanged(nameof(ProjectSummary));
+        OnPropertyChanged(nameof(IsFilesEmpty));
     }
 
     private void RefreshSelectionCounts()

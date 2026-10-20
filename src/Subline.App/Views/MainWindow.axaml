@@ -249,7 +249,7 @@
             <Grid Grid.Column="1" RowDefinitions="44,*">
                 <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
-                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="12" Margin="16,0">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="12" Margin="16,0">
                         <CheckBox Grid.Column="0" Content="{DynamicResource L.Toolbar.SelectAll}" Classes="row-check"
                                   IsChecked="{Binding IsAllChecked, Mode=TwoWay}" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
@@ -258,9 +258,12 @@
                             <TextBlock Text="{Binding SelectedCount}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
                             <TextBlock Text="{DynamicResource L.Toolbar.Items}" FontSize="11.5" Classes="dim2" />
                         </StackPanel>
-                        <Button Grid.Column="3" Classes="btn sm ghost" Content="{DynamicResource L.Toolbar.RemoveSelected}"
+                        <Button Grid.Column="3" Classes="btn sm ghost" Content="{DynamicResource L.Toolbar.ClearList}"
+                                Command="{Binding ClearFilesCommand}" VerticalAlignment="Center"
+                                AutomationProperties.Name="ClearList" />
+                        <Button Grid.Column="4" Classes="btn sm ghost" Content="{DynamicResource L.Toolbar.RemoveSelected}"
                                 Command="{Binding RemoveSelectedCommand}" VerticalAlignment="Center" />
-                        <Button Grid.Column="4" Classes="btn sm primary" Content="{DynamicResource L.Toolbar.Enqueue}"
+                        <Button Grid.Column="5" Classes="btn sm primary" Content="{DynamicResource L.Toolbar.Enqueue}"
                                 Command="{Binding EnqueueSelectedCommand}" VerticalAlignment="Center" />
                     </Grid>
                 </Border>
@@ -362,6 +365,17 @@
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </ScrollViewer>
+
+                <StackPanel Grid.Row="1" IsVisible="{Binding IsFilesEmpty}" Spacing="10"
+                            HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,60">
+                    <PathIcon Data="{StaticResource Icon.Files}" Width="28" Height="28" Opacity="0.6"
+                              HorizontalAlignment="Center" Foreground="{DynamicResource Dim2Brush}" />
+                    <TextBlock Text="{DynamicResource L.Empty.NoFiles}" FontSize="14" FontWeight="SemiBold"
+                               HorizontalAlignment="Center" Foreground="{DynamicResource DimBrush}" />
+                    <TextBlock Text="{DynamicResource L.Empty.NoFilesHint}" FontSize="11.5" LineHeight="18"
+                               TextAlignment="Center" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource Dim2Brush}" />
+                </StackPanel>
             </Grid>
 
             <!-- 参数面板 -->
@@ -432,33 +446,41 @@
                                             <Border Classes="param-sec" Classes.off="{Binding IsOff}"
                                                     Classes.dragging="{Binding IsDragging}"
                                                     Classes.drop-target="{Binding IsDropTarget}">
-                                                <StackPanel>
-                                                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                                        <CheckBox Classes="op-toggle" Content="{Binding Label}"
-                                                                  IsVisible="{Binding IsToggleVisible}"
-                                                                  IsChecked="{Binding IsEnabled, Mode=TwoWay}" />
-                                                        <TextBlock Text="{Binding Label}" Classes="adv-title"
-                                                                   IsVisible="{Binding IsAdvanced}"
-                                                                   VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="10"
-                                                                   Foreground="{DynamicResource Dim2Brush}"
-                                                                   IsVisible="{Binding IsToggleVisible}"
-                                                                   VerticalAlignment="Center" />
-                                                        <Border Grid.Column="2" Classes="sec-handle" Background="Transparent"
-                                                                IsVisible="{Binding IsReorderable}"
-                                                                ToolTip.Tip="{DynamicResource L.Inspector.SectionDrag}"
-                                                                PointerPressed="OnSectionHandlePointerPressed">
-                                                            <PathIcon Data="{StaticResource Icon.ReOrderDotsVertical}"
-                                                                      Width="10" Height="10" VerticalAlignment="Center"
-                                                                      Foreground="{DynamicResource Dim2Brush}" />
-                                                        </Border>
-                                                    </Grid>
-                                                    <StackPanel Margin="0,11,0,0" Spacing="9"
-                                                                Opacity="{Binding FieldsOpacity}"
-                                                                IsEnabled="{Binding IsEnabled}">
-                                                        <ItemsControl ItemsSource="{Binding Fields}" />
+                                                <Panel>
+                                                    <StackPanel>
+                                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                            <CheckBox Classes="op-toggle" Content="{Binding Label}"
+                                                                      IsVisible="{Binding IsToggleVisible}"
+                                                                      IsChecked="{Binding IsEnabled, Mode=TwoWay}" />
+                                                            <TextBlock Text="{Binding Label}" Classes="adv-title"
+                                                                       IsVisible="{Binding IsAdvanced}"
+                                                                       VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="10"
+                                                                       Foreground="{DynamicResource Dim2Brush}"
+                                                                       IsVisible="{Binding IsToggleVisible}"
+                                                                       VerticalAlignment="Center" />
+                                                            <Border Grid.Column="2" Classes="sec-handle" Background="Transparent"
+                                                                    IsVisible="{Binding IsReorderable}"
+                                                                    ToolTip.Tip="{DynamicResource L.Inspector.SectionDrag}"
+                                                                    PointerPressed="OnSectionHandlePointerPressed">
+                                                                <PathIcon Data="{StaticResource Icon.ReOrderDotsVertical}"
+                                                                          Width="10" Height="10" VerticalAlignment="Center"
+                                                                          Foreground="{DynamicResource Dim2Brush}" />
+                                                            </Border>
+                                                        </Grid>
+                                                        <StackPanel Classes="sec-fields" Margin="0,11,0,0" Spacing="9"
+                                                                    Opacity="{Binding FieldsOpacity}"
+                                                                    IsEnabled="{Binding IsEnabled}">
+                                                            <ItemsControl ItemsSource="{Binding Fields}" />
+                                                        </StackPanel>
                                                     </StackPanel>
-                                                </StackPanel>
+                                                    <Border Classes="insert-line"
+                                                            Opacity="{Binding IsDropBefore, Converter={StaticResource BoolToOpacity}}"
+                                                            VerticalAlignment="Top" />
+                                                    <Border Classes="insert-line"
+                                                            Opacity="{Binding IsDropAfter, Converter={StaticResource BoolToOpacity}}"
+                                                            VerticalAlignment="Bottom" />
+                                                </Panel>
                                             </Border>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -606,49 +628,57 @@
                                     <DataTemplate x:DataType="vm:QueueTaskViewModel">
                                         <Border Classes="q-row" Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
                                                 Classes.dragging="{Binding IsDragging}" Classes.drop-target="{Binding IsDropTarget}">
-                                            <Grid ColumnDefinitions="22,20,*,110,74,30" ColumnSpacing="9">
-                                                <Border Classes="q-handle"
-                                                        AutomationProperties.Name="{DynamicResource L.Queue.DragHandle}"
-                                                        ToolTip.Tip="{DynamicResource L.Queue.DragHandle}"
-                                                        HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                        PointerPressed="OnQueueHandlePointerPressed">
-                                                    <PathIcon Data="{StaticResource Icon.ReOrderDotsVertical}"
-                                                              Width="12" Height="12" />
-                                                </Border>
-                                                <PathIcon Grid.Column="1"
-                                                          Data="{Binding Type, Converter={StaticResource FileTypeIcon}}"
-                                                          Width="11" Height="11"
-                                                          Foreground="{Binding AccentBrush}"
-                                                          HorizontalAlignment="Center"
-                                                          VerticalAlignment="Center" />
-                                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                                                    <TextBlock Text="{Binding Name}" FontSize="12"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Text="{Binding StepInfo}" FontSize="10"
-                                                               Foreground="{DynamicResource Dim2Brush}"
-                                                               TextTrimming="CharacterEllipsis" />
-                                                </StackPanel>
-                                                <controls:ThinBar Grid.Column="3" Height="4" Value="{Binding Progress}"
-                                                                  TrackBrush="{DynamicResource Panel3Brush}"
-                                                                  VerticalAlignment="Center" />
-                                                <Border Grid.Column="4" Classes="status-pill" Classes.pending="{Binding IsPending}"
-                                                        Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
-                                                        Classes.failed="{Binding IsFailed}" Classes.stale="{Binding IsStale}"
-                                                        VerticalAlignment="Center">
-                                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                                        <Ellipse Width="5" Height="5" Fill="{Binding StatusBrush}"
-                                                                 VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding StatusLabel}" />
+                                            <Panel>
+                                                <Grid ColumnDefinitions="22,20,*,110,74,30" ColumnSpacing="9">
+                                                    <Border Classes="q-handle"
+                                                            AutomationProperties.Name="{DynamicResource L.Queue.DragHandle}"
+                                                            ToolTip.Tip="{DynamicResource L.Queue.DragHandle}"
+                                                            HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                            PointerPressed="OnQueueHandlePointerPressed">
+                                                        <PathIcon Data="{StaticResource Icon.ReOrderDotsVertical}"
+                                                                  Width="12" Height="12" />
+                                                    </Border>
+                                                    <PathIcon Grid.Column="1"
+                                                              Data="{Binding Type, Converter={StaticResource FileTypeIcon}}"
+                                                              Width="11" Height="11"
+                                                              Foreground="{Binding AccentBrush}"
+                                                              HorizontalAlignment="Center"
+                                                              VerticalAlignment="Center" />
+                                                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
+                                                        <TextBlock Text="{Binding Name}" FontSize="12"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding StepInfo}" FontSize="10"
+                                                                   Foreground="{DynamicResource Dim2Brush}"
+                                                                   TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
-                                                </Border>
-                                                <Button Grid.Column="5" Classes="mini-btn"
-                                                        Command="{Binding RemoveTaskCommand}"
-                                                        IsEnabled="{Binding CanRemove}"
-                                                        HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                        ToolTip.Tip="{DynamicResource L.Queue.Remove}">
-                                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
-                                                </Button>
-                                            </Grid>
+                                                    <controls:ThinBar Grid.Column="3" Height="4" Value="{Binding Progress}"
+                                                                      TrackBrush="{DynamicResource Panel3Brush}"
+                                                                      VerticalAlignment="Center" />
+                                                    <Border Grid.Column="4" Classes="status-pill" Classes.pending="{Binding IsPending}"
+                                                            Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
+                                                            Classes.failed="{Binding IsFailed}" Classes.stale="{Binding IsStale}"
+                                                            VerticalAlignment="Center">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <Ellipse Width="5" Height="5" Fill="{Binding StatusBrush}"
+                                                                     VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding StatusLabel}" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <Button Grid.Column="5" Classes="mini-btn"
+                                                            Command="{Binding RemoveTaskCommand}"
+                                                            IsEnabled="{Binding CanRemove}"
+                                                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                            ToolTip.Tip="{DynamicResource L.Queue.Remove}">
+                                                        <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                                    </Button>
+                                                </Grid>
+                                                <Border Classes="insert-line"
+                                                        Opacity="{Binding IsDropBefore, Converter={StaticResource BoolToOpacity}}"
+                                                        VerticalAlignment="Top" />
+                                                <Border Classes="insert-line"
+                                                        Opacity="{Binding IsDropAfter, Converter={StaticResource BoolToOpacity}}"
+                                                        VerticalAlignment="Bottom" />
+                                            </Panel>
                                         </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -819,7 +849,8 @@
         </Border>
 
         <!-- ==================== Toast ==================== -->
-        <Border Grid.RowSpan="3" Classes="toast" IsVisible="{Binding IsToastVisible}" IsHitTestVisible="False"
+        <Border Grid.RowSpan="3" Classes="toast" IsHitTestVisible="False"
+                Opacity="{Binding IsToastVisible, Converter={StaticResource BoolToOpacity}}"
                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,56">
             <TextBlock Text="{Binding ToastMessage}" />
         </Border>

@@ -70,7 +70,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        vm.UpdateSectionDropTarget(SectionIndexAt(e.GetPosition(SectionList)));
+        vm.UpdateSectionDropTarget(SectionIndexAt(e.GetPosition(SectionList), out var insertAfter), insertAfter);
         e.Handled = true;
     }
 
@@ -102,8 +102,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private int SectionIndexAt(Point position)
+    private int SectionIndexAt(Point position, out bool insertAfter)
     {
+        insertAfter = false;
+
         var sections = SectionList.GetVisualDescendants()
             .OfType<Border>()
             .Where(border => border.Classes.Contains("param-sec"))
@@ -116,12 +118,15 @@ public partial class MainWindow : Window
                 continue;
             }
 
-            if (position.Y < origin.Y + sections[i].Bounds.Height)
+            var height = sections[i].Bounds.Height;
+            if (position.Y < origin.Y + height)
             {
+                insertAfter = position.Y > origin.Y + height / 2;
                 return i;
             }
         }
 
+        insertAfter = sections.Count > 0;
         return Math.Max(0, sections.Count - 1);
     }
 
@@ -154,7 +159,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        vm.UpdateQueueDropTarget(QueueIndexAt(e.GetPosition(QueueList)));
+        vm.UpdateQueueDropTarget(QueueIndexAt(e.GetPosition(QueueList), out var insertAfter), insertAfter);
         e.Handled = true;
     }
 
@@ -186,8 +191,10 @@ public partial class MainWindow : Window
         }
     }
 
-    private int QueueIndexAt(Point position)
+    private int QueueIndexAt(Point position, out bool insertAfter)
     {
+        insertAfter = false;
+
         var rows = QueueList.GetVisualDescendants()
             .OfType<Border>()
             .Where(border => border.Classes.Contains("q-row"))
@@ -200,12 +207,15 @@ public partial class MainWindow : Window
                 continue;
             }
 
-            if (position.Y < origin.Y + rows[i].Bounds.Height)
+            var height = rows[i].Bounds.Height;
+            if (position.Y < origin.Y + height)
             {
+                insertAfter = position.Y > origin.Y + height / 2;
                 return i;
             }
         }
 
+        insertAfter = rows.Count > 0;
         return Math.Max(0, rows.Count - 1);
     }
 

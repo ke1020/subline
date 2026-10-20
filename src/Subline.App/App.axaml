@@ -17,6 +17,7 @@
             </ResourceDictionary.MergedDictionaries>
 
             <conv:BatchFileIconConverter x:Key="FileTypeIcon" />
+            <conv:BoolToOpacityConverter x:Key="BoolToOpacity" />
 
             <SolidColorBrush x:Key="BgBrush" Color="#0B0D11" />
             <SolidColorBrush x:Key="PanelBrush" Color="#12151B" />
@@ -81,6 +82,14 @@
 
     <Application.Styles>
         <FluentTheme />
+
+        <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+        </Style>
 
         <Style Selector="Window">
             <Setter Property="Background" Value="{DynamicResource BgBrush}" />
@@ -961,6 +970,13 @@
             <Setter Property="CornerRadius" Value="9" />
             <Setter Property="Padding" Value="12,11" />
             <Setter Property="Margin" Value="0,0,0,9" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
         </Style>
 
         <Style Selector="Border.param-sec.dragging">
@@ -972,10 +988,23 @@
             <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
         </Style>
 
+        <Style Selector="StackPanel.sec-fields">
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.16" />
+                </Transitions>
+            </Setter>
+        </Style>
+
         <Style Selector="Border.sec-handle">
             <Setter Property="Cursor" Value="SizeNorthSouth" />
             <Setter Property="Padding" Value="3,2" />
             <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
         </Style>
 
         <Style Selector="Border.sec-handle:pointerover">
@@ -1038,7 +1067,14 @@
             <Setter Property="FontSize" Value="10.5" />
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI" />
             <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
         </Style>
 
         <Style Selector="TextBox.seg-input.invalid">
@@ -1194,6 +1230,27 @@
             <Setter Property="CornerRadius" Value="9" />
             <Setter Property="Padding" Value="10,8" />
             <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                    <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+            <Style.Animations>
+                <Animation Duration="0:0:0.16" FillMode="None">
+                    <KeyFrame Cue="0%">
+                        <Setter Property="Opacity" Value="0" />
+                    </KeyFrame>
+                    <KeyFrame Cue="100%">
+                        <Setter Property="Opacity" Value="1" />
+                    </KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <Style Selector="Border.q-row:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
         </Style>
 
         <Style Selector="Border.q-row.running">
@@ -1215,6 +1272,24 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
 
+        <Style Selector="Border.insert-line">
+            <Setter Property="Height" Value="2" />
+            <Setter Property="Margin" Value="-10,-1,-10,0" />
+            <Setter Property="CornerRadius" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BoxShadow" Value="0 0 6 0 #995B8CFF" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.1" />
+                </Transitions>
+            </Setter>
+        </Style>
+
+        <Style Selector="Border.param-sec Border.insert-line">
+            <Setter Property="Margin" Value="-12,-11,-12,0" />
+        </Style>
+
         <Style Selector="Border.q-handle">
             <Setter Property="Width" Value="18" />
             <Setter Property="Height" Value="22" />
@@ -1222,6 +1297,12 @@
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource Dim2Brush}" />
             <Setter Property="Cursor" Value="SizeAll" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                    <BrushTransition Property="TextElement.Foreground" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
         </Style>
 
         <Style Selector="Border.q-handle:pointerover">
@@ -1236,6 +1317,11 @@
             <Setter Property="CornerRadius" Value="9" />
             <Setter Property="Padding" Value="16,9" />
             <Setter Property="BoxShadow" Value="0 8 28 0 #8C000000" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <DoubleTransition Property="Opacity" Duration="0:0:0.18" />
+                </Transitions>
+            </Setter>
         </Style>
 
         <Style Selector="Border.toast TextBlock">

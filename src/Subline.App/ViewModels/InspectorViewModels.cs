@@ -349,6 +349,12 @@ public sealed partial class ParamSectionViewModel : ObservableObject
     [ObservableProperty]
     private bool _isDropTarget;
 
+    [ObservableProperty]
+    private bool _isDropBefore;
+
+    [ObservableProperty]
+    private bool _isDropAfter;
+
     public bool IsOff => !IsEnabled;
     public double FieldsOpacity => IsEnabled ? 1 : 0.32;
     public string StateText => IsEnabled ? _owner.Localize("Opt.On") : _owner.Localize("Opt.Off");

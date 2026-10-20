@@ -71,6 +71,12 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     [ObservableProperty]
     private bool _isDropTarget;
 
+    [ObservableProperty]
+    private bool _isDropBefore;
+
+    [ObservableProperty]
+    private bool _isDropAfter;
+
     public QueueTaskViewModel(string fileId, string name, BatchFileType type,
         IEnumerable<QueueStepViewModel> steps, MainViewModel owner)
     {
