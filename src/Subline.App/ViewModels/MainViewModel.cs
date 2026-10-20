@@ -362,7 +362,116 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         BuildInspector();
     }
 
-    public void MoveTaskBy(QueueTaskViewModel? task, int direction) => MoveTask(task, direction);
+    public QueueTaskViewModel? DraggingTask { get; private set; }
+
+    public bool BeginQueueDrag(QueueTaskViewModel? task)
+    {
+        if (task is null || !task.CanDrag || !_queue.Contains(task))
+        {
+            return false;
+        }
+
+        CancelQueueDrag();
+        DraggingTask = task;
+        task.IsDragging = true;
+        return true;
+    }
+
+    public void UpdateQueueDropTarget(int index)
+    {
+        if (DraggingTask is null || _queue.Count == 0)
+        {
+            return;
+        }
+
+        var target = Math.Clamp(index, 0, _queue.Count - 1);
+        for (var i = 0; i < _queue.Count; i++)
+        {
+            _queue[i].IsDropTarget = i == target && !ReferenceEquals(_queue[i], DraggingTask);
+        }
+    }
+
+    public void CompleteQueueDrag()
+    {
+        if (DraggingTask is null)
+        {
+            return;
+        }
+
+        var task = DraggingTask;
+        var target = _queue.FindIndex(q => q.IsDropTarget);
+        CancelQueueDrag();
+
+        if (target >= 0)
+        {
+            MoveTaskTo(task, target);
+        }
+    }
+
+    public void CancelQueueDrag()
+    {
+        if (DraggingTask is not null)
+        {
+            DraggingTask.IsDragging = false;
+        }
+
+        DraggingTask = null;
+
+        foreach (var task in _queue)
+        {
+            task.IsDropTarget = false;
+        }
+    }
+
+    public void MoveTaskTo(QueueTaskViewModel? task, int targetIndex)
+    {
+        if (task is null || !task.CanDrag)
+        {
+            return;
+        }
+
+        var from = _queue.IndexOf(task);
+        if (from < 0 || _queue.Count < 2)
+        {
+            return;
+        }
+
+        var target = Math.Clamp(targetIndex, 0, _queue.Count - 1);
+        if (target == from)
+        {
+            return;
+        }
+
+        _queue.RemoveAt(from);
+        _queue.Insert(target, task);
+        RefreshQueue();
+    }
+
+    public void RemoveTask(QueueTaskViewModel? task)
+    {
+        if (task is null || !task.CanRemove)
+        {
+            return;
+        }
+
+        _queue.Remove(task);
+        task.IsDragging = false;
+        task.IsDropTarget = false;
+
+        if (ReferenceEquals(DraggingTask, task))
+        {
+            DraggingTask = null;
+        }
+
+        var file = FindFile(task.FileId);
+        if (file is not null)
+        {
+            file.Status = BatchStatus.Pending;
+            file.Progress = 0;
+        }
+
+        RefreshQueue();
+    }
 
     public void ApplyParam(string key, string value)
     {
@@ -1014,28 +1123,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NotifyFfmpegStatus();
     }
 
-    private void MoveTask(QueueTaskViewModel? task, int direction)
-    {
-        if (task is null)
-        {
-            return;
-        }
-
-        var index = _queue.IndexOf(task);
-        var target = index + direction;
-        if (index < 0 || target < 0 || target >= _queue.Count)
-        {
-            return;
-        }
-
-        if (task.Status == BatchStatus.Running || _queue[target].Status == BatchStatus.Running)
-        {
-            return;
-        }
-
-        (_queue[index], _queue[target]) = (_queue[target], _queue[index]);
-        RefreshQueue();
-    }
 
     private void Tick()
     {
@@ -1710,8 +1797,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             var task = _queue[i];
             task.Index = i + 1;
-            task.CanMoveUp = task.Status != BatchStatus.Running && i > 0;
-            task.CanMoveDown = task.Status != BatchStatus.Running && i < _queue.Count - 1;
+
             task.Refresh();
         }
 

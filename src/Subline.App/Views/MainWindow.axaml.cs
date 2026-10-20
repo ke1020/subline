@@ -4,6 +4,7 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -14,6 +15,7 @@ namespace Subline.Views;
 public partial class MainWindow : Window
 {
     private readonly DispatcherTimer _hideDragOverlayTimer;
+    private bool _queueDragActive;
 
     public MainWindow()
     {
@@ -28,6 +30,94 @@ public partial class MainWindow : Window
         AddHandler(DragDrop.DragLeaveEvent, OnDragLeave, handledEventsToo: true);
         AddHandler(DragDrop.DropEvent, OnDrop, handledEventsToo: true);
         Deactivated += (_, _) => HideDragOverlay();
+
+        QueueList.AddHandler(PointerMovedEvent, OnQueuePointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
+        QueueList.AddHandler(PointerReleasedEvent, OnQueuePointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
+        QueueList.PointerCaptureLost += OnQueuePointerCaptureLost;
+    }
+
+    private void OnQueueHandlePointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        if (sender is not Control handle || handle.DataContext is not QueueTaskViewModel task)
+        {
+            return;
+        }
+
+        if (!e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed || !vm.BeginQueueDrag(task))
+        {
+            return;
+        }
+
+        _queueDragActive = true;
+        e.Pointer.Capture(QueueList);
+        e.Handled = true;
+    }
+
+    private void OnQueuePointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_queueDragActive || DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        vm.UpdateQueueDropTarget(QueueIndexAt(e.GetPosition(QueueList)));
+        e.Handled = true;
+    }
+
+    private void OnQueuePointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_queueDragActive || DataContext is not MainViewModel vm)
+        {
+            return;
+        }
+
+        _queueDragActive = false;
+        vm.CompleteQueueDrag();
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
+
+    private void OnQueuePointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (!_queueDragActive)
+        {
+            return;
+        }
+
+        _queueDragActive = false;
+
+        if (DataContext is MainViewModel vm)
+        {
+            vm.CancelQueueDrag();
+        }
+    }
+
+    private int QueueIndexAt(Point position)
+    {
+        var rows = QueueList.GetVisualDescendants()
+            .OfType<Border>()
+            .Where(border => border.Classes.Contains("q-row"))
+            .ToList();
+
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i].TranslatePoint(default, QueueList) is not { } origin)
+            {
+                continue;
+            }
+
+            if (position.Y < origin.Y + rows[i].Bounds.Height)
+            {
+                return i;
+            }
+        }
+
+        return Math.Max(0, rows.Count - 1);
     }
 
     private void HideDragOverlay()

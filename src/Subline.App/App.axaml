@@ -1014,6 +1014,10 @@
             <Setter Property="CornerRadius" Value="5" />
         </Style>
 
+        <Style Selector="TextBox.seg-input.invalid">
+            <Setter Property="BorderBrush" Value="{DynamicResource RedBrush}" />
+        </Style>
+
         <Style Selector="Button.seg-del">
             <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
@@ -1172,6 +1176,30 @@
 
         <Style Selector="Border.q-row.done">
             <Setter Property="Opacity" Value="0.6" />
+        </Style>
+
+        <Style Selector="Border.q-row.dragging">
+            <Setter Property="Opacity" Value="0.4" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+        </Style>
+
+        <Style Selector="Border.q-row.drop-target">
+            <Setter Property="Background" Value="#1F5B8CFF" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <Style Selector="Border.q-handle">
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource Dim2Brush}" />
+            <Setter Property="Cursor" Value="SizeAll" />
+        </Style>
+
+        <Style Selector="Border.q-handle:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
         </Style>
 
         <Style Selector="Border.toast">

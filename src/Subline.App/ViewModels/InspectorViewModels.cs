@@ -121,12 +121,16 @@ public sealed partial class RangeFieldViewModel : ParamFieldViewModel
 public sealed partial class SegmentViewModel : ObservableObject
 {
     private readonly SegmentsFieldViewModel _field;
+    private bool _syncing;
 
     [ObservableProperty]
     private string _start;
 
     [ObservableProperty]
     private string _end;
+
+    [ObservableProperty]
+    private string? _errorKey;
 
     public SegmentViewModel(SegmentsFieldViewModel field, string start, string end)
     {
@@ -135,9 +139,76 @@ public sealed partial class SegmentViewModel : ObservableObject
         _end = end;
     }
 
-    partial void OnStartChanged(string value) => _field.Push();
+    public bool IsInvalid => ErrorKey is not null;
 
-    partial void OnEndChanged(string value) => _field.Push();
+    public string? ErrorText => ErrorKey is null ? null : _field.Localize(ErrorKey);
+
+    partial void OnStartChanged(string value)
+    {
+        if (_syncing)
+        {
+            return;
+        }
+
+        if (_field.TryApplyPaste(this, value))
+        {
+            return;
+        }
+
+        _field.Push();
+    }
+
+    partial void OnEndChanged(string value)
+    {
+        if (_syncing)
+        {
+            return;
+        }
+
+        if (_field.TryApplyPaste(this, value))
+        {
+            return;
+        }
+
+        _field.Push();
+    }
+
+    public void Normalize()
+    {
+        _syncing = true;
+
+        if (MediaParameterResolver.TryParseTimecode(Start, out var start))
+        {
+            Start = SegmentTimecode.Format(start);
+        }
+
+        if (MediaParameterResolver.TryParseTimecode(End, out var end))
+        {
+            End = SegmentTimecode.Format(end);
+        }
+
+        _syncing = false;
+    }
+
+    public void ApplyRange(TimeSpan start, TimeSpan end)
+    {
+        _syncing = true;
+        Start = SegmentTimecode.Format(start);
+        End = SegmentTimecode.Format(end);
+        _syncing = false;
+    }
+
+    public void Validate()
+    {
+        if (!MediaParameterResolver.TryParseTimecode(Start, out var start) ||
+            !MediaParameterResolver.TryParseTimecode(End, out var end))
+        {
+            ErrorKey = "Inspector.Segments.InvalidFormat";
+            return;
+        }
+
+        ErrorKey = end <= start ? "Inspector.Segments.InvalidRange" : null;
+    }
 
     [RelayCommand]
     private void Delete() => _field.Delete(this);
@@ -153,16 +224,43 @@ public sealed partial class SegmentsFieldViewModel : ParamFieldViewModel
         {
             Segments.Add(new SegmentViewModel(this, segment.Start, segment.End));
         }
+
+        RefreshValidation();
     }
 
     public ObservableCollection<SegmentViewModel> Segments { get; } = new();
 
     public bool IsEmpty => Segments.Count == 0;
 
+    public bool HasInvalid => Segments.Any(segment => segment.IsInvalid);
+
+    public string InvalidText => HasInvalid
+        ? Localize("Inspector.Segments.InvalidCount", Segments.Count(segment => segment.IsInvalid))
+        : string.Empty;
+
+    internal string Localize(string key, params object?[] args) => Owner.Localize(key, args);
+
     [RelayCommand]
     private void AddSegment()
     {
-        Segments.Add(new SegmentViewModel(this, "00:00:00", "00:00:30"));
+        var start = TimeSpan.Zero;
+        var length = TimeSpan.FromSeconds(30);
+
+        if (Segments.Count > 0)
+        {
+            var last = Segments[^1];
+            if (MediaParameterResolver.TryParseTimecode(last.End, out var lastEnd))
+            {
+                start = lastEnd;
+
+                if (MediaParameterResolver.TryParseTimecode(last.Start, out var lastStart) && lastEnd > lastStart)
+                {
+                    length = lastEnd - lastStart;
+                }
+            }
+        }
+
+        Segments.Add(new SegmentViewModel(this, SegmentTimecode.Format(start), SegmentTimecode.Format(start + length)));
         OnPropertyChanged(nameof(IsEmpty));
         Push();
     }
@@ -174,10 +272,48 @@ public sealed partial class SegmentsFieldViewModel : ParamFieldViewModel
         Push();
     }
 
+    public bool TryApplyPaste(SegmentViewModel target, string? text)
+    {
+        if (!SegmentTimecode.TryParseRanges(text, out var ranges) || !Segments.Contains(target))
+        {
+            return false;
+        }
+
+        target.ApplyRange(ranges[0].Start, ranges[0].End);
+
+        var index = Segments.IndexOf(target);
+        for (var i = 1; i < ranges.Count; i++)
+        {
+            Segments.Insert(index + i,
+                new SegmentViewModel(this, SegmentTimecode.Format(ranges[i].Start), SegmentTimecode.Format(ranges[i].End)));
+        }
+
+        OnPropertyChanged(nameof(IsEmpty));
+        Push();
+        return true;
+    }
+
     public void Push()
     {
-        var items = Segments.Select(s => new SegmentRange(s.Start, s.End)).ToList();
+        foreach (var segment in Segments)
+        {
+            segment.Normalize();
+        }
+
+        var items = Segments.Select(segment => new SegmentRange(segment.Start, segment.End)).ToList();
         Owner.ApplySegments(Key, items);
+        RefreshValidation();
+    }
+
+    private void RefreshValidation()
+    {
+        foreach (var segment in Segments)
+        {
+            segment.Validate();
+        }
+
+        OnPropertyChanged(nameof(HasInvalid));
+        OnPropertyChanged(nameof(InvalidText));
     }
 }
 

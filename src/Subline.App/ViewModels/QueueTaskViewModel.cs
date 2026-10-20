@@ -56,7 +56,7 @@ public sealed partial class QueueTaskViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusLabel), nameof(StatusBrush), nameof(IsRunning), nameof(IsDone),
-        nameof(IsPending), nameof(IsFailed), nameof(IsStale))]
+        nameof(IsPending), nameof(IsFailed), nameof(IsStale), nameof(CanDrag), nameof(CanRemove))]
     private BatchStatus _status;
 
     [ObservableProperty]
@@ -66,10 +66,10 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     private int _index;
 
     [ObservableProperty]
-    private bool _canMoveUp;
+    private bool _isDragging;
 
     [ObservableProperty]
-    private bool _canMoveDown;
+    private bool _isDropTarget;
 
     public QueueTaskViewModel(string fileId, string name, BatchFileType type,
         IEnumerable<QueueStepViewModel> steps, MainViewModel owner)
@@ -94,6 +94,8 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     public bool IsPending => Status == BatchStatus.Pending;
     public bool IsFailed => Status == BatchStatus.Failed;
     public bool IsStale => Status == BatchStatus.Stale;
+    public bool CanDrag => Status != BatchStatus.Running;
+    public bool CanRemove => Status != BatchStatus.Running;
 
     public string StatusLabel => Status switch
     {
@@ -131,10 +133,7 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void MoveUpTask() => _owner.MoveTaskBy(this, -1);
-
-    [RelayCommand]
-    private void MoveDownTask() => _owner.MoveTaskBy(this, 1);
+    private void RemoveTask() => _owner.RemoveTask(this);
 
     public void Refresh()
     {

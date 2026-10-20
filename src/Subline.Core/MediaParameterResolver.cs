@@ -175,7 +175,7 @@ public static class MediaParameterResolver
             _ => VideoAudioCodec.Aac
         };
 
-        var videoAudioBitrate = ParsePositiveInt(Value(group, overrides, "videoAudioBitrate")) ?? 192;
+        var videoAudioBitrate = ParsePositiveInt(Value(group, overrides, "videoAudioBitrate")) ?? 320;
         var videoAudioChannels = ParsePositiveInt(Value(group, overrides, "videoAudioChannels")) ?? 0;
 
         var fastStart = Value(group, overrides, "faststart") switch
@@ -294,12 +294,6 @@ public static class MediaParameterResolver
 
         var trimmed = text.Trim();
 
-        if (TimeSpan.TryParse(trimmed, CultureInfo.InvariantCulture, out var parsed))
-        {
-            value = parsed;
-            return parsed >= TimeSpan.Zero;
-        }
-
         var parts = trimmed.Split(':');
         if (parts.Length is 2 or 3 && TryParseParts(parts, out var fromParts))
         {
@@ -311,6 +305,12 @@ public static class MediaParameterResolver
         {
             value = TimeSpan.FromSeconds(seconds);
             return true;
+        }
+
+        if (TimeSpan.TryParse(trimmed, CultureInfo.InvariantCulture, out var parsed))
+        {
+            value = parsed;
+            return parsed >= TimeSpan.Zero;
         }
 
         return false;

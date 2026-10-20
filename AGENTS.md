@@ -616,6 +616,25 @@ public interface IDialogService
 - 码率单位：`ParseBitrateKbps` 中 `M` = 1000 kbps、`k` = 1 kbps；CBR/VBR 未填码率时回落 CRF，不得默认塞 6000k。
 - HEVC level 走 `-x265-params level-idc=`（仅 libx265）；`hevc_nvenc` 走 `-level`，且 HDR 的 `hdr-opt` 只对 libx265 生效。
 
+### 11.6 任务队列拖拽排序（Subline 项目约定）
+
+- 队列行 MUST 用 `Icon.ReOrderDotsVertical` + `Border.q-handle` 作为拖拽手柄（位于行首，取代原序号列），行尾提供 `Icon.Dismiss` 删除按钮；**禁止**再提供上移/下移按钮。
+- 拖拽状态 MUST 收敛在 `MainViewModel.BeginQueueDrag / UpdateQueueDropTarget / CompleteQueueDrag / CancelQueueDrag`，code-behind 只负责把指针坐标换算成行索引，MUST NOT 直接改集合顺序。
+- `Border.q-row` 与手柄 MUST 有可命中背景（`Transparent` 也算），否则指针事件不触发；拖拽视觉用 `.dragging`（源行降透明）与 `.drop-target`（目标行高亮）类。
+- 运行中的任务 MUST NOT 可拖拽或删除（`CanDrag` / `CanRemove`）；删除任务后对应文件状态回退为 `Pending`，队列序号 MUST 连续。
+- 拖拽用 `PointerPressed` + `Pointer.Capture` + `PointerMoved` 实现，MUST NOT 依赖 `DragDrop.DoDragDrop`（与文件拖入的 OLE 拖放互相干扰）；UI 自动化无法模拟该拖拽，验证以 ViewModel 断言 + 截图为据。
+
+### 11.7 片段时间输入（Subline 项目约定）
+
+- 时间格式统一为 `HH:MM:SS[.mmm]`；输入侧接受纯秒数 `90`、`分:秒` `1:30`、`时:分:秒` `00:01:30.5`。解析与格式化 MUST 走 `Subline.Core.SegmentTimecode`（`TryParseRange` / `TryParseRanges` / `Format`），禁止在 ViewModel 里自行 `Split` 或拼字符串。
+- `MediaParameterResolver.TryParseTimecode` 的解析顺序 MUST 为：冒号分段（2 段按「分:秒」、3 段按「时:分:秒」）→ 纯数字按秒 → 最后才回落 `TimeSpan.TryParse`。**禁止**把 `TimeSpan.TryParse` 放在最前：它会把 `90` 解析成 90 天、把 `1:30` 解析成 1 小时 30 分。
+- 规范化 MUST 在写入参数前完成（`SegmentsFieldViewModel.Push()` 先 `Normalize()` 再 `ApplySegments`），输入框失焦即被改写为 `HH:MM:SS`；UI 层 MUST NOT 用 Converter 做时间格式化。
+- 校验状态 MUST 收敛在 `SegmentViewModel.ErrorKey`（派生 `IsInvalid` / `ErrorText`），由 `SegmentsFieldViewModel.HasInvalid` / `InvalidText` 汇总；错误键只用 `Inspector.Segments.InvalidFormat`（格式无法识别）与 `Inspector.Segments.InvalidRange`（`end <= start`）。
+- 非法行 MUST 同时给出三重反馈：输入框 `Classes.invalid`（`TextBox.seg-input.invalid` → RedBrush 边框）、`ToolTip.Tip` 显示 `ErrorText`、分组标题显示「有 N 段无效」；**禁止**静默丢弃非法片段（`MediaJobPlanner` 仍会跳过 `end <= start`，但 UI 必须提前暴露）。
+- 「添加片段」MUST 承接上一段：起点 = 上一段结束时间，时长 = 上一段时长；无上一段时从 `00:00:00` 起 30 秒。
+- 支持整段粘贴：`start - end`（分隔符 `-`/`–`/`—`/`~`/`→`/`,`/`，`）与多条（`;`/`；`/换行）；首条填入当前行，其余插入到其后。粘贴 MUST 在 `SegmentViewModel.OnStartChanged/OnEndChanged` 中先于 `Push()` 尝试，命中即整体替换。
+- 片段输入的可编辑性受该参数节开关约束（节关闭时输入框禁用）；验证以 ViewModel 断言（`.tmp/SmokeTest`）+ 参数面板截图为据。
+
 ---
 
 ## 12. 自定义控件
@@ -825,6 +844,7 @@ AI 在生成或修改代码时 MUST 遵守：
 | 命令"没报错也没结果"，反复重试偶发成功 | 判断方式错误：靠 stdout 判断成败，而该层对 spawn GUI 的脚本会整条丢弃 | 判据是**副作用**：目标文件是否生成。无 stdout 且无文件 = 命令没执行，改用 `explorer.exe` 启动 + 独立 attach 脚本 |
 | `-encoders` 列出了 `h264_nvenc`，实际编码报 `Terminating thread with return code -22` | 无 NVIDIA 驱动/显卡时 ffmpeg 仍会列出硬件编码器 | 硬件编码失败必须回退软件编码器重试（见 11.5），不可只依赖编码器列表判断可用性 |
 | 截取片段用 `-c copy`，目标 1.5s 实际输出 2.5s，或报 `Invalid audio stream` | `-c copy` 从最近关键帧起切，且不校验目标容器音频兼容性 | 片段截取 MUST 按目标设置重新编码，`-ss` 放在 `-i` 之前并配 `-t` |
+| 片段输入 `90` 变成 `2160:00:00` | `TimeSpan.TryParse("90")` 把纯数字当「90 天」，且 `1:30` 被当成 1 小时 30 分 | 时间码解析先走冒号分段与纯数字秒，`TimeSpan.TryParse` 只作最后兜底（见 11.7） |
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。
 > Windows 截图验收链路的完整根因分层与可复用脚本见 `.ai/troubleshooting/windows-ui-screenshot-pipeline.md`。

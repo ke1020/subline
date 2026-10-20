@@ -54,6 +54,8 @@
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
                     <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" />
                     <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
+                    <TextBlock Text="{Binding InvalidText}" IsVisible="{Binding HasInvalid}" FontSize="10"
+                               Foreground="{DynamicResource RedBrush}" />
                 </StackPanel>
 
                 <Border Classes="seg-empty" IsVisible="{Binding IsEmpty}">
@@ -64,13 +66,17 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:SegmentViewModel">
                             <Grid ColumnDefinitions="*,14,*,22" ColumnSpacing="6" Margin="0,0,0,6">
-                                <TextBox Grid.Column="0" Classes="seg-input"
-                                         Text="{Binding Start, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                <TextBox Grid.Column="0" Classes="seg-input" Classes.invalid="{Binding IsInvalid}"
+                                         Text="{Binding Start, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         PlaceholderText="{DynamicResource L.Inspector.Segments.Placeholder}"
+                                         ToolTip.Tip="{Binding ErrorText}" />
                                 <PathIcon Grid.Column="1" Data="{StaticResource Icon.ArrowRight}" Width="9" Height="9"
                                           Foreground="{DynamicResource Dim2Brush}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <TextBox Grid.Column="2" Classes="seg-input"
-                                         Text="{Binding End, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" />
+                                <TextBox Grid.Column="2" Classes="seg-input" Classes.invalid="{Binding IsInvalid}"
+                                         Text="{Binding End, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                         PlaceholderText="{DynamicResource L.Inspector.Segments.Placeholder}"
+                                         ToolTip.Tip="{Binding ErrorText}" />
                                 <Button Grid.Column="3" Classes="seg-del"
                                         Command="{Binding DeleteCommand}"
                                         ToolTip.Tip="{DynamicResource L.Inspector.Segments.Delete}">
@@ -464,6 +470,7 @@
             <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="14,0">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
                     <Button Classes="sb-mini" Command="{Binding OpenQueueCommand}"
+                            AutomationProperties.Name="OpenQueue"
                             ToolTip.Tip="{DynamicResource L.Status.OpenQueue}">
                         <Grid ColumnDefinitions="Auto,Auto,Auto,110,32,44" ColumnSpacing="9">
                             <Ellipse Width="6" Height="6" Fill="{Binding MiniDotBrush}" VerticalAlignment="Center" />
@@ -571,8 +578,8 @@
                                        FontSize="12" Foreground="{DynamicResource Dim2Brush}" TextAlignment="Center"
                                        HorizontalAlignment="Center" Margin="0,16" LineHeight="20" />
 
-                            <Grid ColumnDefinitions="22,20,*,110,74,54" ColumnSpacing="9" Margin="10,0,10,8">
-                                <TextBlock Text="#" FontSize="10" Classes="dim2" LetterSpacing="0.6" />
+                            <Grid ColumnDefinitions="22,20,*,110,74,30" ColumnSpacing="9" Margin="10,0,10,8">
+                                <TextBlock Text="" FontSize="10" Classes="dim2" LetterSpacing="0.6" />
                                 <TextBlock Grid.Column="1" Text="" />
                                 <TextBlock Grid.Column="2" Text="{DynamicResource L.Queue.Col.File}" FontSize="10"
                                            Classes="dim2" LetterSpacing="0.6" />
@@ -580,19 +587,23 @@
                                            Classes="dim2" LetterSpacing="0.6" />
                                 <TextBlock Grid.Column="4" Text="{DynamicResource L.Queue.Col.Status}" FontSize="10"
                                            Classes="dim2" LetterSpacing="0.6" />
-                                <TextBlock Grid.Column="5" Text="{DynamicResource L.Queue.Col.Order}" FontSize="10"
-                                           Classes="dim2" LetterSpacing="0.6" TextAlignment="Right" />
                             </Grid>
                             <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,6" />
 
-                            <ItemsControl ItemsSource="{Binding QueueTasks}">
+                            <ItemsControl x:Name="QueueList" ItemsSource="{Binding QueueTasks}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:QueueTaskViewModel">
-                                        <Border Classes="q-row" Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}">
-                                            <Grid ColumnDefinitions="22,20,*,110,74,54" ColumnSpacing="9">
-                                                <TextBlock Classes="mono" Text="{Binding Index}" FontSize="10.5"
-                                                           Foreground="{DynamicResource Dim2Brush}" TextAlignment="Center"
-                                                           VerticalAlignment="Center" />
+                                        <Border Classes="q-row" Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
+                                                Classes.dragging="{Binding IsDragging}" Classes.drop-target="{Binding IsDropTarget}">
+                                            <Grid ColumnDefinitions="22,20,*,110,74,30" ColumnSpacing="9">
+                                                <Border Classes="q-handle"
+                                                        AutomationProperties.Name="{DynamicResource L.Queue.DragHandle}"
+                                                        ToolTip.Tip="{DynamicResource L.Queue.DragHandle}"
+                                                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                        PointerPressed="OnQueueHandlePointerPressed">
+                                                    <PathIcon Data="{StaticResource Icon.ReOrderDotsVertical}"
+                                                              Width="12" Height="12" />
+                                                </Border>
                                                 <PathIcon Grid.Column="1"
                                                           Data="{Binding Type, Converter={StaticResource FileTypeIcon}}"
                                                           Width="11" Height="11"
@@ -619,19 +630,13 @@
                                                         <TextBlock Text="{Binding StatusLabel}" />
                                                     </StackPanel>
                                                 </Border>
-                                                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="3"
-                                                            HorizontalAlignment="Right" VerticalAlignment="Center">
-                                                    <Button Classes="mini-btn" Command="{Binding MoveUpTaskCommand}"
-                                                            IsEnabled="{Binding CanMoveUp}"
-                                                            ToolTip.Tip="{DynamicResource L.Queue.MoveUp}">
-                                                        <PathIcon Data="{StaticResource Icon.ArrowUp}" Width="9" Height="9" />
-                                                    </Button>
-                                                    <Button Classes="mini-btn" Command="{Binding MoveDownTaskCommand}"
-                                                            IsEnabled="{Binding CanMoveDown}"
-                                                            ToolTip.Tip="{DynamicResource L.Queue.MoveDown}">
-                                                        <PathIcon Data="{StaticResource Icon.ArrowDown}" Width="9" Height="9" />
-                                                    </Button>
-                                                </StackPanel>
+                                                <Button Grid.Column="5" Classes="mini-btn"
+                                                        Command="{Binding RemoveTaskCommand}"
+                                                        IsEnabled="{Binding CanRemove}"
+                                                        HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                        ToolTip.Tip="{DynamicResource L.Queue.Remove}">
+                                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                                </Button>
                                             </Grid>
                                         </Border>
                                     </DataTemplate>

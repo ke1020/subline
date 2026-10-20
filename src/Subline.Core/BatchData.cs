@@ -55,7 +55,7 @@ public static class BatchData
         Set(video, "colorMatrix", "auto");
         Set(video, "colorRange", "auto");
         Set(video, "videoAudioCodec", "aac");
-        Set(video, "videoAudioBitrate", "192");
+        Set(video, "videoAudioBitrate", "320");
         Set(video, "videoAudioChannels", "keep");
         Set(video, "subtitleMode", "copy");
         video.Segments.Add(new SegmentRange("00:00:10", "00:00:42"));
