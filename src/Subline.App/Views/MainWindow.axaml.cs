@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Subline.ViewModels;
 
@@ -12,15 +13,31 @@ namespace Subline.Views;
 
 public partial class MainWindow : Window
 {
+    private readonly DispatcherTimer _hideDragOverlayTimer;
+
     public MainWindow()
     {
         InitializeComponent();
+
+        _hideDragOverlayTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+        _hideDragOverlayTimer.Tick += (_, _) => HideDragOverlay();
 
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragEnterEvent, OnDragOver, handledEventsToo: true);
         AddHandler(DragDrop.DragOverEvent, OnDragOver, handledEventsToo: true);
         AddHandler(DragDrop.DragLeaveEvent, OnDragLeave, handledEventsToo: true);
         AddHandler(DragDrop.DropEvent, OnDrop, handledEventsToo: true);
+        Deactivated += (_, _) => HideDragOverlay();
+    }
+
+    private void HideDragOverlay()
+    {
+        _hideDragOverlayTimer.Stop();
+
+        if (DataContext is MainViewModel vm && vm.IsDragOver)
+        {
+            vm.IsDragOver = false;
+        }
     }
 
     protected override void OnOpened(EventArgs e)
@@ -77,6 +94,8 @@ public partial class MainWindow : Window
         e.DragEffects = accepted ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
 
+        _hideDragOverlayTimer.Stop();
+
         if (DataContext is MainViewModel vm && vm.IsDragOver != accepted)
         {
             vm.IsDragOver = accepted;
@@ -87,19 +106,15 @@ public partial class MainWindow : Window
     {
         e.Handled = true;
 
-        var position = e.GetPosition(this);
-        var stillInside = position.X >= 0 && position.Y >= 0
-            && position.X <= ClientSize.Width && position.Y <= ClientSize.Height;
-
-        if (!stillInside && DataContext is MainViewModel vm)
-        {
-            vm.IsDragOver = false;
-        }
+        _hideDragOverlayTimer.Stop();
+        _hideDragOverlayTimer.Start();
     }
 
     private async void OnDrop(object? sender, DragEventArgs e)
     {
         e.Handled = true;
+
+        _hideDragOverlayTimer.Stop();
 
         if (DataContext is not MainViewModel vm)
         {

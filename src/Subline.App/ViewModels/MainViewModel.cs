@@ -226,7 +226,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             _syncingCheckAll = false;
-            SelectedCount = _files.Count(f => f.IsChecked);
+            RefreshSelectionCounts();
             OnPropertyChanged();
         }
     }
@@ -254,8 +254,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        SelectedCount = _files.Count(f => f.IsChecked);
-        OnPropertyChanged(nameof(IsAllChecked));
+        RefreshSelectionCounts();
     }
 
     public void EnqueueSingle(BatchFileItemViewModel file)
@@ -328,6 +327,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         Filter = filter ?? "all";
         RebuildGroups();
+        RefreshSelectionCounts();
     }
 
     [RelayCommand]
@@ -391,6 +391,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         BuildInspector();
         RefreshQueue();
         NotifyCounts();
+        RefreshSelectionCounts();
         ShowToast($"已移除 {targets.Count} 个文件");
     }
 
@@ -510,16 +511,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return 0;
         }
 
+        if (lastAdded is not null && Filter != "all" && Filter != FilterKeyOf(lastAdded.Type))
+        {
+            Filter = "all";
+        }
+
         RebuildGroups();
         NotifyCounts();
+        RefreshSelectionCounts();
 
         if (lastAdded is not null)
         {
-            if (Filter != "all" && Filter != FilterKeyOf(lastAdded.Type))
-            {
-                Filter = "all";
-            }
-
             SelectFileFromRow(lastAdded);
         }
 
@@ -1294,6 +1296,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(AudioCountText));
         OnPropertyChanged(nameof(SubtitleCountText));
         OnPropertyChanged(nameof(ProjectSummary));
+    }
+
+    private void RefreshSelectionCounts()
+    {
+        SelectedCount = _files.Count(f => f.IsChecked);
+        OnPropertyChanged(nameof(IsAllChecked));
     }
 
     private List<BatchFileItemViewModel> VisibleFiles()

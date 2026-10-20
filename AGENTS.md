@@ -762,6 +762,12 @@ AI 在生成或修改代码时 MUST 遵守：
 | 用 `✕`/`↑`/`▣` 等 Unicode 符号或字体图标充当图标 | 使用 `Styles/Icons.axaml` 的 `Icon.*` 资源 + `PathIcon`（见 11.1） |
 | 调试日志、临时脚本、导出文件散落在源码目录或系统临时目录 | 统一写入项目根 `.tmp/`，`.gitignore` 忽略 |
 | 把 `.tmp/` 当运行时数据目录 | 运行时数据走平台应用数据目录，`.tmp/` 只放调试/测试产物 |
+| 用 11.x 的 `e.Data` / `DataFormats.Files` 取拖放文件 | Avalonia 12 改用 `e.DataTransfer` + `DataFormat.File` + `TryGetFiles()` |
+| 用指针坐标判断「是否离开窗口」来隐藏拖拽遮罩 | 拖拽被取消时指针仍在窗口内，遮罩会残留；用延迟隐藏定时器 + `Drop`/`Deactivated` 兜底 |
+| 增删文件或切换筛选后只重算列表，不刷新「已选 N 项」 | 集合与筛选变更后 MUST 调用统一的 `RefreshSelectionCounts()`（重算计数 + 通知 `IsAllChecked`） |
+| 先 `RebuildGroups()` 再改 `Filter` | 分组会用旧筛选构建；MUST 先确定筛选再重建，且只重建一次 |
+
+> 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。
 
 ### 18.2 提交前自检清单
 
