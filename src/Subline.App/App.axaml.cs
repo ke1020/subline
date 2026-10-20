@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Microsoft.Extensions.DependencyInjection;
+using Subline.Ai;
+using Subline.Media;
 using Subline.Services;
 using Subline.ViewModels;
 using Subline.Views;
@@ -22,6 +24,9 @@ public partial class App : Application
         var services = new ServiceCollection();
 
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+
+        services.AddSublineMedia();
+        services.AddSublineAi();
 
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();

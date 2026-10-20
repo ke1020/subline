@@ -1,4 +1,4 @@
-namespace Subline.Models;
+namespace Subline.Core;
 
 public sealed class ParameterSet
 {

@@ -1,0 +1,10 @@
+namespace Subline.Ai;
+
+public sealed record LlmRequest(string UserPrompt, string? SystemPrompt = null);
+
+public sealed record LlmResponse(string Content, string? Model);
+
+public interface ILlmClient
+{
+    Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default);
+}

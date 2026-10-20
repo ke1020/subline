@@ -3,7 +3,7 @@ using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Subline.Models;
+using Subline.Core;
 using Subline.Services;
 
 namespace Subline.ViewModels;

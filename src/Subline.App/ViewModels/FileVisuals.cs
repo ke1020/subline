@@ -1,5 +1,5 @@
 using Avalonia.Media;
-using Subline.Models;
+using Subline.Core;
 
 namespace Subline.ViewModels;
 

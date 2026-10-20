@@ -2,16 +2,10 @@ using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Subline.Models;
+using Subline.Core;
 
 namespace Subline.ViewModels;
 
-public enum QueueStepStatus
-{
-    Pending,
-    Running,
-    Done
-}
 
 public sealed partial class QueueStepViewModel : ObservableObject
 {

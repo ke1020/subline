@@ -61,27 +61,44 @@ MUST 保持如下结构（模板已生成，新增文件按此归类）：
 
 ```
 MyApp/
-├── Program.cs                 # 入口
-├── App.axaml / App.axaml.cs   # 应用级资源、主题、启动逻辑、DI 组装
-├── ViewLocator.cs             # ViewModel → View 解析
-├── ViewModels/
-│   ├── ViewModelBase.cs
-│   └── MainWindowViewModel.cs
-├── Views/
-│   ├── MainWindow.axaml(.cs)
-│   └── ...
-├── Models/                    # 领域模型/数据结构（如无则不必创建）
-├── Services/                  # 业务服务、导航、对话框、外部接口封装
-├── Styles/                    # 全局样式、主题资源字典
-├── Assets/                    # 图片、字体、图标
+├── MyApp.sln
+├── src/
+│   ├── MyApp.App/             # Avalonia 桌面外壳（唯一含 UI 的程序集）
+│   │   ├── Program.cs         # 入口
+│   │   ├── App.axaml / App.axaml.cs   # 应用级资源、主题、启动逻辑、DI 组装
+│   │   ├── ViewLocator.cs     # ViewModel → View 解析
+│   │   ├── ViewModels/
+│   │   │   ├── ViewModelBase.cs
+│   │   │   └── MainWindowViewModel.cs
+│   │   ├── Views/
+│   │   │   ├── MainWindow.axaml(.cs)
+│   │   │   └── ...
+│   │   ├── Services/          # UI 相关服务（导航、对话框、IUiDispatcher）
+│   │   ├── Styles/            # 全局样式、主题资源字典、Icons.axaml
+│   │   ├── Assets/            # 图片、字体、图标
+│   │   └── MyApp.App.csproj
+│   ├── MyApp.Core/            # 纯领域模型、参数模型、选项对象（零 UI、零 IO）
+│   ├── MyApp.Media/           # 媒体处理（进程封装、参数构建、进度解析）
+│   ├── MyApp.Ai/              # 大模型/外部 API 客户端抽象与实现
+│   └── MyApp.Cli/             # 命令行入口，复用 Core/Media/Ai
 ├── .tmp/                      # 调试/测试临时产物（日志、脚本、导出数据），不入版本库
 ├── .gitignore
-└── MyApp.csproj
+└── README.md
 ```
 
 - View 与 ViewModel MUST 分目录存放。
 - 每个功能模块的 View/ViewModel SHOULD 按功能命名，避免出现 `Page1ViewModel`、`TestView` 之类无意义名称。
 - 若项目规模扩大到多模块，SHOULD 按功能拆分子目录（如 `ViewModels/Orders/`、`Views/Orders/`），并同步调整 `ViewLocator` 的映射规则，禁止半途切换命名约定。
+
+### 2.2.1 多程序集分层（项目规模上升后 MUST 遵守）
+
+- 依赖方向 MUST 单向：`App → Media / Ai → Core`，`Cli → Media / Ai → Core`；`Media` 与 `Ai` MUST NOT 互相引用。
+- `Core` MUST 只包含 POCO/领域模型/选项对象，MUST NOT 引用 Avalonia、`System.Diagnostics.Process`、`HttpClient` 等基础设施类型。
+- `Media` / `Ai` MUST NOT 引用 Avalonia 或任何 UI 线程设施（`Dispatcher`、`Control`）；跨线程回调用 `IProgress<T>` 等 BCL 抽象向外暴露。
+- 每个非 App 程序集 MUST 提供自己的 `AddXxx(...)` 扩展方法（`IServiceCollection`），由 `App.axaml.cs` 与 `Cli` 各自组装，禁止在 App 里 new 具体实现。
+- 密钥/凭证 MUST NOT 进入 `Core` 的选项对象；选项只放端点、模型名、超时、重试等非敏感配置，密钥走 `ISecretStore` 之类抽象。
+- 程序集名与根命名空间 SHOULD 保持 `MyApp.*`；若外壳需要不同的可执行文件名，用 `AssemblyName` 单独设置，`RootNamespace` 保持一致，避免 XAML `using:` 前缀大范围改动。
+- 解决方案根 MUST 只保留 `*.sln`、`.gitignore`、`README.md`、`AGENTS.md`、`docs/`、`src/` 与 `.tmp/`，不得在根目录散落工程文件。
 
 ### 2.3 调试与测试临时产物
 
@@ -511,7 +528,7 @@ public interface IDialogService
 
 **唯一图标源：Fluent System Icons**（<https://github.com/microsoft/fluentui-system-icons>，MIT License）。
 
-- 所有图标 MUST 以 `PathGeometry` 资源集中在 `Subline/Styles/Icons.axaml`，并通过 `App.axaml` 的 `ResourceDictionary.MergedDictionaries` 全局引入。
+- 所有图标 MUST 以 `PathGeometry` 资源集中在 `src/Subline.App/Styles/Icons.axaml`，并通过 `App.axaml` 的 `ResourceDictionary.MergedDictionaries` 全局引入。
 - 资源键命名 MUST 为 `Icon.<语义名>`（PascalCase），如 `Icon.Add`、`Icon.Dismiss`、`Icon.ChevronLeft`；同一语义只允许存在一个键。
 - View 中使用 MUST 通过 `PathIcon` + `StaticResource` 渲染：
 
@@ -522,7 +539,7 @@ public interface IDialogService
 - 颜色 MUST 由 `Foreground`（含继承、`DynamicResource` 画刷、`Binding`）决定，MUST NOT 在路径资源内写死填充色，以保证换肤与禁用态生效。
 - 尺寸约定（`PathIcon.Width/Height`，单位 px）：窗口按钮 9–10；工具栏按钮 11–12；列表行内图标 11–12；侧栏导航 12–13；空状态大图标 20+。图标 MUST 用 `Width/Height` 控制大小，禁止用 `FontSize`、`ScaleTransform` 之类变形手段。
 - **禁止**用 Unicode 符号充当图标（如 `✕ ↑ ↓ ▣ ♪ ≡ ◈ ‹ › ⇄ ＋`）、禁止 Segoe Fluent/MDL2 字体图标、禁止在 View 内写内联路径字符串、禁止在 C# 中返回图标字符拼进文本属性。
-- 领域类型图标（视频/音频/字幕/全部）MUST 经 `Converters/BatchFileIconConverter`（资源键 `FileTypeIcon`）从 `BatchFileType` 映射：
+- 领域类型图标（视频/音频/字幕/全部）MUST 经 `src/Subline.App/Converters/BatchFileIconConverter.cs`（资源键 `FileTypeIcon`）从 `BatchFileType` 映射：
 
 ```xml
 <PathIcon Data="{Binding Type, Converter={StaticResource FileTypeIcon}}"

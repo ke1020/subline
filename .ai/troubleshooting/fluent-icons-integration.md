@@ -8,13 +8,13 @@ type: project
 
 > 场景：把 Subline 全项目 Unicode 符号图标（`▣ ▦ ♪ ≡ ◈ ✕ ＋ → ↑ ↓ ‹ › ⇄`）统一替换为 Fluent System Icons。
 > 方案：不引 NuGet 图标包、不运行时加载 SVG，而是把官方 SVG 的 `d` 路径内置成资源字典，XAML 用 `PathIcon` 渲染。
-> 落地文件：`Subline/Styles/Icons.axaml`（18 个 `Icon.*` 资源）、`Subline/Converters/BatchFileIconConverter.cs`、`AGENTS.md` §11.1。
+> 落地文件：`src/Subline.App/Styles/Icons.axaml`（18 个 `Icon.*` 资源）、`src/Subline.App/Converters/BatchFileIconConverter.cs`、`AGENTS.md` §11.1。
 
 ## 最终可用的方案
 
 1. 从 npm CDN 逐个拉取官方 SVG（`@fluentui/svg-icons`，MIT）。
 2. 提取 `<path d="..." />` 的 `d` 值。
-3. 写入 `Subline/Styles/Icons.axaml`：
+3. 写入 `src/Subline.App/Styles/Icons.axaml`：
 
 ```xml
 <PathGeometry x:Key="Icon.Add" FillRule="NonZero" Figures="M8 2C8.27614 ... Z" />

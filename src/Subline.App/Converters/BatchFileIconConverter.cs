@@ -3,7 +3,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data.Converters;
-using Subline.Models;
+using Subline.Core;
 
 namespace Subline.Converters;
 

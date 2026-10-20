@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>Subline</AssemblyName>
+    <RootNamespace>Subline</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
@@ -24,5 +26,11 @@
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Subline.Ai\Subline.Ai.csproj" />
+    <ProjectReference Include="..\Subline.Core\Subline.Core.csproj" />
+    <ProjectReference Include="..\Subline.Media\Subline.Media.csproj" />
   </ItemGroup>
 </Project>
