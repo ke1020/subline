@@ -139,10 +139,23 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
         }
     }
 
+    private static VideoTranscodeSettings? ForSegment(VideoTranscodeSettings? video) =>
+        video is null
+            ? null
+            : video with
+            {
+                TargetWidth = null,
+                TargetHeight = null,
+                ScaleFilter = null,
+                CropFilter = null,
+                FrameRate = null
+            };
+
     private static void AppendSegments(List<MediaJobStep> steps, string outputDirectory, string stem,
         string extension, IReadOnlyList<SegmentRange> segments, VideoTranscodeSettings? video,
         AudioEncodingSettings? audio)
     {
+        video = ForSegment(video);
         var index = 0;
         foreach (var segment in segments)
         {

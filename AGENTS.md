@@ -606,6 +606,7 @@ public interface IDialogService
 - `IMediaJobPlanner.CreatePlan(type, sourcePath, group, overrides)` 只做参数解析与输出路径编排；`Subtitle` 或空 `SourcePath` 返回 `null`，此时 ViewModel 走 `RunSimulatedAsync` 保留演示数据的模拟进度。
 - 输出目录 MUST 为源文件同目录下的 `Subline/`（`MediaJobPlanner.ResolveOutputDirectory`），无目录时回落 `MyVideos`；命名 `{stem}_transcode.{ext}`、`{stem}_part{N}.{ext}`，抽音为 `{stem}.{audioExt}`。
 - **截取片段 MUST 重新编码**（携带 `Video`/`Audio` 设置时不得用 `-c copy`）：`-c copy` 会从最近关键帧起切导致时长漂移，且源/目标容器音频不兼容时直接报 `Invalid audio stream`。
+- **片段 MUST 保持源画面尺寸**：`MediaJobPlanner.ForSegment` 复制转码设置时必须清空 `TargetWidth`/`TargetHeight`/`ScaleFilter`/`CropFilter`/`FrameRate`，只沿用编码器、质量、容器、音频与字幕设置。片段是「先剪出来」的中间产物，不得套用转码节的输出规格（否则 1920×1080 源会被剪成 1280×720）。
 - `-ss` MUST 放在 `-i` 之前，配合 `-t`，`TargetDuration` 用于进度加权。
 - `FFmpegArgumentBuilder` 的 `CommonPrefix` MUST 含 `-progress pipe:1 -nostats`，否则 `FFmpegProgress` 收不到进度。
 - `FFmpegEncoderCatalog` 仅凭 `-encoders` 判断硬件可用并不可靠（无驱动的机器也会列出 `h264_nvenc`）：`MediaProcessor` MUST 在硬件编码失败时用软件编码器（`H264Software`/`HevcSoftware`）重试同一 `MediaJobStep`。
@@ -855,6 +856,7 @@ AI 在生成或修改代码时 MUST 遵守：
 | 命令"没报错也没结果"，反复重试偶发成功 | 判断方式错误：靠 stdout 判断成败，而该层对 spawn GUI 的脚本会整条丢弃 | 判据是**副作用**：目标文件是否生成。无 stdout 且无文件 = 命令没执行，改用 `explorer.exe` 启动 + 独立 attach 脚本 |
 | `-encoders` 列出了 `h264_nvenc`，实际编码报 `Terminating thread with return code -22` | 无 NVIDIA 驱动/显卡时 ffmpeg 仍会列出硬件编码器 | 硬件编码失败必须回退软件编码器重试（见 11.5），不可只依赖编码器列表判断可用性 |
 | 截取片段用 `-c copy`，目标 1.5s 实际输出 2.5s，或报 `Invalid audio stream` | `-c copy` 从最近关键帧起切，且不校验目标容器音频兼容性 | 片段截取 MUST 按目标设置重新编码，`-ss` 放在 `-i` 之前并配 `-t` |
+| 原视频 1920×1080，片段却被转成 1280×720 | 片段步骤直接复用了转码节的 `VideoTranscodeSettings`，`scale`/`crop`/`-r` 一并生效 | 片段复制设置时清空 `TargetWidth`/`TargetHeight`/`ScaleFilter`/`CropFilter`/`FrameRate`（`MediaJobPlanner.ForSegment`，见 11.5） |
 | 片段输入 `90` 变成 `2160:00:00` | `TimeSpan.TryParse("90")` 把纯数字当「90 天」，且 `1:30` 被当成 1 小时 30 分 | 时间码解析先走冒号分段与纯数字秒，`TimeSpan.TryParse` 只作最后兜底（见 11.7） |
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。
