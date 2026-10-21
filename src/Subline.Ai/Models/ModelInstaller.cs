@@ -166,6 +166,35 @@ public sealed class ModelInstaller : IModelInstaller
     private async Task DownloadAsync(ModelDescriptor model, string archivePath,
         IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
     {
+        var errors = new List<string>();
+
+        foreach (var url in model.DownloadUrls)
+        {
+            try
+            {
+                await DownloadFromAsync(model, url, archivePath, progress, cancellationToken)
+                    .ConfigureAwait(false);
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{url}：{ex.Message}");
+                TryDeleteFile(archivePath + PartialSuffix);
+            }
+        }
+
+        throw new IOException(errors.Count == 0
+            ? "模型没有可用的下载地址"
+            : $"所有下载地址均失败：{string.Join(" | ", errors)}");
+    }
+
+    private async Task DownloadFromAsync(ModelDescriptor model, string url, string archivePath,
+        IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
+    {
         var config = new DownloadConfiguration
         {
             ChunkCount = 4,
@@ -217,7 +246,7 @@ public sealed class ModelInstaller : IModelInstaller
             progress?.Report(new ModelInstallProgress(ModelInstallStage.Downloading, received, total));
         };
 
-        await service.DownloadFileTaskAsync(model.DownloadUrl, archivePath, cancellationToken)
+        await service.DownloadFileTaskAsync(url, archivePath, cancellationToken)
             .ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();

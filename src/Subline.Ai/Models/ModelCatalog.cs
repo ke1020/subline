@@ -1,111 +1,130 @@
+using System.Diagnostics;
+using System.Text.Json;
+
 namespace Subline.Ai.Models;
 
 public static class ModelCatalog
 {
-    private const string ReleaseBase =
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/";
+    private const string ResourceName = "Subline.Ai.Models.models.json";
 
-    private const long Mb = 1024L * 1024L;
-
-    public static IReadOnlyList<ModelDescriptor> All { get; } = new[]
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
-        new ModelDescriptor(
-            "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09",
-            "SenseVoice int8",
-            "P0",
-            "zh · en · ja · ko · yue",
-            false,
-            "int8",
-            158 * Mb,
-            "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
-            ModelArchiveKind.TarBz2,
-            ReleaseBase + "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"),
-
-        new ModelDescriptor(
-            "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30",
-            "Streaming Zipformer ZH int8",
-            "P0",
-            "zh",
-            true,
-            "int8",
-            126 * Mb,
-            "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30.tar.bz2",
-            ModelArchiveKind.TarBz2,
-            ReleaseBase + "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30.tar.bz2"),
-
-        new ModelDescriptor(
-            "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
-            "NeMo Parakeet TDT 0.6B v2 int8",
-            "P0",
-            "en",
-            false,
-            "int8",
-            460 * Mb,
-            "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
-            ModelArchiveKind.TarBz2,
-            ReleaseBase + "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2"),
-
-        new ModelDescriptor(
-            "sherpa-onnx-whisper-turbo",
-            "Whisper turbo",
-            "P1",
-            "multilingual",
-            false,
-            "fp32",
-            538 * Mb,
-            "sherpa-onnx-whisper-turbo.tar.bz2",
-            ModelArchiveKind.TarBz2,
-            ReleaseBase + "sherpa-onnx-whisper-turbo.tar.bz2"),
-
-        new ModelDescriptor(
-            "sherpa-onnx-paraformer-zh-int8-2025-10-07",
-            "Paraformer ZH int8",
-            "P1",
-            "zh",
-            false,
-            "int8",
-            218 * Mb,
-            "sherpa-onnx-paraformer-zh-int8-2025-10-07.tar.bz2",
-            ModelArchiveKind.TarBz2,
-            ReleaseBase + "sherpa-onnx-paraformer-zh-int8-2025-10-07.tar.bz2"),
-
-        new ModelDescriptor(
-            "sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8",
-            "NeMo Canary 180M flash int8",
-            "P1",
-            "en · es · de · fr",
-            false,
-            "int8",
-            147 * Mb,
-            "sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2",
-            ModelArchiveKind.TarBz2,
-            ReleaseBase + "sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2"),
-
-        new ModelDescriptor(
-            "sherpa-onnx-dolphin-base-ctc-multi-lang-int8-2025-04-02",
-            "Dolphin base CTC int8",
-            "P2",
-            "multilingual",
-            false,
-            "int8",
-            77 * Mb,
-            "sherpa-onnx-dolphin-base-ctc-multi-lang-int8-2025-04-02.tar.bz2",
-            ModelArchiveKind.TarBz2,
-            ReleaseBase + "sherpa-onnx-dolphin-base-ctc-multi-lang-int8-2025-04-02.tar.bz2"),
-
-        new ModelDescriptor(
-            "sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27",
-            "Moonshine tiny en quantized",
-            "P2",
-            "en",
-            false,
-            "quantized",
-            29 * Mb,
-            "sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2",
-            ModelArchiveKind.TarBz2,
-            ReleaseBase + "sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2")
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
     };
+
+    private static readonly Lazy<IReadOnlyList<ModelDescriptor>> LazyAll = new(Load);
+
+    public static IReadOnlyList<ModelDescriptor> All => LazyAll.Value;
+
+    public static string UserCatalogPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Subline", "models.json");
 
     public static ModelDescriptor? Find(string id) =>
         All.FirstOrDefault(m => string.Equals(m.Id, id, StringComparison.Ordinal));
+
+    private static IReadOnlyList<ModelDescriptor> Load()
+    {
+        try
+        {
+            if (File.Exists(UserCatalogPath))
+            {
+                using var stream = File.OpenRead(UserCatalogPath);
+                var custom = Parse(stream, UserCatalogPath);
+                if (custom.Count > 0)
+                {
+                    return custom;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or
+                                       InvalidOperationException)
+        {
+            Debug.WriteLine($"读取自定义模型清单失败，回退内置清单：{ex.Message}");
+        }
+
+        using var builtin = typeof(ModelCatalog).Assembly.GetManifestResourceStream(ResourceName)
+            ?? throw new InvalidOperationException($"缺少内嵌模型清单：{ResourceName}");
+        return Parse(builtin, ResourceName);
+    }
+
+    private static IReadOnlyList<ModelDescriptor> Parse(Stream stream, string source)
+    {
+        var file = JsonSerializer.Deserialize<ModelFile>(stream, JsonOptions)
+            ?? throw new InvalidOperationException($"模型清单为空：{source}");
+
+        var models = new List<ModelDescriptor>(file.Models.Count);
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var entry in file.Models)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Id) || string.IsNullOrWhiteSpace(entry.FileName))
+            {
+                throw new InvalidOperationException($"模型清单条目缺少 id 或 fileName：{source}");
+            }
+
+            if (!ids.Add(entry.Id))
+            {
+                throw new InvalidOperationException($"模型清单存在重复 id：{entry.Id}");
+            }
+
+            if (entry.DownloadUrls.Count == 0 ||
+                entry.DownloadUrls.Any(url => !Uri.TryCreate(url, UriKind.Absolute, out _)))
+            {
+                throw new InvalidOperationException($"模型 {entry.Id} 的 downloadUrls 无效：{source}");
+            }
+
+            var archiveName = entry.Archive.Replace(".", string.Empty, StringComparison.Ordinal)
+                .Replace("-", string.Empty, StringComparison.Ordinal);
+            if (!Enum.TryParse<ModelArchiveKind>(archiveName, ignoreCase: true, out var archive))
+            {
+                throw new InvalidOperationException($"模型 {entry.Id} 的 archive 无效：{entry.Archive}");
+            }
+
+            models.Add(new ModelDescriptor(
+                entry.Id,
+                entry.Name,
+                entry.Priority,
+                entry.Languages,
+                entry.IsStreaming,
+                entry.Quantization,
+                entry.SizeBytes,
+                entry.FileName,
+                archive,
+                entry.DownloadUrls,
+                entry.Description));
+        }
+
+        return models;
+    }
+
+    private sealed class ModelFile
+    {
+        public List<ModelEntry> Models { get; set; } = new();
+    }
+
+    private sealed class ModelEntry
+    {
+        public string Id { get; set; } = string.Empty;
+
+        public string Name { get; set; } = string.Empty;
+
+        public string Priority { get; set; } = "P2";
+
+        public List<string> Languages { get; set; } = new();
+
+        public bool IsStreaming { get; set; }
+
+        public string Quantization { get; set; } = string.Empty;
+
+        public long SizeBytes { get; set; }
+
+        public string FileName { get; set; } = string.Empty;
+
+        public string Archive { get; set; } = nameof(ModelArchiveKind.TarBz2);
+
+        public List<string> DownloadUrls { get; set; } = new();
+
+        public Dictionary<string, string> Description { get; set; } = new();
+    }
 }

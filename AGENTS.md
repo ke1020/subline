@@ -668,7 +668,9 @@ public interface IDialogService
 
 ### 11.10 模型下载与安装（Subline 项目约定）
 
-- 模型清单唯一真源是 `Subline.Ai.Models.ModelCatalog`（`ModelDescriptor` 记录：Id/名称/优先级/原生/量化/语言/尺寸/URL/容器）。UI MUST 从 `IModelInstaller` + `ModelCatalog` 读取，MUST NOT 在 XAML/ViewModel 里硬编码模型名或下载地址。
+- 模型清单唯一真源是内嵌 `src/Subline.Ai/Models/models.json`（`EmbeddedResource`，由 `ModelCatalog` 反序列化）；若存在 `%AppData%/Subline/models.json` 则覆盖内置清单，解析失败静默回退。字段：`id` / `name` / `priority` / `languages`（语言代码数组）/ `isStreaming` / `quantization` / `sizeBytes` / `fileName` / `archive`（`tarBz2` / `zip`）/ `description`（`zh-Hans` / `en` / `ja` 三语对象）/ `downloadUrls`（数组）。UI MUST 从 `IModelInstaller` + `ModelCatalog` 读取，MUST NOT 在 XAML/ViewModel 里硬编码模型名或下载地址。
+- 多下载地址 MUST 按 `downloadUrls` 顺序尝试：单个地址失败后先删除 `.part` 再切换下一个，全部失败才抛 `IOException` 并汇总各地址错误；取消 MUST 立即中止且不再切换地址。
+- 模型简介与语言 MUST 在列表卡片中展示：语言经 `Lang.{code}` 键本地化（现有 `zh` / `en` / `ja` / `ko` / `yue` / `es` / `de` / `fr` / `multilingual`），简介按 `Localizer.Current` 从 `description` 取值（缺失回退 `zh-Hans`）；语言切换时 MUST 通知 `LanguagesText` 与 `Description`。新增语言代码三份词典必须同时补齐。
 - 安装根目录 `%AppData%/Subline/models/<ModelId>`；下载缓存 `models/.downloads/<FileName>`，传输中为 `.part`（续传）；解压暂存 `models/.downloads/staging/<Id>-<guid>`。安装判定 = 目录存在且递归含 `*.onnx`。
 - **不引入压缩库**：本机 NuGet 全局包目录不可写（新建目录被拒），`SharpCompress 0.50.7` / `SharpZipLib 1.4.2` 均无法安装，能装的 `0.30.1` 会引入 NU1902 漏洞告警。tar.bz2 MUST 调用系统 bsdtar（`C:\Windows\System32\tar.exe`，已验证 `tar -xjf` 支持 bz2），zip MUST 用 `System.IO.Compression.ZipFile`。
 - 解压 MUST 先落到专属 staging，逐条目校验目标路径包含在 staging 内（防 `../` 越界），再若 staging 只有单一顶层目录则上提一层，最后 `Directory.Move` 到安装目录；失败/取消 MUST 清理 staging 与半成品。
@@ -905,6 +907,8 @@ AI 在生成或修改代码时 MUST 遵守：
 | 模型下载进度条长期停在 0%，字节数不动 | `Downloader` 的 `e.ProgressPercentage` 在下载早期恒为 0，用它反推已下载字节只会得到 0 | 进度 MUST 用 `e.ReceivedBytesSize` / `e.TotalBytesToReceive`，百分比仅作兜底（见 11.10） |
 | 用户点取消，UI 弹出「下载失败」而非「已取消」 | `DownloadFileTaskAsync` 失败/取消都不抛异常，取消以 `e.Error = OperationCanceledException` 回调 | 先 `ThrowIfCancellationRequested()`，再把 `e.Error is OperationCanceledException` 转成 `OperationCanceledException`（见 11.10） |
 | 测试工程运行时报 `目录名称无效`，路径里多出 `-m:1` | `dotnet run --project X -- -m:1 参数` 会把 `-m:1` 之后的内容当作应用参数 | 应用参数只能放在 `--` 之后，构建参数不得与 `--` 混用（见 11.10） |
+| 修改内嵌 `models.json` 后模型列表没变化 | `ModelCatalog.All` 是 `Lazy` 静态缓存，且 `%AppData%/Subline/models.json` 优先级更高 | 改内嵌清单需重新构建；排查时先确认用户目录下没有同名覆盖文件（见 11.10） |
+| 卡片语言位置显示 `Lang.xx` 原文 | 三语词典缺少对应 `Lang.*` 键，`Localizer` 回落为键名 | 新增语言代码必须同时补齐三份词典（见 11.10） |
 
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。

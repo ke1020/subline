@@ -60,7 +60,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:LocalModelViewModel">
                                     <Border Classes="model-card" Margin="0,0,0,8">
-                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto"
+                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
                                               RowSpacing="9" ColumnSpacing="10">
                                             <StackPanel Spacing="4">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
@@ -76,11 +76,14 @@
                                                                Classes="dim2" VerticalAlignment="Center" />
                                                 </StackPanel>
                                                 <StackPanel Orientation="Horizontal" Spacing="12">
-                                                    <TextBlock Text="{Binding Languages}" FontSize="10.5"
+                                                    <TextBlock Text="{Binding LanguagesText}" FontSize="10.5"
                                                                Classes="dim2" />
                                                     <TextBlock Text="{Binding SizeText}" FontSize="10.5"
                                                                Classes="dim2" />
                                                 </StackPanel>
+                                                <TextBlock Text="{Binding Description}" FontSize="10.5"
+                                                           Classes="dim2" TextWrapping="Wrap" MaxLines="2"
+                                                           TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
 
                                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"

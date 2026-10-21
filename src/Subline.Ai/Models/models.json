@@ -1,0 +1,156 @@
+{
+  "models": [
+    {
+      "id": "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09",
+      "name": "SenseVoice int8",
+      "priority": "P0",
+      "languages": ["zh", "en", "ja", "ko", "yue"],
+      "isStreaming": false,
+      "quantization": "int8",
+      "sizeBytes": 165675008,
+      "fileName": "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2",
+      "archive": "tarBz2",
+      "description": {
+        "zh-Hans": "多语言离线识别，中英日韩粤五语，速度快，标点与数字处理稳定。",
+        "en": "Multilingual offline ASR for Chinese, English, Japanese, Korean and Cantonese; fast with stable punctuation and number handling.",
+        "ja": "中・英・日・韓・広東語に対応したオフライン認識。高速で句読点と数字の処理も安定しています。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"
+      ]
+    },
+    {
+      "id": "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30",
+      "name": "Streaming Zipformer ZH int8",
+      "priority": "P0",
+      "languages": ["zh"],
+      "isStreaming": true,
+      "quantization": "int8",
+      "sizeBytes": 132120576,
+      "fileName": "sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30.tar.bz2",
+      "archive": "tarBz2",
+      "description": {
+        "zh-Hans": "中文流式识别，边说边出字，适合实时字幕与低延迟场景。",
+        "en": "Streaming Chinese ASR that emits text while speaking; suited to live captions and low-latency use.",
+        "ja": "中国語のストリーミング認識。発話と同時に文字が出るため、リアルタイム字幕や低遅延用途に適します。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-streaming-zipformer-zh-int8-2025-06-30.tar.bz2"
+      ]
+    },
+    {
+      "id": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
+      "name": "NeMo Parakeet TDT 0.6B v2 int8",
+      "priority": "P0",
+      "languages": ["en"],
+      "isStreaming": false,
+      "quantization": "int8",
+      "sizeBytes": 482344960,
+      "fileName": "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2",
+      "archive": "tarBz2",
+      "description": {
+        "zh-Hans": "英文离线识别，0.6B 参数，准确率高但体积较大。",
+        "en": "English offline ASR with 0.6B parameters; high accuracy at a larger size.",
+        "ja": "英語のオフライン認識。0.6B パラメータで高精度ですがサイズは大きめです。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8.tar.bz2"
+      ]
+    },
+    {
+      "id": "sherpa-onnx-whisper-turbo",
+      "name": "Whisper turbo",
+      "priority": "P1",
+      "languages": ["multilingual"],
+      "isStreaming": false,
+      "quantization": "fp32",
+      "sizeBytes": 564133888,
+      "fileName": "sherpa-onnx-whisper-turbo.tar.bz2",
+      "archive": "tarBz2",
+      "description": {
+        "zh-Hans": "Whisper turbo 多语言识别，语种覆盖广，适合混合语言素材。",
+        "en": "Whisper turbo multilingual ASR with broad language coverage; good for mixed-language audio.",
+        "ja": "Whisper turbo の多言語認識。対応言語が広く、混合言語の音声に向きます。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2"
+      ]
+    },
+    {
+      "id": "sherpa-onnx-paraformer-zh-int8-2025-10-07",
+      "name": "Paraformer ZH int8",
+      "priority": "P1",
+      "languages": ["zh"],
+      "isStreaming": false,
+      "quantization": "int8",
+      "sizeBytes": 228589568,
+      "fileName": "sherpa-onnx-paraformer-zh-int8-2025-10-07.tar.bz2",
+      "archive": "tarBz2",
+      "description": {
+        "zh-Hans": "中文离线识别，Paraformer 架构，长音频更稳定。",
+        "en": "Chinese offline ASR on the Paraformer architecture; steadier on long audio.",
+        "ja": "中国語のオフライン認識。Paraformer アーキテクチャで長い音声に安定しています。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-paraformer-zh-int8-2025-10-07.tar.bz2"
+      ]
+    },
+    {
+      "id": "sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8",
+      "name": "NeMo Canary 180M flash int8",
+      "priority": "P1",
+      "languages": ["en", "es", "de", "fr"],
+      "isStreaming": false,
+      "quantization": "int8",
+      "sizeBytes": 154140672,
+      "fileName": "sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2",
+      "archive": "tarBz2",
+      "description": {
+        "zh-Hans": "英西德法四语识别，180M 轻量模型，适合多语字幕。",
+        "en": "English, Spanish, German and French ASR; a lightweight 180M model for multilingual subtitles.",
+        "ja": "英・西・独・仏の4言語認識。180M の軽量モデルで多言語字幕向けです。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-nemo-canary-180m-flash-en-es-de-fr-int8.tar.bz2"
+      ]
+    },
+    {
+      "id": "sherpa-onnx-dolphin-base-ctc-multi-lang-int8-2025-04-02",
+      "name": "Dolphin base CTC int8",
+      "priority": "P2",
+      "languages": ["multilingual"],
+      "isStreaming": false,
+      "quantization": "int8",
+      "sizeBytes": 80740352,
+      "fileName": "sherpa-onnx-dolphin-base-ctc-multi-lang-int8-2025-04-02.tar.bz2",
+      "archive": "tarBz2",
+      "description": {
+        "zh-Hans": "多语言 CTC 识别，体积小，覆盖语种多但精度一般。",
+        "en": "Multilingual CTC ASR; small footprint with broad coverage and moderate accuracy.",
+        "ja": "多言語 CTC 認識。軽量で対応言語が多い一方、精度は中程度です。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-dolphin-base-ctc-multi-lang-int8-2025-04-02.tar.bz2"
+      ]
+    },
+    {
+      "id": "sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27",
+      "name": "Moonshine tiny en quantized",
+      "priority": "P2",
+      "languages": ["en"],
+      "isStreaming": false,
+      "quantization": "quantized",
+      "sizeBytes": 30408704,
+      "fileName": "sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2",
+      "archive": "tarBz2",
+      "description": {
+        "zh-Hans": "英文超轻量模型，约 29 MB，适合快速预览与低配机器。",
+        "en": "Ultra-light English model at about 29 MB; good for quick previews and low-end machines.",
+        "ja": "英語の超軽量モデル（約 29 MB）。簡単なプレビューや低スペック環境向けです。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2"
+      ]
+    }
+  ]
+}

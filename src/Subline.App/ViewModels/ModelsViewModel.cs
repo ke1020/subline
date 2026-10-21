@@ -191,7 +191,10 @@ public sealed partial class LocalModelViewModel : ObservableObject
 
     public string Priority => _descriptor.Priority;
 
-    public string Languages => _descriptor.Languages;
+    public string LanguagesText => string.Join(" · ",
+        _descriptor.Languages.Select(code => _localizer.Get($"Lang.{code}")));
+
+    public string Description => _descriptor.GetDescription(_localizer.Current.ToCultureName());
 
     public string QuantizationText => _descriptor.Quantization;
 
@@ -370,6 +373,8 @@ public sealed partial class LocalModelViewModel : ObservableObject
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(ActionText));
         OnPropertyChanged(nameof(ProgressText));
+        OnPropertyChanged(nameof(LanguagesText));
+        OnPropertyChanged(nameof(Description));
     }
 
     private void RaiseStorageChanged() => _onChanged();

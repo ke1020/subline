@@ -10,13 +10,30 @@ public sealed record ModelDescriptor(
     string Id,
     string Name,
     string Priority,
-    string Languages,
+    IReadOnlyList<string> Languages,
     bool IsStreaming,
     string Quantization,
     long SizeBytes,
     string FileName,
     ModelArchiveKind Archive,
-    string DownloadUrl);
+    IReadOnlyList<string> DownloadUrls,
+    IReadOnlyDictionary<string, string> Descriptions)
+{
+    public string GetDescription(string cultureName)
+    {
+        if (Descriptions.TryGetValue(cultureName, out var text))
+        {
+            return text;
+        }
+
+        if (Descriptions.TryGetValue("zh-Hans", out var fallback))
+        {
+            return fallback;
+        }
+
+        return Descriptions.Values.FirstOrDefault() ?? string.Empty;
+    }
+}
 
 public sealed record InstalledModelInfo(ModelDescriptor Model, long SizeBytes, string Path);
 
