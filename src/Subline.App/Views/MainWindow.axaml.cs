@@ -347,6 +347,11 @@ public partial class MainWindow : Window
 
     private void ToggleMaximize()
     {
+        if (this.FindControl<Border>("RootFrame") is { } frame)
+        {
+            frame.RenderTransform = TransformOperations.Parse("scale(0.985)");
+        }
+
         WindowState = WindowState == WindowState.Maximized
             ? WindowState.Normal
             : WindowState.Maximized;
@@ -359,11 +364,11 @@ public partial class MainWindow : Window
         if (change.Property == WindowStateProperty)
         {
             UpdateFrameCorner();
-            _ = AnimateWindowStateAsync();
+            AnimateWindowState();
         }
     }
 
-    private async Task AnimateWindowStateAsync()
+    private void AnimateWindowState()
     {
         if (WindowState == WindowState.Minimized)
         {
@@ -375,18 +380,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (content.Opacity < 0.01)
-        {
-            content.RenderTransform = TransformOperations.Parse("scale(1)");
-            content.Opacity = 1;
-            return;
-        }
-
-        content.RenderTransform = TransformOperations.Parse("scale(0.985)");
-        content.Opacity = 0.55;
-        await Task.Delay(16);
-        content.RenderTransform = TransformOperations.Parse("scale(1)");
         content.Opacity = 1;
+        content.RenderTransform = TransformOperations.Parse("scale(1)");
     }
 
     private void UpdateFrameCorner()
@@ -413,7 +408,7 @@ public partial class MainWindow : Window
             if (this.FindControl<Border>("RootFrame") is { } content)
             {
                 content.RenderTransform = TransformOperations.Parse("scale(0.985)");
-                content.Opacity = 0;
+
                 await Task.Delay(110);
             }
 

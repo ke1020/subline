@@ -664,7 +664,7 @@ public interface IDialogService
 - `Border.modal` 全局样式含 `MaxHeight="620"`，比它高的弹窗 MUST 在实例上同时覆盖 `Height` 与 `MaxHeight`（否则只改 `Height` 会被静默钳制，表现为内容被底部裁掉）。弹窗内容 MUST 由独立 `UserControl`（如 `Views/ModelsView`）承载，`DataContext` 绑对应子 ViewModel，弹窗只负责外框与尺寸。
 - 参数面板伸缩：外层 `Border.inspector` 用 `DoubleTransition Property="Width"`，rail / body 两态 MUST 用 `Opacity` + `IsHitTestVisible` 双向绑定（`IsInspectorCollapsed` / `!IsInspectorCollapsed`）而非 `IsVisible`，否则宽度过渡时内容会瞬间消失。
 - 左侧边栏同样分两态：展开 `178`（图标 + 文案 + 计数徽标，`Grid.side-body`）与收起 `56`（仅图标 rail，`Grid.side-rail`，按钮用 `Button.side-icon` 40×32 + `ToolTip`），宽度由 `SidebarWidth` 驱动并经 `Border.sidebar` 的 `DoubleTransition` 过渡；顶栏「批量任务」左侧的 `Icon.Navigation` 按钮（`AutomationProperties.Name="ToggleSidebar"`）负责切换。收起态 MUST 保留全部 7 个入口（4 类型 + 模型/首选项/日志）且可点击，禁止只做视觉隐藏。
-- 窗口最大化 / 最小化 / 恢复：动画 MUST 作用于**带背景的最外层** `Border.root-content`（`Name="RootFrame"`，即 `Window.Content` 根节点），MUST NOT 只作用于内层 `Grid`——否则缩放时外框与背景纹丝不动，只有内容在动；用 `TransformOperationsTransition RenderTransform` + `DoubleTransition Opacity` 做 `scale(0.985)→scale(1)` 回弹，`RenderTransformOrigin` MUST 写 `50%,50%`（写 `0.5,0.5` 会被当作**绝对像素**，表现为从左上角抖动）；最小化 MUST 先播 `scale(0.985)` + `Opacity=0` 并 `await Task.Delay(110)` 再设 `WindowState.Minimized`；恢复路径 MUST 在 `RootFrame.Opacity < 0.01` 时兜底复位为 `scale(1)` + `Opacity=1`，否则内容会永久不可见。
+- 窗口最大化 / 最小化 / 恢复：动画 MUST 作用于**带背景的最外层** `Border.root-content`（`Name="RootFrame"`，即 `Window.Content` 根节点），MUST NOT 只作用于内层 `Grid`——否则缩放时外框与背景纹丝不动，只有内容在动；用 `TransformOperationsTransition RenderTransform` 做 `scale(0.985)→scale(1)` 回弹，`RenderTransformOrigin` MUST 写 `50%,50%`（写 `0.5,0.5` 会被当作**绝对像素**，表现为从左上角抖动）。**根 Border 的 `Opacity` MUST 恒为 1**：`WindowState` 变化期间设 `Opacity < 1`（哪怕只低到 0.55）会强制整棵树创建离屏 alpha 图层，尺寸跳变帧上的图层重建表现为文件列表闪烁；因此 `DoubleTransition Opacity` 不得参与状态切换动画，最小化也 MUST NOT 设 `Opacity=0`（只播 `scale(0.985)` + `await Task.Delay(110)` 再设 `WindowState.Minimized`）。`ToggleMaximize` MUST 在改 `WindowState` **之前**把 `RenderTransform` 设为 `scale(0.985)`，状态回调里再复位为 `scale(1)` 并兜底 `Opacity=1`。
 
 ### 11.10 模型下载与安装（Subline 项目约定）
 
@@ -908,6 +908,7 @@ AI 在生成或修改代码时 MUST 遵守：
 | 片段输入 `90` 变成 `2160:00:00` | `TimeSpan.TryParse("90")` 把纯数字当「90 天」，且 `1:30` 被当成 1 小时 30 分 | 时间码解析先走冒号分段与纯数字秒，`TimeSpan.TryParse` 只作最后兜底（见 11.7） |
 | 最小化/恢复时只有内容在缩放，带背景的外框不动 | 动画加在内层 `Grid` 上，而背景画在根 `Border` 上 | 动画 MUST 加在 `Window.Content` 根 `Border.root-content` 上（见 11.9） |
 | 缩放动画从左上角开始抖动，而不是中心缩放 | `RenderTransformOrigin="0.5,0.5"` 被解析成**绝对像素** (0.5,0.5) | 相对原点 MUST 写百分比：`RenderTransformOrigin="50%,50%"` |
+| 最大化 / 最小化恢复 / 从最大化恢复时文件列表闪烁 | `WindowState` 变化时把根 `Border.root-content` 的 `Opacity` 设为 0.55 / 0，配合 `DoubleTransition` 会让整棵树创建离屏 alpha 图层，在尺寸跳变帧重建图层，列表面积最大所以最明显 | 状态切换动效只做 `RenderTransform` 的 `scale(0.985)→scale(1)` 回弹，根 Border 的 `Opacity` MUST 恒为 1；最小化不得设 `Opacity=0`（见 11.9） |
 | 弹窗设 `Height="720"` 但实际仍是 620 高，内容被底部裁掉 | 全局 `Border.modal` 样式含 `MaxHeight="620"`，实例只改 `Height` 会被静默钳制 | 更高弹窗 MUST 在实例上同时覆盖 `Height` 与 `MaxHeight`（见 11.9） |
 | `Border.model-card` 样式重复定义，前者被后者覆盖 | 新增样式时未检查同名选择器 | 新增/修改样式前 MUST grep 选择器，同名只保留一处 |
 | 参数面板文件名过长时不省略、溢出压到右侧按钮 | 横向 `StackPanel` 按无限宽测量子元素，`TextTrimming` 永远不触发 | 需要省略号的「图标 + 文本」行 MUST 用 `Grid ColumnDefinitions="Auto,*"`，文本放 `*` 列并设 `TextTrimming="CharacterEllipsis"` |
