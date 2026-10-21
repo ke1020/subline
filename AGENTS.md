@@ -683,6 +683,17 @@ public interface IDialogService
 - 代理地址 MUST 校验为绝对 `http`/`https` URI 后才能生效；非法时界面提示且回落到直连。保存走 `AppSettings.ProxyEnabled` / `ProxyUrl` 并经 `ISettingsStore.Save()` 落盘。
 - 模型弹窗的操作按钮随状态切换（下载 / 取消 / 删除 / 重试），取消态 MUST 保持可点击；运行设备 `ComboBox` 仅在该模型已安装时启用。
 
+### 11.11 语音转写（Subline 项目约定）
+
+- 离线转写 GET 走 `Subline.Ai.Speech.ITranscriptionService`（`TranscriptionService`），由 `App` 在 `RunTaskAsync` 中编排：ffmpeg 媒体步骤执行完后再跑转写；只开转写（无媒体步骤）时 MUST NOT 落到 `RunSimulatedAsync`。
+- 引擎固定为 **sherpa-onnx + SenseVoice int8**（`org.k2fsa.sherpa.onnx` 1.13.8 + `Org.K2fsa.Sherpa.Onnx.Runtime.*`，离线 NuGet 缓存已具备）。模型目录取 `IModelInstaller.ModelsRoot/{AsrModelCatalog.SenseVoiceDirectoryName}`，必需 `model.int8.onnx` + `tokens.txt`；缺模型 MUST 抛出可读异常并走 `FailTask`，不得静默跳过。
+- 音频统一由 ffmpeg 解码为 **16 kHz 单声道 f32le**（`FfmpegPcmDecoder`），PCM 从 stdout 直读、`-progress pipe:2` 走 stderr 解析 `out_time_us`，MUST NOT 落临时 PCM 文件。
+- `sherpa-onnx` 配置类型使用**公共字段**而非属性（`OfflineModelConfig.SenseVoice` / `OfflineSenseVoiceModelConfig.Model|Language|UseInverseTextNormalization`），识别调用为 `OfflineRecognizer.Decode(OfflineStream)` + `stream.Result.Text`；MUST NOT 编造 `DecodeStream` / `result.Lang` 之类不存在的成员。
+- VAD 抽象为 `ISpeechSegmenter`：优先 `SileroVadSegmenter`，初始化失败 MUST 回退 `EnergySegmenter`（30ms 帧 RMS + 峰值 12% 阈值 + 350ms 合并），`Vad == 关闭` 时用 `WholeAudioSegmenter`。`SileroVad` 2.1.0 依赖 `Microsoft.ML.OnnxRuntime.Managed` **1.30.0**，而 sherpa 运行时自带原生 `onnxruntime.dll` 1.28.2 → 版本校验必然失败，当前环境实际走能量分段；升级前 MUST NOT 声称使用 Silero 模型。
+- 字幕输出到源文件同目录 `Subline/`：`{stem}.srt` + `{stem}.txt`，UTF-8 无 BOM；行长由 `maxLine` 决定（中文 18/22 字、英文 42 字），按标点优先断句并按字符数比例分配时间轴，末条时间 MUST NOT 超出 VAD 片段结束。
+- 进度语义：解码 0–30%、分段 30–40%、逐段识别 40–90%、写盘 100%；`MainViewModel.ApplyAsrProgress` 按步骤进度平均值汇总，MUST NOT 另建计时器模拟。
+- 语言标签到 SenseVoice 代码的映射集中在 `AsrModelCatalog.ResolveLanguage`（`中文→zh`、`英文→en`、`自动检测→auto`），MUST NOT 在 ViewModel 内散落 switch。
+
 ---
 
 ## 12. 自定义控件
@@ -909,6 +920,9 @@ AI 在生成或修改代码时 MUST 遵守：
 | 测试工程运行时报 `目录名称无效`，路径里多出 `-m:1` | `dotnet run --project X -- -m:1 参数` 会把 `-m:1` 之后的内容当作应用参数 | 应用参数只能放在 `--` 之后，构建参数不得与 `--` 混用（见 11.10） |
 | 修改内嵌 `models.json` 后模型列表没变化 | `ModelCatalog.All` 是 `Lazy` 静态缓存，且 `%AppData%/Subline/models.json` 优先级更高 | 改内嵌清单需重新构建；排查时先确认用户目录下没有同名覆盖文件（见 11.10） |
 | 卡片语言位置显示 `Lang.xx` 原文 | 三语词典缺少对应 `Lang.*` 键，`Localizer` 回落为键名 | 新增语言代码必须同时补齐三份词典（见 11.10） |
+| `new SileroVad.Vad()` 抛「native ONNX Runtime 是 1.28.2 但托管是 1.30.0」 | SileroVad 2.1.0 依赖 `Microsoft.ML.OnnxRuntime.Managed` 1.30.0，而 sherpa-onnx 运行时自带原生 1.28.2，二者必须同版本 | 用 `SpeechSegmenterFactory` 探测失败即降级 `EnergySegmenter`；升级前不得声称使用 Silero（见 11.11） |
+| 编译报 `OfflineSenseVoiceModelConfig` 无 `Tokens` / `OfflineRecognizer` 无 `DecodeStream` / `result.Lang` 不存在 | sherpa-onnx C# 绑定用公共**字段**，且 `tokens.txt` 走 `OfflineModelConfig.Tokens` | 照 `SenseVoiceEngine` 的写法：字段赋值 + `Decode(stream)` + `stream.Result.Text`（见 11.11） |
+| 只开了「语音转写」的任务进度条空转、输出无字幕 | `RunTaskAsync` 原逻辑在 plan 为 null 时直接落到 `RunSimulatedAsync` | 判据改为「plan 为 null 且 asr 为 null」才模拟（见 11.11） |
 
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。

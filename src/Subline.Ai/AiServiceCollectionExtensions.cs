@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Subline.Ai.Models;
+using Subline.Ai.Speech;
 using Subline.Core;
 
 namespace Subline.Ai;
@@ -19,6 +20,7 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton(network);
         services.AddSingleton<ISecretStore, EnvironmentSecretStore>();
         services.AddSingleton<IModelInstaller, ModelInstaller>();
+        services.AddSingleton<ITranscriptionService, TranscriptionService>();
         services.AddHttpClient<ILlmClient, HttpLlmClient>(client =>
             {
                 client.BaseAddress = new Uri(options.Endpoint.TrimEnd('/') + "/");

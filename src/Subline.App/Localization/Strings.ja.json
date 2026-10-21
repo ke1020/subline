@@ -105,6 +105,8 @@
   "Toast.QueueDone": "キューは完了しました。新しいタスクを追加してください",
   "Toast.QueueStarted": "キューを開始しました",
   "Toast.QueuePaused": "キューを一時停止しました",
+  "Toast.AsrModelMissing": "SenseVoice モデルが未インストールです。先に「モデル」からダウンロードしてください。",
+  "Toast.FfmpegMissing": "ffmpeg が見つからないため、文字起こしを実行できません。",
   "Toast.OverridesCleared": "このファイルの上書きを解除し、グループ共有に戻しました",
   "Toast.DialogFailed": "ファイル選択を開けませんでした：{0}",
   "Toast.AllDuplicated": "選択したファイルは既に一覧にあります",

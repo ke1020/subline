@@ -105,6 +105,8 @@
   "Toast.QueueDone": "Queue finished. Add new tasks",
   "Toast.QueueStarted": "Queue started",
   "Toast.QueuePaused": "Queue paused",
+  "Toast.AsrModelMissing": "SenseVoice model is not installed. Download it in Models first.",
+  "Toast.FfmpegMissing": "ffmpeg was not found, so transcription cannot run.",
   "Toast.OverridesCleared": "Overrides cleared; reverted to group parameters",
   "Toast.DialogFailed": "Failed to open file picker: {0}",
   "Toast.AllDuplicated": "Selected files are already in the list",

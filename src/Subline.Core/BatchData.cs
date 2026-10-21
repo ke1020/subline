@@ -65,7 +65,7 @@ public static class BatchData
         Set(audio, "sampleRate", "16000 Hz");
         Set(audio, "channels", "单声道");
         Set(audio, "normalize", "开启（-16 LUFS）");
-        Set(audio, "asrModel", "Faster-Whisper large-v3");
+        Set(audio, "asrModel", "SenseVoice-Small");
         Set(audio, "asrLang", "中文");
         Set(audio, "vad", "开启");
         Set(audio, "maxLine", "中文 22 字");

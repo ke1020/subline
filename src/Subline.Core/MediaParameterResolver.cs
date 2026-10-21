@@ -59,6 +59,7 @@ public static class MediaParameterValues
     public const string OpTranscode = "transcode";
     public const string OpExtractSegments = "extractSegments";
     public const string OpExtractAudio = "extractAudio";
+    public const string OpAsr = "asr";
 }
 
 public static class MediaParameterResolver
@@ -80,6 +81,17 @@ public static class MediaParameterResolver
 
     public static IReadOnlyList<SegmentRange> Segments(ParameterSet group, FileOverrides? overrides)
         => overrides?.Segments ?? group.Segments;
+
+    public static AsrSettings ResolveAsr(ParameterSet group, FileOverrides? overrides)
+    {
+        var modelId = Value(group, overrides, "asrModel");
+        return new AsrSettings(
+            modelId,
+            AsrModelCatalog.ResolveDirectoryName(modelId),
+            AsrModelCatalog.ResolveLanguage(Value(group, overrides, "asrLang")),
+            !string.Equals(Value(group, overrides, "vad"), MediaParameterValues.Off, StringComparison.Ordinal),
+            AsrModelCatalog.ResolveMaxCharsPerLine(Value(group, overrides, "maxLine")));
+    }
 
     public static VideoTranscodeSettings ResolveVideo(ParameterSet group, FileOverrides? overrides)
     {

@@ -4,6 +4,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Subline.Ai.Models;
+using Subline.Ai.Speech;
 using Subline.Core;
 using Subline.Localization;
 using Subline.Media;
@@ -28,6 +29,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly ISettingsStore _settings;
     private readonly NetworkOptions _network;
     private readonly IModelInstaller _modelInstaller;
+    private readonly ITranscriptionService _transcription;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
     private readonly List<BatchFileItemViewModel> _files = new();
@@ -141,7 +143,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe,
         IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
-        NetworkOptions network, IModelInstaller modelInstaller)
+        NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -154,6 +156,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings = settings;
         _network = network;
         _modelInstaller = modelInstaller;
+        _transcription = transcription;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
 
@@ -1455,13 +1458,28 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     GetSectionOrder(file.Type))
                 : null;
 
-            if (plan is null)
+            AsrSettings? asr = null;
+            if (file?.SourcePath is { Length: > 0 }
+                && MediaParameterResolver.IsEnabled(_groupParams[file.Type], file.Overrides, MediaParameterValues.OpAsr))
+            {
+                asr = MediaParameterResolver.ResolveAsr(_groupParams[file.Type], file.Overrides);
+            }
+
+            if (plan is null && asr is null)
             {
                 await RunSimulatedAsync(task, cancellationToken).ConfigureAwait(true);
             }
             else
             {
-                await RunMediaAsync(task, plan, cancellationToken).ConfigureAwait(true);
+                if (plan is not null)
+                {
+                    await RunMediaAsync(task, plan, cancellationToken).ConfigureAwait(true);
+                }
+
+                if (asr is not null && file is not null && task.Status == BatchStatus.Running)
+                {
+                    await RunAsrAsync(task, file, asr, cancellationToken).ConfigureAwait(true);
+                }
             }
 
             if (task.Status == BatchStatus.Running)
@@ -1569,6 +1587,90 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             FailTask(task, SummarizeError(result.ErrorTail));
         }
+    }
+
+    private async Task RunAsrAsync(QueueTaskViewModel task, BatchFileItemViewModel file, AsrSettings settings,
+        CancellationToken cancellationToken)
+    {
+        var stepIndex = -1;
+        for (var i = 0; i < task.Steps.Count; i++)
+        {
+            if (task.Steps[i].LabelKey == "Step.Asr")
+            {
+                stepIndex = i;
+                break;
+            }
+        }
+
+        if (stepIndex >= 0)
+        {
+            for (var i = 0; i < stepIndex; i++)
+            {
+                task.Steps[i].Status = QueueStepStatus.Done;
+                task.Steps[i].Progress = 100;
+            }
+
+            task.Steps[stepIndex].Status = QueueStepStatus.Running;
+            task.Steps[stepIndex].Progress = 0;
+            task.Refresh();
+        }
+
+        var modelDirectory = Path.Combine(_modelInstaller.ModelsRoot, settings.ModelDirectoryName);
+        if (!_transcription.IsModelAvailable(modelDirectory))
+        {
+            throw new InvalidOperationException(Localize("Toast.AsrModelMissing"));
+        }
+
+        var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken).ConfigureAwait(true);
+        if (toolchain is null)
+        {
+            throw new InvalidOperationException(Localize("Toast.FfmpegMissing"));
+        }
+
+        var sourcePath = Path.GetFullPath(file.SourcePath!);
+        var request = new TranscriptionRequest(
+            sourcePath,
+            modelDirectory,
+            MediaJobPlanner.ResolveOutputDirectory(sourcePath),
+            settings.Language,
+            settings.UseVad,
+            settings.MaxCharsPerLine,
+            toolchain.FfmpegPath);
+
+        var progress = new Progress<double>(value => ApplyAsrProgress(task, stepIndex, value));
+        await _transcription.TranscribeAsync(request, progress, cancellationToken).ConfigureAwait(true);
+
+        if (stepIndex >= 0)
+        {
+            task.Steps[stepIndex].Status = QueueStepStatus.Done;
+            task.Steps[stepIndex].Progress = 100;
+        }
+
+        task.Refresh();
+        UpdateQueueHint();
+        NotifyMini();
+    }
+
+    private void ApplyAsrProgress(QueueTaskViewModel task, int stepIndex, double percent)
+    {
+        if (stepIndex >= 0 && stepIndex < task.Steps.Count)
+        {
+            task.Steps[stepIndex].Progress = Math.Clamp(percent, 0, 100);
+        }
+
+        var total = task.Steps.Sum(step => step.Status == QueueStepStatus.Done ? 100 : step.Progress);
+        task.Progress = task.Steps.Count > 0 ? Math.Round(total / task.Steps.Count) : 0;
+        task.Refresh();
+
+        var file = FindFile(task.FileId);
+        if (file is not null)
+        {
+            file.Status = BatchStatus.Running;
+            file.Progress = task.Progress;
+        }
+
+        NotifyMini();
+        OnPropertyChanged(nameof(QueueStatsText));
     }
 
     private static int[] BuildPlanStepMap(QueueTaskViewModel task, MediaJobPlan plan)

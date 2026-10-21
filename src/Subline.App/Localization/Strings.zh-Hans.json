@@ -105,6 +105,8 @@
   "Toast.QueueDone": "队列已完成，请添加新任务",
   "Toast.QueueStarted": "队列开始执行",
   "Toast.QueuePaused": "队列已暂停",
+  "Toast.AsrModelMissing": "未安装 SenseVoice 模型，请先在「模型」中下载",
+  "Toast.FfmpegMissing": "未找到 ffmpeg，无法执行语音转写",
   "Toast.OverridesCleared": "已清除本文件的覆盖，恢复为组共享参数",
   "Toast.DialogFailed": "打开文件选择器失败：{0}",
   "Toast.AllDuplicated": "所选文件已在列表中",
