@@ -652,10 +652,11 @@ public interface IDialogService
 - 拖拽语义是**插入位**而非「替换目标」：`UpdateSectionDropTarget(int index, bool insertAfter = false)` / `UpdateQueueDropTarget(...)` 同时维护 `IsDropTarget`、`IsDropBefore`、`IsDropAfter` 三个标记；`CompleteXxxDrag` 按 `IsDropAfter` 计算 `target + 1` 后交给 `MoveXxxTo`。
 - `MoveSectionTo` / `MoveTaskTo` MUST 处理「移除源后再插入」的索引偏移：`slot > from` 时 `slot--`，`slot == from` 直接早退。否则向后拖动会差一位。
 - code-behind 只负责把指针坐标换算成行索引并给出插入方向（半行高以下视为 `insertAfter`），MUST NOT 直接改集合顺序；`CancelXxxDrag` MUST 一次性清理 `IsDragging` / `IsDropTarget` / `IsDropBefore` / `IsDropAfter`。
-- 插入指示统一用 `Border.insert-line`（高 2、`AccentBrush`、带发光 `BoxShadow`、`IsHitTestVisible=False`），放在行/节的 `Panel` 顶层并以上下 `VerticalAlignment` 区分；显示状态 MUST 绑定 `Opacity="{Binding IsDropXxx, Converter={StaticResource BoolToOpacity}}"` 而非 `IsVisible`，以便淡入淡出，且不会因显隐切换引发布局跳动。
-- 「清除列表」由 `MainViewModel.ClearFilesCommand` 实现：列表为空时只提示 `Toast.ListEmpty`；非空时 MUST 先取消 `_runCts`、`CancelQueueDrag()`，再清空 `_files` / `_queue` 并复位 `ActiveFile` / `IsFileMode` / `QueueRunning`，最后统一 `RebuildGroups` / `BuildInspector` / `RefreshQueue` / `NotifyCounts` / `RefreshSelectionCounts`。
+- 插入指示统一用 `Panel.insert-mark` 组合：内含 `Border.insert-line`（高 2、两端淡出的 `LinearGradientBrush`、带发光 `BoxShadow`）与两个 `Ellipse.insert-dot`（直径 6、`AccentBrush`，左右各一），整组 `IsHitTestVisible=False`；`Height=8` + `Margin="-10,-4,-10,-4"` 让标记中心正好落在行/节边界且不改变布局（参数节版 margin 为 `-12,-4,-12,-4` 以抵消 `Padding=12`）。放在行/节的 `Panel` 顶层并以上下 `VerticalAlignment` 区分；显示状态 MUST 绑定 `Opacity="{Binding IsDropXxx, Converter={StaticResource BoolToOpacity}}"` 而非 `IsVisible`，以便淡入淡出，且不会因显隐切换引发布局跳动。
+- 「清空列表」按钮文案 MUST 走 `Toolbar.ClearList`（中文「清空列表」），由 `MainViewModel.ClearFilesCommand` 实现：列表为空时只提示 `Toast.ListEmpty`；非空时 MUST 先取消 `_runCts`、`CancelQueueDrag()`，再清空 `_files` / `_queue` 并复位 `ActiveFile` / `IsFileMode` / `QueueRunning`，最后统一 `RebuildGroups` / `BuildInspector` / `RefreshQueue` / `NotifyCounts` / `RefreshSelectionCounts`。按钮 MUST 带 `AutomationProperties.Name="ClearList"` 供 UIA 自测定位。
 - 列表为空 MUST 显示空状态（`IsFilesEmpty` → `L.Empty.NoFiles` / `L.Empty.NoFilesHint` + `Icon.Files`），禁止留下整片空白；`IsFilesEmpty` MUST 在 `NotifyCounts()` 中广播，任何增删文件路径都无需单独通知。
-- 动效 MUST 用 `Transitions` / `Style.Animations`（`BrushTransition`、`DoubleTransition`、`Opacity` 淡入），MUST NOT 在 code-behind 用计时器逐帧改属性；过渡时长保持在 0.10–0.18s，低优先级动画不得阻塞交互。
+- 动效 MUST 用 `Transitions`（`BrushTransition` / `DoubleTransition` / `TransformOperationsTransition`）实现，时长统一 0.15–0.20s 并带 `Easing="CubicEaseOut"`；MUST NOT 在 code-behind 用计时器逐帧改属性，也 MUST NOT 用 `Style.Animations` 做列表行入场——列表一旦 `RefreshQueue` / 重建，动画会对**所有**行重播，表现为整表闪动，必须改用元素级 `Transitions`。
+- Toast MUST 用 `Classes.toast-visible="{Binding IsToastVisible}"` 驱动（样式默认 `Opacity=0` + `RenderTransform=translateY(10px)`，`.toast-visible` 置为 `Opacity=1` + `translateY(0px)`），实现上滑淡入淡出；MUST NOT 用 `IsVisible` 切换，否则失去过渡且会遮挡命中区域（同时 MUST 保留 `IsHitTestVisible=False`）。
 - `TextBox` 文本垂直居中 MUST 同时设置 `VerticalContentAlignment=Center`；仅有 `TextAlignment=Center` 只影响水平方向。
 
 ---

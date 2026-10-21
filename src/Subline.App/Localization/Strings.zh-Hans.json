@@ -19,7 +19,7 @@
   "Toolbar.Selected": "已选",
   "Toolbar.Items": "项",
   "Toolbar.RemoveSelected": "移除所选",
-  "Toolbar.ClearList": "清除列表",
+  "Toolbar.ClearList": "清空列表",
   "Toolbar.Enqueue": "加入队列",
   "Group.SharedParams": "共享参数",
   "Group.Done": "{0}/{1} 已完成",

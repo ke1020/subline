@@ -474,12 +474,20 @@
                                                             <ItemsControl ItemsSource="{Binding Fields}" />
                                                         </StackPanel>
                                                     </StackPanel>
-                                                    <Border Classes="insert-line"
-                                                            Opacity="{Binding IsDropBefore, Converter={StaticResource BoolToOpacity}}"
-                                                            VerticalAlignment="Top" />
-                                                    <Border Classes="insert-line"
-                                                            Opacity="{Binding IsDropAfter, Converter={StaticResource BoolToOpacity}}"
-                                                            VerticalAlignment="Bottom" />
+                                                    <Panel Classes="insert-mark"
+                                                           Opacity="{Binding IsDropBefore, Converter={StaticResource BoolToOpacity}}"
+                                                           VerticalAlignment="Top">
+                                                        <Border Classes="insert-line" />
+                                                        <Ellipse Classes="insert-dot" HorizontalAlignment="Left" />
+                                                        <Ellipse Classes="insert-dot" HorizontalAlignment="Right" />
+                                                    </Panel>
+                                                    <Panel Classes="insert-mark"
+                                                           Opacity="{Binding IsDropAfter, Converter={StaticResource BoolToOpacity}}"
+                                                           VerticalAlignment="Bottom">
+                                                        <Border Classes="insert-line" />
+                                                        <Ellipse Classes="insert-dot" HorizontalAlignment="Left" />
+                                                        <Ellipse Classes="insert-dot" HorizontalAlignment="Right" />
+                                                    </Panel>
                                                 </Panel>
                                             </Border>
                                         </DataTemplate>
@@ -672,12 +680,20 @@
                                                         <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
                                                     </Button>
                                                 </Grid>
-                                                <Border Classes="insert-line"
-                                                        Opacity="{Binding IsDropBefore, Converter={StaticResource BoolToOpacity}}"
-                                                        VerticalAlignment="Top" />
-                                                <Border Classes="insert-line"
-                                                        Opacity="{Binding IsDropAfter, Converter={StaticResource BoolToOpacity}}"
-                                                        VerticalAlignment="Bottom" />
+                                                <Panel Classes="insert-mark"
+                                                       Opacity="{Binding IsDropBefore, Converter={StaticResource BoolToOpacity}}"
+                                                       VerticalAlignment="Top">
+                                                    <Border Classes="insert-line" />
+                                                    <Ellipse Classes="insert-dot" HorizontalAlignment="Left" />
+                                                    <Ellipse Classes="insert-dot" HorizontalAlignment="Right" />
+                                                </Panel>
+                                                <Panel Classes="insert-mark"
+                                                       Opacity="{Binding IsDropAfter, Converter={StaticResource BoolToOpacity}}"
+                                                       VerticalAlignment="Bottom">
+                                                    <Border Classes="insert-line" />
+                                                    <Ellipse Classes="insert-dot" HorizontalAlignment="Left" />
+                                                    <Ellipse Classes="insert-dot" HorizontalAlignment="Right" />
+                                                </Panel>
                                             </Panel>
                                         </Border>
                                     </DataTemplate>
@@ -849,8 +865,8 @@
         </Border>
 
         <!-- ==================== Toast ==================== -->
-        <Border Grid.RowSpan="3" Classes="toast" IsHitTestVisible="False"
-                Opacity="{Binding IsToastVisible, Converter={StaticResource BoolToOpacity}}"
+        <Border Grid.RowSpan="3" Classes="toast" Classes.toast-visible="{Binding IsToastVisible}"
+                IsHitTestVisible="False"
                 HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,56">
             <TextBlock Text="{Binding ToastMessage}" />
         </Border>
