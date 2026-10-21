@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
-using System.Net;
-using System.Net.Http;
+using Downloader;
 using Subline.Core;
 
 namespace Subline.Ai.Models;
@@ -167,101 +166,81 @@ public sealed class ModelInstaller : IModelInstaller
     private async Task DownloadAsync(ModelDescriptor model, string archivePath,
         IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
     {
-        var partPath = archivePath + PartialSuffix;
-        var existing = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
-
-        using var handler = ProxyFactory.CreateHandler(_network);
-        using var client = new HttpClient(handler)
+        var config = new DownloadConfiguration
         {
-            Timeout = Timeout.InfiniteTimeSpan
+            ChunkCount = 4,
+            ParallelDownload = true,
+            ParallelCount = 2,
+            MaxTryAgainOnFailure = 3,
+            EnableAutoResumeDownload = true,
+            DownloadFileExtension = PartialSuffix,
+            FileExistPolicy = FileExistPolicy.IgnoreDownload,
+            CheckDiskSizeBeforeDownload = true,
+            MaximumMemoryBufferBytes = 64L * 1024 * 1024,
+            RequestConfiguration = new RequestConfiguration
+            {
+                UserAgent = "Subline/1.0",
+                Proxy = ProxyFactory.Create(_network)
+            }
         };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Subline/1.0");
 
-        HttpResponseMessage? response = null;
-        try
+        using var service = new DownloadService(config);
+
+        Exception? failure = null;
+        service.DownloadFileCompleted += (_, e) =>
         {
-            response = await SendAsync(client, model.DownloadUrl, existing, cancellationToken).ConfigureAwait(false);
-
-            if (existing > 0 && response.StatusCode == HttpStatusCode.RequestedRangeNotSatisfiable)
+            if (e.Error is not null)
             {
-                response.Dispose();
-                response = null;
-                TryDeleteFile(partPath);
-                existing = 0;
-                response = await SendAsync(client, model.DownloadUrl, 0, cancellationToken).ConfigureAwait(false);
+                failure = e.Error;
             }
-            else if (existing > 0 && response.StatusCode != HttpStatusCode.PartialContent)
-            {
-                response.Dispose();
-                response = null;
-                TryDeleteFile(partPath);
-                existing = 0;
-                response = await SendAsync(client, model.DownloadUrl, 0, cancellationToken).ConfigureAwait(false);
-            }
+        };
 
-            response.EnsureSuccessStatusCode();
+        var lastReport = Stopwatch.StartNew();
 
-            var declared = response.Content.Headers.ContentLength ?? 0;
-            var total = declared > 0 ? declared + existing : model.SizeBytes;
-            if (total > 0 && total < existing)
+        service.DownloadStarted += (_, _) => progress?.Report(
+            new ModelInstallProgress(ModelInstallStage.Downloading, 0, model.SizeBytes));
+
+        service.DownloadProgressChanged += (_, e) =>
+        {
+            if (lastReport.Elapsed < ProgressInterval)
             {
-                total = model.SizeBytes;
+                return;
             }
 
-            var buffer = new byte[81920];
-            var received = existing;
-            var lastReport = Stopwatch.StartNew();
+            lastReport.Restart();
+            var total = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive : model.SizeBytes;
+            var received = e.ReceivedBytesSize > 0
+                ? e.ReceivedBytesSize
+                : e.ProgressPercentage > 0 && total > 0
+                    ? (long)(total * e.ProgressPercentage / 100d)
+                    : 0;
             progress?.Report(new ModelInstallProgress(ModelInstallStage.Downloading, received, total));
+        };
 
-            await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken)
-                             .ConfigureAwait(false))
-            await using (var target = new FileStream(partPath,
-                             existing > 0 ? FileMode.Append : FileMode.Create,
-                             FileAccess.Write, FileShare.None, 81920, useAsync: true))
-            {
-                int read;
-                while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
-                {
-                    await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                    received += read;
+        await service.DownloadFileTaskAsync(model.DownloadUrl, archivePath, cancellationToken)
+            .ConfigureAwait(false);
 
-                    if (lastReport.Elapsed >= ProgressInterval)
-                    {
-                        lastReport.Restart();
-                        progress?.Report(new ModelInstallProgress(ModelInstallStage.Downloading, received, total));
-                    }
-                }
+        cancellationToken.ThrowIfCancellationRequested();
 
-                await target.FlushAsync(cancellationToken).ConfigureAwait(false);
-            }
-
-            progress?.Report(new ModelInstallProgress(ModelInstallStage.Downloading, received,
-                total > received ? total : received));
-
-            if (total > 0 && received != total)
-            {
-                throw new IOException($"下载未完成：{received} / {total} 字节");
-            }
-
-            File.Move(partPath, archivePath, overwrite: true);
-        }
-        finally
+        if (failure is OperationCanceledException canceled)
         {
-            response?.Dispose();
+            throw new OperationCanceledException(canceled.Message, canceled, cancellationToken);
         }
+
+        if (failure is not null)
+        {
+            throw new IOException($"下载失败：{failure.Message}", failure);
+        }
+
+        if (service.Status != DownloadStatus.Completed)
+        {
+            throw new IOException($"下载未完成（状态：{service.Status}）");
+        }
+
+        var size = service.Package.TotalFileSize > 0 ? service.Package.TotalFileSize : model.SizeBytes;
+        progress?.Report(new ModelInstallProgress(ModelInstallStage.Downloading, size, size));
     }
 
-    private static Task<HttpResponseMessage> SendAsync(HttpClient client, string url, long rangeStart,
-        CancellationToken cancellationToken)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Get, url);
-        if (rangeStart > 0)
-        {
-            request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(rangeStart, null);
-        }
-
-        return client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-    }
 
     private static async Task ExtractAsync(ModelDescriptor model, string archivePath, string destination,
         CancellationToken cancellationToken)

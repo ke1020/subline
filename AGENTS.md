@@ -672,9 +672,12 @@ public interface IDialogService
 - 安装根目录 `%AppData%/Subline/models/<ModelId>`；下载缓存 `models/.downloads/<FileName>`，传输中为 `.part`（续传）；解压暂存 `models/.downloads/staging/<Id>-<guid>`。安装判定 = 目录存在且递归含 `*.onnx`。
 - **不引入压缩库**：本机 NuGet 全局包目录不可写（新建目录被拒），`SharpCompress 0.50.7` / `SharpZipLib 1.4.2` 均无法安装，能装的 `0.30.1` 会引入 NU1902 漏洞告警。tar.bz2 MUST 调用系统 bsdtar（`C:\Windows\System32\tar.exe`，已验证 `tar -xjf` 支持 bz2），zip MUST 用 `System.IO.Compression.ZipFile`。
 - 解压 MUST 先落到专属 staging，逐条目校验目标路径包含在 staging 内（防 `../` 越界），再若 staging 只有单一顶层目录则上提一层，最后 `Directory.Move` 到安装目录；失败/取消 MUST 清理 staging 与半成品。
-- 下载 MUST 支持 `Range` 续传（`.part` 累积）、`CancellationToken` 取消、失败后保留/删除策略明确；进度经 `IProgress<ModelInstallProgress>` 回传并按 ≥120ms 节流，阶段为 `Downloading → Extracting → Completed`。
-- **写盘释放顺序**：网络流写入的 `FileStream` MUST 在 `File.Move` 之前 Dispose。禁止用声明式 `await using var`（释放点在整个语句块末尾），MUST 用显式嵌套 `await using (...) { ... }` 块。
-- 代理唯一入口是 `Subline.Core.Options.NetworkOptions`（`ProxyEnabled` / `ProxyUrl`）+ `Subline.Ai.ProxyFactory`；`ModelInstaller` 自建 `HttpClient` 与 `AddHttpClient<ILlmClient>` 的 PrimaryHandler 都经 `ProxyFactory.CreateHandler` 装配。UI 入口在首选项「通用」页底部的「网络代理」区（`ProxyEnabled` / `ProxyUrlText` / `ProxyStatusText`），MUST NOT 在下载器内部各自 new `WebProxy`。
+- 下载器 MUST 使用 **`Downloader` 5.10.1**（`DownloadService` + `DownloadConfiguration`），MUST NOT 手写 `HttpClient` 分块/续传。固定配置：`ChunkCount=4`、`ParallelDownload=true`、`ParallelCount=2`、`MaxTryAgainOnFailure=3`、`EnableAutoResumeDownload=true`、`DownloadFileExtension=".part"`、`FileExistPolicy=IgnoreDownload`、`CheckDiskSizeBeforeDownload=true`、`MaximumMemoryBufferBytes=64MB`、`RequestConfiguration.Proxy = ProxyFactory.Create(network)`。
+- `DownloadFileTaskAsync` **失败/取消不抛异常**：结果只能从 `DownloadFileCompleted` 的 `e.Error` / `e.Cancelled` 或 `service.Status` 判定。取消 MUST 先 `ThrowIfCancellationRequested()`，再把 `e.Error is OperationCanceledException` 转换为 `OperationCanceledException`，否则 UI 会把用户取消误报成「下载失败」。
+- 进度 MUST 用 `e.ReceivedBytesSize` / `e.TotalBytesToReceive` 上报（`TotalBytesToReceive <= 0` 时回退 `ModelDescriptor.SizeBytes`），**禁止**用 `ProgressPercentage` 反推已下载字节——该值在下载早期恒为 0，表现为进度条长时间不动。进度经 `IProgress<ModelInstallProgress>` 回传并按 ≥120ms 节流，阶段为 `Downloading → Extracting → Completed`。
+- 下载失败 MAY 保留 `.part` 以便续传；取消后 UI 回 `NotInstalled`，再次点击下载由 `EnableAutoResumeDownload` 接管。
+- **写盘释放顺序**：若自行写盘，`FileStream` MUST 在 `File.Move` 之前 Dispose。禁止用声明式 `await using var`（释放点在整个语句块末尾），MUST 用显式嵌套 `await using (...) { ... }` 块。（Downloader 下载路径内部已处理重命名）
+- 代理唯一入口是 `Subline.Core.Options.NetworkOptions`（`ProxyEnabled` / `ProxyUrl`）+ `Subline.Ai.ProxyFactory`；`ModelInstaller` 经 `RequestConfiguration.Proxy`、`AddHttpClient<ILlmClient>` 的 PrimaryHandler 经 `ProxyFactory.CreateHandler` 装配。UI 入口在首选项「通用」页底部的「网络代理」区（`ProxyEnabled` / `ProxyUrlText` / `ProxyStatusText`），MUST NOT 在下载器内部各自 new `WebProxy`。
 - 代理地址 MUST 校验为绝对 `http`/`https` URI 后才能生效；非法时界面提示且回落到直连。保存走 `AppSettings.ProxyEnabled` / `ProxyUrl` 并经 `ISettingsStore.Save()` 落盘。
 - 模型弹窗的操作按钮随状态切换（下载 / 取消 / 删除 / 重试），取消态 MUST 保持可点击；运行设备 `ComboBox` 仅在该模型已安装时启用。
 
@@ -899,6 +902,9 @@ AI 在生成或修改代码时 MUST 遵守：
 | 下载完成后 `File.Move` 报「文件正被另一进程使用」 | 声明式 `await using var` 的释放发生在整个语句块结束之后，Move 时 FileStream 仍持有句柄 | 写盘 MUST 用显式 `await using (...) { ... }` 块，块外再 Move（见 11.10） |
 | 装库时 `dotnet add package` 报 `Access to the path .../.nuget/packages/... is denied` | 该环境 NuGet 全局包目录不允许新建目录 | 不引入新压缩库：tar.bz2 用系统 bsdtar、zip 用 `ZipFile`；也不得退回到会触发 NU1902 的旧版本（见 11.10） |
 | 模型包解压出多余子目录，或条目写出目标目录 | 压缩包内可能带顶层目录，条目名可能是 `../` | 解压到专属 staging，逐条目做包含性校验，再上提单根目录后整体 Move（见 11.10） |
+| 模型下载进度条长期停在 0%，字节数不动 | `Downloader` 的 `e.ProgressPercentage` 在下载早期恒为 0，用它反推已下载字节只会得到 0 | 进度 MUST 用 `e.ReceivedBytesSize` / `e.TotalBytesToReceive`，百分比仅作兜底（见 11.10） |
+| 用户点取消，UI 弹出「下载失败」而非「已取消」 | `DownloadFileTaskAsync` 失败/取消都不抛异常，取消以 `e.Error = OperationCanceledException` 回调 | 先 `ThrowIfCancellationRequested()`，再把 `e.Error is OperationCanceledException` 转成 `OperationCanceledException`（见 11.10） |
+| 测试工程运行时报 `目录名称无效`，路径里多出 `-m:1` | `dotnet run --project X -- -m:1 参数` 会把 `-m:1` 之后的内容当作应用参数 | 应用参数只能放在 `--` 之后，构建参数不得与 `--` 混用（见 11.10） |
 
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。
