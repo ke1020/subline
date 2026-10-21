@@ -265,7 +265,7 @@ public sealed partial class LocalModelViewModel : ObservableObject
     [ObservableProperty]
     private string _selectedDevice;
 
-    [RelayCommand]
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ToggleAsync()
     {
         switch (State)
