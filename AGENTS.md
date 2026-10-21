@@ -660,6 +660,9 @@ public interface IDialogService
 - `TextBox` 文本垂直居中 MUST 同时设置 `VerticalContentAlignment=Center`；仅有 `TextAlignment=Center` 只影响水平方向。
 - 需要背景过渡（`BrushTransition Property="Background"`）的控件，静止态透明背景 MUST 用 `ClearBrush`（`#00000000`）；`Transparent` 是白色透明，插值中途会闪亮灰（详见 §18.1）。
 - Fluent 默认交互画刷（`ButtonBackgroundPointerOver`、`SystemControlHighlightList*`、`TextControlBackgroundPointerOver`、`ComboBoxBackgroundPointerOver`）已在 `App.axaml` 重定向为项目色板；新增控件前先确认是否命中这些键。
+- 弹窗与遮罩 MUST 用类驱动而非 `IsVisible`：`Border.modal` 默认 `Opacity=0` + `scale(0.96)`，外层 `Grid.overlay` 默认 `Opacity=0` + `IsHitTestVisible=False`；打开时绑 `Classes.modal-visible` / `Classes.overlay-visible`，关闭即移除。**禁止**把 `IsVisible` 与过渡混用——`IsVisible=False` 会直接从可视树移除，过渡没有播放机会。
+- 参数面板伸缩：外层 `Border.inspector` 用 `DoubleTransition Property="Width"`，rail / body 两态 MUST 用 `Opacity` + `IsHitTestVisible` 双向绑定（`IsInspectorCollapsed` / `!IsInspectorCollapsed`）而非 `IsVisible`，否则宽度过渡时内容会瞬间消失。
+- 窗口最大化 / 最小化 / 恢复：内容根 `Grid.root-content`（`Name="RootContent"`）用 `TransformOperationsTransition RenderTransform` + `DoubleTransition Opacity` 做 `scale(0.985)→scale(1)` 回弹；最小化 MUST 先播 `scale(0.985)` + `Opacity=0` 并 `await Task.Delay(110)` 再设 `WindowState.Minimized`；恢复路径 MUST 在 `RootContent.Opacity < 0.01` 时兜底复位为 `scale(1)` + `Opacity=1`，否则内容会永久不可见。
 
 ---
 

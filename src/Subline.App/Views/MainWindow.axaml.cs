@@ -1,10 +1,12 @@
 using System;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media.Transformation;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -17,6 +19,7 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _hideDragOverlayTimer;
     private bool _queueDragActive;
     private bool _sectionDragActive;
+    private bool _minimizing;
 
     public MainWindow()
     {
@@ -356,7 +359,34 @@ public partial class MainWindow : Window
         if (change.Property == WindowStateProperty)
         {
             UpdateFrameCorner();
+            _ = AnimateWindowStateAsync();
         }
+    }
+
+    private async Task AnimateWindowStateAsync()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            return;
+        }
+
+        if (this.FindControl<Grid>("RootContent") is not { } content)
+        {
+            return;
+        }
+
+        if (content.Opacity < 0.01)
+        {
+            content.RenderTransform = TransformOperations.Parse("scale(1)");
+            content.Opacity = 1;
+            return;
+        }
+
+        content.RenderTransform = TransformOperations.Parse("scale(0.985)");
+        content.Opacity = 0.55;
+        await Task.Delay(16);
+        content.RenderTransform = TransformOperations.Parse("scale(1)");
+        content.Opacity = 1;
     }
 
     private void UpdateFrameCorner()
@@ -369,8 +399,31 @@ public partial class MainWindow : Window
         }
     }
 
-    private void Minimize_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-        => WindowState = WindowState.Minimized;
+    private async void Minimize_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (_minimizing)
+        {
+            return;
+        }
+
+        _minimizing = true;
+
+        try
+        {
+            if (this.FindControl<Grid>("RootContent") is { } content)
+            {
+                content.RenderTransform = TransformOperations.Parse("scale(0.985)");
+                content.Opacity = 0;
+                await Task.Delay(110);
+            }
+
+            WindowState = WindowState.Minimized;
+        }
+        finally
+        {
+            _minimizing = false;
+        }
+    }
 
     private void Maximize_Click(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
         => ToggleMaximize();

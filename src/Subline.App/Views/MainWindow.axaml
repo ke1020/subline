@@ -100,7 +100,8 @@
     </Window.DataTemplates>
 
     <Border Name="RootFrame" Background="{DynamicResource BgBrush}" CornerRadius="12" ClipToBounds="True">
-    <Grid RowDefinitions="46,*,38">
+    <Grid Name="RootContent" Classes="root-content" RenderTransformOrigin="0.5,0.5"
+          RowDefinitions="46,*,38">
 
         <!-- ==================== 标题栏 ==================== -->
         <Border Grid.Row="0" Classes="titlebar" PointerPressed="TitleBar_PointerPressed">
@@ -132,10 +133,12 @@
 
                 <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="8,0,0,0">
                     <Button Classes="win-btn" Click="Minimize_Click"
+                            AutomationProperties.Name="MinimizeWindow"
                             ToolTip.Tip="{DynamicResource L.Window.Minimize}">
                         <PathIcon Data="{StaticResource Icon.Subtract}" Width="10" Height="10" />
                     </Button>
                     <Button Classes="win-btn" Click="Maximize_Click"
+                            AutomationProperties.Name="MaximizeWindow"
                             ToolTip.Tip="{DynamicResource L.Window.Maximize}">
                         <PathIcon Data="{StaticResource Icon.Square}" Width="9" Height="9" />
                     </Button>
@@ -379,12 +382,16 @@
             </Grid>
 
             <!-- 参数面板 -->
-            <Border Grid.Column="2" Width="{Binding InspectorWidth}" Background="{DynamicResource PanelBrush}"
+            <Border Grid.Column="2" Classes="inspector" Width="{Binding InspectorWidth}"
+                    Background="{DynamicResource PanelBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" ClipToBounds="True">
                 <Grid>
-                    <StackPanel IsVisible="{Binding IsInspectorCollapsed}" Spacing="14" Margin="0,12,0,0"
-                                HorizontalAlignment="Center">
+                    <StackPanel Classes="insp-rail"
+                                Opacity="{Binding IsInspectorCollapsed, Converter={StaticResource BoolToOpacity}}"
+                                IsHitTestVisible="{Binding IsInspectorCollapsed}"
+                                Spacing="14" Margin="0,12,0,0" HorizontalAlignment="Center">
                         <Button Classes="rail-btn" Command="{Binding ToggleInspectorCommand}"
+                                AutomationProperties.Name="ExpandInspector"
                                 ToolTip.Tip="{DynamicResource L.Inspector.Expand}">
                             <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="10" Height="10" />
                         </Button>
@@ -393,7 +400,10 @@
                                    TextAlignment="Center" />
                     </StackPanel>
 
-                    <Grid IsVisible="{Binding !IsInspectorCollapsed}" RowDefinitions="Auto,Auto,Auto,*">
+                    <Grid Classes="insp-body"
+                          Opacity="{Binding !IsInspectorCollapsed, Converter={StaticResource BoolToOpacity}}"
+                          IsHitTestVisible="{Binding !IsInspectorCollapsed}"
+                          RowDefinitions="Auto,Auto,Auto,*">
                         <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
                                 Padding="14,14,14,10">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -413,6 +423,7 @@
                                 </StackPanel>
                                 <Button Grid.Column="1" Classes="rail-btn"
                                         Command="{Binding ToggleInspectorCommand}"
+                                        AutomationProperties.Name="ToggleInspector"
                                         ToolTip.Tip="{DynamicResource L.Inspector.Collapse}"
                                         VerticalAlignment="Top">
                                     <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="10" Height="10" />
@@ -551,8 +562,10 @@
         </Border>
 
         <!-- ==================== 任务队列弹窗 ==================== -->
-        <Grid Grid.RowSpan="3" IsVisible="{Binding IsQueueOpen}" Background="#A606080C">
-            <Border Classes="modal" HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
+        <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsQueueOpen}"
+              Background="#A606080C">
+            <Border Classes="modal" Classes.modal-visible="{Binding IsQueueOpen}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
                 <Grid RowDefinitions="Auto,*">
                     <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
@@ -706,9 +719,10 @@
         </Grid>
 
         <!-- ==================== 首选项弹窗 ==================== -->
-        <Grid Grid.RowSpan="3" IsVisible="{Binding IsPreferencesOpen}" Background="#A606080C">
-            <Border Classes="modal" Width="720" MaxHeight="540" HorizontalAlignment="Center"
-                    VerticalAlignment="Center" ClipToBounds="True">
+        <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsPreferencesOpen}"
+              Background="#A606080C">
+            <Border Classes="modal" Classes.modal-visible="{Binding IsPreferencesOpen}" Width="720" MaxHeight="540"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
