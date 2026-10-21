@@ -662,7 +662,7 @@ public interface IDialogService
 - Fluent 默认交互画刷（`ButtonBackgroundPointerOver`、`SystemControlHighlightList*`、`TextControlBackgroundPointerOver`、`ComboBoxBackgroundPointerOver`）已在 `App.axaml` 重定向为项目色板；新增控件前先确认是否命中这些键。
 - 弹窗与遮罩 MUST 用类驱动而非 `IsVisible`：`Border.modal` 默认 `Opacity=0` + `scale(0.96)`，外层 `Grid.overlay` 默认 `Opacity=0` + `IsHitTestVisible=False`；打开时绑 `Classes.modal-visible` / `Classes.overlay-visible`，关闭即移除。**禁止**把 `IsVisible` 与过渡混用——`IsVisible=False` 会直接从可视树移除，过渡没有播放机会。
 - 参数面板伸缩：外层 `Border.inspector` 用 `DoubleTransition Property="Width"`，rail / body 两态 MUST 用 `Opacity` + `IsHitTestVisible` 双向绑定（`IsInspectorCollapsed` / `!IsInspectorCollapsed`）而非 `IsVisible`，否则宽度过渡时内容会瞬间消失。
-- 窗口最大化 / 最小化 / 恢复：内容根 `Grid.root-content`（`Name="RootContent"`）用 `TransformOperationsTransition RenderTransform` + `DoubleTransition Opacity` 做 `scale(0.985)→scale(1)` 回弹；最小化 MUST 先播 `scale(0.985)` + `Opacity=0` 并 `await Task.Delay(110)` 再设 `WindowState.Minimized`；恢复路径 MUST 在 `RootContent.Opacity < 0.01` 时兜底复位为 `scale(1)` + `Opacity=1`，否则内容会永久不可见。
+- 窗口最大化 / 最小化 / 恢复：动画 MUST 作用于**带背景的最外层** `Border.root-content`（`Name="RootFrame"`，即 `Window.Content` 根节点），MUST NOT 只作用于内层 `Grid`——否则缩放时外框与背景纹丝不动，只有内容在动；用 `TransformOperationsTransition RenderTransform` + `DoubleTransition Opacity` 做 `scale(0.985)→scale(1)` 回弹，`RenderTransformOrigin` MUST 写 `50%,50%`（写 `0.5,0.5` 会被当作**绝对像素**，表现为从左上角抖动）；最小化 MUST 先播 `scale(0.985)` + `Opacity=0` 并 `await Task.Delay(110)` 再设 `WindowState.Minimized`；恢复路径 MUST 在 `RootFrame.Opacity < 0.01` 时兜底复位为 `scale(1)` + `Opacity=1`，否则内容会永久不可见。
 
 ---
 
@@ -876,9 +876,12 @@ AI 在生成或修改代码时 MUST 遵守：
 | 截取片段用 `-c copy`，目标 1.5s 实际输出 2.5s，或报 `Invalid audio stream` | `-c copy` 从最近关键帧起切，且不校验目标容器音频兼容性 | 片段截取 MUST 按目标设置重新编码，`-ss` 放在 `-i` 之前并配 `-t` |
 | 原视频 1920×1080，片段却被转成 1280×720 | 片段步骤直接复用了转码节的 `VideoTranscodeSettings`，`scale`/`crop`/`-r` 一并生效 | 片段复制设置时清空 `TargetWidth`/`TargetHeight`/`ScaleFilter`/`CropFilter`/`FrameRate`（`MediaJobPlanner.ForSegment`，见 11.5） |
 | 片段输入 `90` 变成 `2160:00:00` | `TimeSpan.TryParse("90")` 把纯数字当「90 天」，且 `1:30` 被当成 1 小时 30 分 | 时间码解析先走冒号分段与纯数字秒，`TimeSpan.TryParse` 只作最后兜底（见 11.7） |
+| 最小化/恢复时只有内容在缩放，带背景的外框不动 | 动画加在内层 `Grid` 上，而背景画在根 `Border` 上 | 动画 MUST 加在 `Window.Content` 根 `Border.root-content` 上（见 11.9） |
+| 缩放动画从左上角开始抖动，而不是中心缩放 | `RenderTransformOrigin="0.5,0.5"` 被解析成**绝对像素** (0.5,0.5) | 相对原点 MUST 写百分比：`RenderTransformOrigin="50%,50%"` |
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。
 > Windows 截图验收链路的完整根因分层与可复用脚本见 `.ai/troubleshooting/windows-ui-screenshot-pipeline.md`。
+> 窗口状态与弹窗动效的实现与验证过程见 `.ai/troubleshooting/avalonia-window-transitions.md`。
 
 ### 18.2 提交前自检清单
 

@@ -1297,7 +1297,7 @@
             </Setter>
         </Style>
 
-        <Style Selector="Grid.root-content">
+        <Style Selector="Border.root-content">
             <Setter Property="Transitions">
                 <Transitions>
                     <DoubleTransition Property="Opacity" Duration="0:0:0.18" Easing="CubicEaseOut" />

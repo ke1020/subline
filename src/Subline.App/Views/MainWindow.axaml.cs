@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
@@ -370,7 +370,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (this.FindControl<Grid>("RootContent") is not { } content)
+        if (this.FindControl<Border>("RootFrame") is not { } content)
         {
             return;
         }
@@ -410,7 +410,7 @@ public partial class MainWindow : Window
 
         try
         {
-            if (this.FindControl<Grid>("RootContent") is { } content)
+            if (this.FindControl<Border>("RootFrame") is { } content)
             {
                 content.RenderTransform = TransformOperations.Parse("scale(0.985)");
                 content.Opacity = 0;

@@ -99,9 +99,9 @@
         </DataTemplate>
     </Window.DataTemplates>
 
-    <Border Name="RootFrame" Background="{DynamicResource BgBrush}" CornerRadius="12" ClipToBounds="True">
-    <Grid Name="RootContent" Classes="root-content" RenderTransformOrigin="0.5,0.5"
-          RowDefinitions="46,*,38">
+    <Border Name="RootFrame" Classes="root-content" Background="{DynamicResource BgBrush}"
+            CornerRadius="12" ClipToBounds="True" RenderTransformOrigin="50%,50%">
+    <Grid RowDefinitions="46,*,38">
 
         <!-- ==================== 标题栏 ==================== -->
         <Border Grid.Row="0" Classes="titlebar" PointerPressed="TitleBar_PointerPressed">
