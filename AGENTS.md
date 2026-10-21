@@ -666,6 +666,18 @@ public interface IDialogService
 - 左侧边栏同样分两态：展开 `178`（图标 + 文案 + 计数徽标，`Grid.side-body`）与收起 `56`（仅图标 rail，`Grid.side-rail`，按钮用 `Button.side-icon` 40×32 + `ToolTip`），宽度由 `SidebarWidth` 驱动并经 `Border.sidebar` 的 `DoubleTransition` 过渡；顶栏「批量任务」左侧的 `Icon.Navigation` 按钮（`AutomationProperties.Name="ToggleSidebar"`）负责切换。收起态 MUST 保留全部 7 个入口（4 类型 + 模型/首选项/日志）且可点击，禁止只做视觉隐藏。
 - 窗口最大化 / 最小化 / 恢复：动画 MUST 作用于**带背景的最外层** `Border.root-content`（`Name="RootFrame"`，即 `Window.Content` 根节点），MUST NOT 只作用于内层 `Grid`——否则缩放时外框与背景纹丝不动，只有内容在动；用 `TransformOperationsTransition RenderTransform` + `DoubleTransition Opacity` 做 `scale(0.985)→scale(1)` 回弹，`RenderTransformOrigin` MUST 写 `50%,50%`（写 `0.5,0.5` 会被当作**绝对像素**，表现为从左上角抖动）；最小化 MUST 先播 `scale(0.985)` + `Opacity=0` 并 `await Task.Delay(110)` 再设 `WindowState.Minimized`；恢复路径 MUST 在 `RootFrame.Opacity < 0.01` 时兜底复位为 `scale(1)` + `Opacity=1`，否则内容会永久不可见。
 
+### 11.10 模型下载与安装（Subline 项目约定）
+
+- 模型清单唯一真源是 `Subline.Ai.Models.ModelCatalog`（`ModelDescriptor` 记录：Id/名称/优先级/原生/量化/语言/尺寸/URL/容器）。UI MUST 从 `IModelInstaller` + `ModelCatalog` 读取，MUST NOT 在 XAML/ViewModel 里硬编码模型名或下载地址。
+- 安装根目录 `%AppData%/Subline/models/<ModelId>`；下载缓存 `models/.downloads/<FileName>`，传输中为 `.part`（续传）；解压暂存 `models/.downloads/staging/<Id>-<guid>`。安装判定 = 目录存在且递归含 `*.onnx`。
+- **不引入压缩库**：本机 NuGet 全局包目录不可写（新建目录被拒），`SharpCompress 0.50.7` / `SharpZipLib 1.4.2` 均无法安装，能装的 `0.30.1` 会引入 NU1902 漏洞告警。tar.bz2 MUST 调用系统 bsdtar（`C:\Windows\System32\tar.exe`，已验证 `tar -xjf` 支持 bz2），zip MUST 用 `System.IO.Compression.ZipFile`。
+- 解压 MUST 先落到专属 staging，逐条目校验目标路径包含在 staging 内（防 `../` 越界），再若 staging 只有单一顶层目录则上提一层，最后 `Directory.Move` 到安装目录；失败/取消 MUST 清理 staging 与半成品。
+- 下载 MUST 支持 `Range` 续传（`.part` 累积）、`CancellationToken` 取消、失败后保留/删除策略明确；进度经 `IProgress<ModelInstallProgress>` 回传并按 ≥120ms 节流，阶段为 `Downloading → Extracting → Completed`。
+- **写盘释放顺序**：网络流写入的 `FileStream` MUST 在 `File.Move` 之前 Dispose。禁止用声明式 `await using var`（释放点在整个语句块末尾），MUST 用显式嵌套 `await using (...) { ... }` 块。
+- 代理唯一入口是 `Subline.Core.Options.NetworkOptions`（`ProxyEnabled` / `ProxyUrl`）+ `Subline.Ai.ProxyFactory`；`ModelInstaller` 自建 `HttpClient` 与 `AddHttpClient<ILlmClient>` 的 PrimaryHandler 都经 `ProxyFactory.CreateHandler` 装配。UI 入口在首选项「通用」页底部的「网络代理」区（`ProxyEnabled` / `ProxyUrlText` / `ProxyStatusText`），MUST NOT 在下载器内部各自 new `WebProxy`。
+- 代理地址 MUST 校验为绝对 `http`/`https` URI 后才能生效；非法时界面提示且回落到直连。保存走 `AppSettings.ProxyEnabled` / `ProxyUrl` 并经 `ISettingsStore.Save()` 落盘。
+- 模型弹窗的操作按钮随状态切换（下载 / 取消 / 删除 / 重试），取消态 MUST 保持可点击；运行设备 `ComboBox` 仅在该模型已安装时启用。
+
 ---
 
 ## 12. 自定义控件
@@ -884,6 +896,9 @@ AI 在生成或修改代码时 MUST 遵守：
 | `Border.model-card` 样式重复定义，前者被后者覆盖 | 新增样式时未检查同名选择器 | 新增/修改样式前 MUST grep 选择器，同名只保留一处 |
 | 参数面板文件名过长时不省略、溢出压到右侧按钮 | 横向 `StackPanel` 按无限宽测量子元素，`TextTrimming` 永远不触发 | 需要省略号的「图标 + 文本」行 MUST 用 `Grid ColumnDefinitions="Auto,*"`，文本放 `*` 列并设 `TextTrimming="CharacterEllipsis"` |
 | 侧栏折叠用 `IsVisible` 切换后宽度过渡不播放、内容瞬间消失 | `IsVisible=False` 会把元素移出可视树，过渡没有机会执行 | 侧栏 MUST 用展开/收起两套形态 + `Opacity`/`IsHitTestVisible` 双向绑定，外层 `Border.sidebar` 只做 `Width` 过渡（见 11.9） |
+| 下载完成后 `File.Move` 报「文件正被另一进程使用」 | 声明式 `await using var` 的释放发生在整个语句块结束之后，Move 时 FileStream 仍持有句柄 | 写盘 MUST 用显式 `await using (...) { ... }` 块，块外再 Move（见 11.10） |
+| 装库时 `dotnet add package` 报 `Access to the path .../.nuget/packages/... is denied` | 该环境 NuGet 全局包目录不允许新建目录 | 不引入新压缩库：tar.bz2 用系统 bsdtar、zip 用 `ZipFile`；也不得退回到会触发 NU1902 的旧版本（见 11.10） |
+| 模型包解压出多余子目录，或条目写出目标目录 | 压缩包内可能带顶层目录，条目名可能是 `../` | 解压到专属 staging，逐条目做包含性校验，再上提单根目录后整体 Move（见 11.10） |
 
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。

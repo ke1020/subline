@@ -10,5 +10,9 @@ public sealed class AppSettings
 
     public string? PreferencesTab { get; set; }
 
+    public bool ProxyEnabled { get; set; }
+
+    public string? ProxyUrl { get; set; }
+
     public Dictionary<string, List<string>> SectionOrder { get; set; } = new();
 }

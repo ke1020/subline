@@ -60,20 +60,25 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:LocalModelViewModel">
                                     <Border Classes="model-card" Margin="0,0,0,8">
-                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto"
                                               RowSpacing="9" ColumnSpacing="10">
                                             <StackPanel Spacing="4">
                                                 <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <Border Classes="model-chip">
+                                                        <TextBlock Text="{Binding Priority}" />
+                                                    </Border>
                                                     <TextBlock Text="{Binding Name}" FontSize="12.5"
                                                                FontWeight="Medium" VerticalAlignment="Center" />
                                                     <Border Classes="model-chip">
                                                         <TextBlock Text="{Binding KindText}" />
                                                     </Border>
+                                                    <TextBlock Text="{Binding QuantizationText}" FontSize="10"
+                                                               Classes="dim2" VerticalAlignment="Center" />
                                                 </StackPanel>
                                                 <StackPanel Orientation="Horizontal" Spacing="12">
-                                                    <TextBlock Text="{Binding SizeText}" FontSize="10.5"
+                                                    <TextBlock Text="{Binding Languages}" FontSize="10.5"
                                                                Classes="dim2" />
-                                                    <TextBlock Text="{Binding MemoryText}" FontSize="10.5"
+                                                    <TextBlock Text="{Binding SizeText}" FontSize="10.5"
                                                                Classes="dim2" />
                                                 </StackPanel>
                                             </StackPanel>
@@ -92,9 +97,13 @@
                                                              Minimum="0" Maximum="100"
                                                              Value="{Binding Progress, Mode=OneWay}"
                                                              VerticalAlignment="Center" />
-                                                <TextBlock Grid.Column="1" Text="{Binding ProgressText}"
-                                                           FontSize="10" Classes="dim2"
-                                                           VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                            VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding ProgressText}" FontSize="10"
+                                                               Classes="dim2" />
+                                                    <TextBlock Text="{Binding PercentText}" FontSize="10"
+                                                               Classes="dim2" />
+                                                </StackPanel>
                                             </Grid>
 
                                             <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal"
@@ -102,11 +111,11 @@
                                                 <ComboBox Classes="param" Width="88"
                                                           ItemsSource="{Binding DeviceOptions}"
                                                           SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
-                                                          IsEnabled="{Binding IsLoaded}"
+                                                          IsEnabled="{Binding IsInstalled}"
                                                           ToolTip.Tip="{Binding DeviceLabel}" />
                                                 <Button Classes="btn sm" Content="{Binding ActionText}"
                                                         Command="{Binding ToggleCommand}"
-                                                        IsEnabled="{Binding CanToggle}" Width="72" />
+                                                        Width="72" />
                                             </StackPanel>
                                         </Grid>
                                     </Border>

@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Subline.Ai.Models;
 using Subline.Localization;
+using Subline.Services;
 
 namespace Subline.ViewModels;
 
@@ -15,26 +17,28 @@ public enum ModelsTab
 public sealed partial class ModelsViewModel : ObservableObject
 {
     private readonly Localizer _localizer;
+    private readonly IModelInstaller _installer;
+    private readonly IUiDispatcher _dispatcher;
     private readonly Action<string> _notify;
     private readonly Action _close;
 
-    public ModelsViewModel(Localizer localizer, Action<string> notify, Action close)
+    private int _installedCount;
+    private long _installedBytes;
+
+    public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
+        Action<string> notify, Action close)
     {
+        _installer = installer;
         _localizer = localizer;
+        _dispatcher = dispatcher;
         _notify = notify;
         _close = close;
 
-        LocalModels = new ObservableCollection<LocalModelViewModel>
-        {
-            new("Faster-Whisper large-v3", "Models.Kind.Asr", "3.1 GB", "4.6 GB",
-                LocalModelState.Loaded, localizer, notify),
-            new("Qwen2.5-14B-Instruct", "Models.Kind.Proofread", "8.2 GB", "11.4 GB",
-                LocalModelState.Downloaded, localizer, notify),
-            new("Qwen2.5-14B-Instruct", "Models.Kind.Translate", "8.2 GB", "11.4 GB",
-                LocalModelState.Downloading, localizer, notify),
-            new("CosyVoice2-0.5B", "Models.Kind.Tts", "1.4 GB", "2.2 GB",
-                LocalModelState.NotDownloaded, localizer, notify)
-        };
+        LocalModels = new ObservableCollection<LocalModelViewModel>(
+            ModelCatalog.All.Select(model =>
+                new LocalModelViewModel(model, installer, localizer, dispatcher, notify,
+                    RefreshStates)));
+        RefreshStateCounters();
 
         ApiProviders = new ObservableCollection<ApiProviderViewModel>
         {
@@ -66,7 +70,7 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public string ApiTabText => _localizer.Get("Models.Tab.Api");
 
-    public string LocalHint => _localizer.Get("Models.Local.Hint");
+    public string LocalHint => _localizer.Format("Models.Local.Hint", _installer.ModelsRoot);
 
     public string ApiHint => _localizer.Get("Models.Api.Hint");
 
@@ -80,7 +84,8 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public string TestText => _localizer.Get("Models.Api.Test");
 
-    public string StorageText => _localizer.Format("Models.Local.Storage", "9.4 GB");
+    public string StorageText => _localizer.Format("Models.Local.Storage", _installedCount,
+        FormatSize(_installedBytes));
 
     [RelayCommand]
     private void SelectTab(string? key)
@@ -88,6 +93,23 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     [RelayCommand]
     private void Close() => _close();
+
+    public void RefreshStates()
+    {
+        foreach (var model in LocalModels)
+        {
+            model.RefreshState();
+        }
+
+        RefreshStateCounters();
+        OnPropertyChanged(nameof(StorageText));
+    }
+
+    private void RefreshStateCounters()
+    {
+        _installedCount = LocalModels.Count(m => m.IsInstalled);
+        _installedBytes = _installer.GetInstalledSize();
+    }
 
     public void NotifyLanguageChanged()
     {
@@ -114,14 +136,22 @@ public sealed partial class ModelsViewModel : ObservableObject
             provider.NotifyLanguageChanged();
         }
     }
+
+    internal static string FormatSize(long bytes) => bytes switch
+    {
+        >= 1024L * 1024L * 1024L => $"{bytes / 1024d / 1024d / 1024d:0.0} GB",
+        >= 1024L * 1024L => $"{bytes / 1024d / 1024d:0.##} MB",
+        >= 1024L => $"{bytes / 1024d:0.#} KB",
+        _ => $"{bytes} B"
+    };
 }
 
 public enum LocalModelState
 {
-    Loaded,
-    Downloaded,
-    NotDownloaded,
-    Downloading
+    NotInstalled,
+    Downloading,
+    Installed,
+    Failed
 }
 
 public sealed partial class LocalModelViewModel : ObservableObject
@@ -129,108 +159,208 @@ public sealed partial class LocalModelViewModel : ObservableObject
     private static readonly IBrush OkBrush = new SolidColorBrush(Color.Parse("#3DDC97"));
     private static readonly IBrush IdleBrush = new SolidColorBrush(Color.Parse("#8B93A4"));
     private static readonly IBrush AccentBrush = new SolidColorBrush(Color.Parse("#5B8CFF"));
+    private static readonly IBrush WarnBrush = new SolidColorBrush(Color.Parse("#F5B942"));
 
+    private readonly ModelDescriptor _descriptor;
+    private readonly IModelInstaller _installer;
     private readonly Localizer _localizer;
+    private readonly IUiDispatcher _dispatcher;
     private readonly Action<string> _notify;
-    private readonly string _kindKey;
-    private readonly string _memory;
+    private readonly Action _onChanged;
 
-    public LocalModelViewModel(string name, string kindKey, string size, string memory,
-        LocalModelState state, Localizer localizer, Action<string> notify)
+    private CancellationTokenSource? _downloadCts;
+
+    public LocalModelViewModel(ModelDescriptor descriptor, IModelInstaller installer, Localizer localizer,
+        IUiDispatcher dispatcher, Action<string> notify, Action onChanged)
     {
-        Name = name;
-        _kindKey = kindKey;
-        SizeText = size;
-        _memory = memory;
-        _state = state;
-        _progress = state == LocalModelState.Downloading ? 42 : 0;
+        _descriptor = descriptor;
+        _installer = installer;
         _localizer = localizer;
+        _dispatcher = dispatcher;
         _notify = notify;
-        _selectedDevice = DeviceOptions[0];
+        _onChanged = onChanged;
+        _state = installer.IsInstalled(descriptor)
+            ? LocalModelState.Installed
+            : LocalModelState.NotInstalled;
+        _selectedDevice = DeviceOptions[2];
     }
 
-    public string Name { get; }
+    public ModelDescriptor Descriptor => _descriptor;
 
-    public string SizeText { get; }
+    public string Name => _descriptor.Name;
 
-    public System.Collections.Generic.IReadOnlyList<string> DeviceOptions { get; } =
-        new[] { "GPU 0", "GPU 1", "CPU" };
+    public string Priority => _descriptor.Priority;
 
-    public string KindText => _localizer.Get(_kindKey);
+    public string Languages => _descriptor.Languages;
+
+    public string QuantizationText => _descriptor.Quantization;
+
+    public string SizeText => ModelsViewModel.FormatSize(_descriptor.SizeBytes);
+
+    public IReadOnlyList<string> DeviceOptions { get; } = new[] { "GPU 0", "GPU 1", "CPU" };
+
+    public string KindText => _localizer.Get(_descriptor.IsStreaming
+        ? "Models.Kind.Streaming"
+        : "Models.Kind.Offline");
 
     public string DeviceLabel => _localizer.Get("Models.Local.Device");
 
     public string StatusText => State switch
     {
-        LocalModelState.Loaded => _localizer.Get("Models.Local.Loaded"),
-        LocalModelState.Downloaded => _localizer.Get("Models.Local.Ready"),
-        LocalModelState.Downloading => _localizer.Get("Models.Local.Downloading"),
-        _ => _localizer.Get("Models.Local.Missing")
+        LocalModelState.Installed => _localizer.Get("Models.State.Installed"),
+        LocalModelState.Downloading => _localizer.Get("Models.State.Downloading"),
+        LocalModelState.Failed => _localizer.Get("Models.State.Failed"),
+        _ => _localizer.Get("Models.State.NotInstalled")
     };
-
-    public string MemoryText => State == LocalModelState.Loaded
-        ? _localizer.Format("Models.Local.Memory", _memory)
-        : "—";
 
     public string ActionText => State switch
     {
-        LocalModelState.Loaded => _localizer.Get("Models.Local.Unload"),
-        LocalModelState.Downloaded => _localizer.Get("Models.Local.Load"),
-        LocalModelState.Downloading => _localizer.Get("Models.Local.Downloading"),
-        _ => _localizer.Get("Models.Local.Download")
+        LocalModelState.Downloading => _localizer.Get("Models.Action.Cancel"),
+        LocalModelState.Installed => _localizer.Get("Models.Action.Delete"),
+        LocalModelState.Failed => _localizer.Get("Models.Action.Retry"),
+        _ => _localizer.Get("Models.Action.Download")
     };
 
     public IBrush StateBrush => State switch
     {
-        LocalModelState.Loaded => OkBrush,
+        LocalModelState.Installed => OkBrush,
         LocalModelState.Downloading => AccentBrush,
+        LocalModelState.Failed => WarnBrush,
         _ => IdleBrush
     };
 
-    public bool IsLoaded => State == LocalModelState.Loaded;
+    public bool IsInstalled => State == LocalModelState.Installed;
 
     public bool IsDownloading => State == LocalModelState.Downloading;
 
-    public bool CanToggle => State != LocalModelState.Downloading;
+    public string ProgressText => IsExtracting
+        ? _localizer.Get("Models.Progress.Extracting")
+        : _localizer.Format("Models.Progress.Format", ModelsViewModel.FormatSize(ReceivedBytes),
+            ModelsViewModel.FormatSize(TotalBytes));
 
-    public string ProgressText => $"{(int)System.Math.Round(Progress)}%";
+    public string PercentText => $"{(int)Math.Round(Progress)}%";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
-    [NotifyPropertyChangedFor(nameof(MemoryText))]
     [NotifyPropertyChangedFor(nameof(ActionText))]
     [NotifyPropertyChangedFor(nameof(StateBrush))]
-    [NotifyPropertyChangedFor(nameof(IsLoaded))]
+    [NotifyPropertyChangedFor(nameof(IsInstalled))]
     [NotifyPropertyChangedFor(nameof(IsDownloading))]
-    [NotifyPropertyChangedFor(nameof(CanToggle))]
     private LocalModelState _state;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ProgressText))]
+    [NotifyPropertyChangedFor(nameof(PercentText))]
     private double _progress;
+
+    [ObservableProperty]
+    private long _receivedBytes;
+
+    [ObservableProperty]
+    private long _totalBytes;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressText))]
+    private bool _isExtracting;
 
     [ObservableProperty]
     private string _selectedDevice;
 
     [RelayCommand]
-    private void Toggle()
+    private async Task ToggleAsync()
     {
         switch (State)
         {
-            case LocalModelState.Loaded:
-                State = LocalModelState.Downloaded;
-                _notify(_localizer.Format("Models.Toast.Unloaded", Name));
-                break;
-            case LocalModelState.Downloaded:
-                State = LocalModelState.Loaded;
-                _notify(_localizer.Format("Models.Toast.Loaded", Name));
-                break;
-            case LocalModelState.NotDownloaded:
-                Progress = 42;
-                State = LocalModelState.Downloading;
-                _notify(_localizer.Format("Models.Toast.DownloadStarted", Name));
-                break;
+            case LocalModelState.Downloading:
+                _downloadCts?.Cancel();
+                return;
+            case LocalModelState.Installed:
+                await DeleteAsync().ConfigureAwait(true);
+                return;
         }
+
+        await DownloadAsync().ConfigureAwait(true);
+    }
+
+    private async Task DownloadAsync()
+    {
+        if (_downloadCts is not null)
+        {
+            return;
+        }
+
+        _downloadCts = new CancellationTokenSource();
+        IsExtracting = false;
+        Progress = 0;
+        ReceivedBytes = 0;
+        TotalBytes = _descriptor.SizeBytes;
+        State = LocalModelState.Downloading;
+        _notify(_localizer.Format("Models.Toast.DownloadStarted", Name));
+
+        var progress = new Progress<ModelInstallProgress>(value => _dispatcher.Post(() =>
+        {
+            ReceivedBytes = value.ReceivedBytes;
+            TotalBytes = value.TotalBytes > 0 ? value.TotalBytes : _descriptor.SizeBytes;
+            IsExtracting = value.Stage == ModelInstallStage.Extracting;
+            Progress = IsExtracting ? 100 : value.Percent;
+        }));
+
+        try
+        {
+            await _installer.InstallAsync(_descriptor, progress, _downloadCts.Token).ConfigureAwait(true);
+            State = LocalModelState.Installed;
+            Progress = 100;
+            _notify(_localizer.Format("Models.Toast.Downloaded", Name));
+        }
+        catch (OperationCanceledException)
+        {
+            State = LocalModelState.NotInstalled;
+            Progress = 0;
+            _notify(_localizer.Get("Models.Toast.Canceled"));
+        }
+        catch (Exception ex)
+        {
+            State = LocalModelState.Failed;
+            Progress = 0;
+            _notify(_localizer.Format("Models.Toast.DownloadFailed", Name, ex.Message));
+        }
+        finally
+        {
+            _downloadCts.Dispose();
+            _downloadCts = null;
+            IsExtracting = false;
+            RaiseStorageChanged();
+        }
+    }
+
+    private async Task DeleteAsync()
+    {
+        try
+        {
+            await _installer.DeleteAsync(_descriptor, CancellationToken.None).ConfigureAwait(true);
+            State = LocalModelState.NotInstalled;
+            Progress = 0;
+            _notify(_localizer.Format("Models.Toast.Deleted", Name));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _notify(_localizer.Format("Models.Toast.DeleteFailed", Name, ex.Message));
+        }
+        finally
+        {
+            RaiseStorageChanged();
+        }
+    }
+
+    public void RefreshState()
+    {
+        if (State == LocalModelState.Downloading)
+        {
+            return;
+        }
+
+        State = _installer.IsInstalled(_descriptor)
+            ? LocalModelState.Installed
+            : LocalModelState.NotInstalled;
     }
 
     public void NotifyLanguageChanged()
@@ -238,12 +368,12 @@ public sealed partial class LocalModelViewModel : ObservableObject
         OnPropertyChanged(nameof(KindText));
         OnPropertyChanged(nameof(DeviceLabel));
         OnPropertyChanged(nameof(StatusText));
-        OnPropertyChanged(nameof(MemoryText));
         OnPropertyChanged(nameof(ActionText));
+        OnPropertyChanged(nameof(ProgressText));
     }
-}
 
-public enum ApiProviderState
+    private void RaiseStorageChanged() => _onChanged();
+}public enum ApiProviderState
 {
     NotConfigured,
     Ready,

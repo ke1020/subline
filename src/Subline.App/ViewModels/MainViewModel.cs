@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Subline.Ai.Models;
 using Subline.Core;
 using Subline.Localization;
 using Subline.Media;
@@ -25,6 +26,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly FfmpegOptions _ffmpegOptions;
     private readonly IFFmpegLocator _ffmpegLocator;
     private readonly ISettingsStore _settings;
+    private readonly NetworkOptions _network;
+    private readonly IModelInstaller _modelInstaller;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
     private readonly List<BatchFileItemViewModel> _files = new();
@@ -122,12 +125,23 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private string _ffprobePathText = string.Empty;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProxyStatusText))]
+    [NotifyPropertyChangedFor(nameof(IsProxyInvalid))]
+    private bool _proxyEnabled;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProxyStatusText))]
+    [NotifyPropertyChangedFor(nameof(IsProxyInvalid))]
+    private string _proxyUrlText = string.Empty;
+
     private FfmpegStatus _ffmpegStatus = FfmpegStatus.NotChecked;
     private string? _ffmpegVersion;
 
     public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe,
         IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
-        Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings)
+        Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
+        NetworkOptions network, IModelInstaller modelInstaller)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -138,6 +152,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ffmpegOptions = ffmpegOptions;
         _ffmpegLocator = ffmpegLocator;
         _settings = settings;
+        _network = network;
+        _modelInstaller = modelInstaller;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
 
@@ -149,6 +165,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _ffmpegPathText = settings.Current.FfmpegPath ?? string.Empty;
         _ffprobePathText = settings.Current.FfprobePath ?? string.Empty;
+        _proxyEnabled = settings.Current.ProxyEnabled;
+        _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
         _activePreferencesTab = settings.Current.PreferencesTab == "video"
             ? PreferencesTab.Video
             : PreferencesTab.General;
@@ -163,7 +181,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Video, "Pref.Tab.Video",
             Localize, SelectPreferencesTab));
 
-        Models = new ModelsViewModel(_localizer, ShowToast, () => IsModelsOpen = false);
+        Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher, ShowToast,
+            () => IsModelsOpen = false);
 
         SyncLanguageOptions();
         SyncPreferencesTabs();
@@ -212,6 +231,41 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsFfmpegStatusIdle => _ffmpegStatus is FfmpegStatus.NotChecked or FfmpegStatus.Detecting;
 
     public bool IsFfmpegDetecting => _ffmpegStatus == FfmpegStatus.Detecting;
+
+    public bool IsProxyInvalid => ProxyEnabled && !string.IsNullOrWhiteSpace(ProxyUrlText)
+        && !TryParseProxyUrl(ProxyUrlText, out _);
+
+    public string ProxyStatusText
+    {
+        get
+        {
+            if (!ProxyEnabled)
+            {
+                return Localize("Pref.Network.Off");
+            }
+
+            if (string.IsNullOrWhiteSpace(ProxyUrlText))
+            {
+                return Localize("Pref.Network.Empty");
+            }
+
+            return TryParseProxyUrl(ProxyUrlText, out _)
+                ? Localize("Pref.Network.On", ProxyUrlText.Trim())
+                : Localize("Pref.Network.Invalid");
+        }
+    }
+
+    private static bool TryParseProxyUrl(string? text, out Uri? uri)
+    {
+        uri = null;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        return Uri.TryCreate(text.Trim(), UriKind.Absolute, out uri)
+               && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps);
+    }
 
     public string Localize(string key) => _localizer.Get(key);
 
@@ -1134,7 +1188,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     };
 
     [RelayCommand]
-    private void ShowModels() => IsModelsOpen = true;
+    private void ShowModels()
+    {
+        Models.RefreshStates();
+        IsModelsOpen = true;
+    }
 
     [RelayCommand]
     private void ShowLogs() => ShowToast(Localize("Toast.Logs"));
@@ -1143,6 +1201,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void OpenPreferences()
     {
         PersistFfmpegPaths();
+        ApplyProxySettings();
         SyncLanguageOptions();
         SyncPreferencesTabs();
         IsPreferencesOpen = true;
@@ -1152,6 +1211,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void ClosePreferences()
     {
         PersistFfmpegPaths();
+        ApplyProxySettings();
         IsPreferencesOpen = false;
     }
 
@@ -1260,6 +1320,32 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private static string? NormalizePath(string? path) =>
         string.IsNullOrWhiteSpace(path) ? null : path.Trim();
 
+    partial void OnProxyEnabledChanged(bool value) => ApplyProxySettings();
+
+    partial void OnProxyUrlTextChanged(string value) => ApplyProxySettings(persist: false);
+
+    private void ApplyProxySettings(bool persist = true)
+    {
+        var url = NormalizePath(ProxyUrlText);
+
+        _network.ProxyEnabled = ProxyEnabled;
+        _network.ProxyUrl = url;
+
+        if (!persist)
+        {
+            return;
+        }
+
+        if (_settings.Current.ProxyEnabled == ProxyEnabled && _settings.Current.ProxyUrl == url)
+        {
+            return;
+        }
+
+        _settings.Current.ProxyEnabled = ProxyEnabled;
+        _settings.Current.ProxyUrl = url;
+        _settings.Save();
+    }
+
     private void NotifyFfmpegStatus()
     {
         OnPropertyChanged(nameof(FfmpegStatusText));
@@ -1304,6 +1390,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         Models.NotifyLanguageChanged();
+        OnPropertyChanged(nameof(ProxyStatusText));
+        OnPropertyChanged(nameof(IsProxyInvalid));
 
         foreach (var file in _files)
         {

@@ -35,7 +35,11 @@ public partial class App : Application
             options.FfmpegPath = settings.Current.FfmpegPath;
             options.FfprobePath = settings.Current.FfprobePath;
         });
-        services.AddSublineAi();
+        services.AddSublineAi(configureNetwork: options =>
+        {
+            options.ProxyEnabled = settings.Current.ProxyEnabled;
+            options.ProxyUrl = settings.Current.ProxyUrl;
+        });
 
         services.AddSingleton<Localizer>();
         services.AddSingleton<MainViewModel>();
