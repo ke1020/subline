@@ -658,6 +658,8 @@ public interface IDialogService
 - 动效 MUST 用 `Transitions`（`BrushTransition` / `DoubleTransition` / `TransformOperationsTransition`）实现，时长统一 0.15–0.20s 并带 `Easing="CubicEaseOut"`；MUST NOT 在 code-behind 用计时器逐帧改属性，也 MUST NOT 用 `Style.Animations` 做列表行入场——列表一旦 `RefreshQueue` / 重建，动画会对**所有**行重播，表现为整表闪动，必须改用元素级 `Transitions`。
 - Toast MUST 用 `Classes.toast-visible="{Binding IsToastVisible}"` 驱动（样式默认 `Opacity=0` + `RenderTransform=translateY(10px)`，`.toast-visible` 置为 `Opacity=1` + `translateY(0px)`），实现上滑淡入淡出；MUST NOT 用 `IsVisible` 切换，否则失去过渡且会遮挡命中区域（同时 MUST 保留 `IsHitTestVisible=False`）。
 - `TextBox` 文本垂直居中 MUST 同时设置 `VerticalContentAlignment=Center`；仅有 `TextAlignment=Center` 只影响水平方向。
+- 需要背景过渡（`BrushTransition Property="Background"`）的控件，静止态透明背景 MUST 用 `ClearBrush`（`#00000000`）；`Transparent` 是白色透明，插值中途会闪亮灰（详见 §18.1）。
+- Fluent 默认交互画刷（`ButtonBackgroundPointerOver`、`SystemControlHighlightList*`、`TextControlBackgroundPointerOver`、`ComboBoxBackgroundPointerOver`）已在 `App.axaml` 重定向为项目色板；新增控件前先确认是否命中这些键。
 
 ---
 
@@ -851,6 +853,7 @@ AI 在生成或修改代码时 MUST 遵守：
 | `Render` 里新建 `Geometry`/`Brush` | 缓存为静态字段或资源 |
 | 用 `✕`/`↑`/`▣` 等 Unicode 符号或字体图标充当图标 | 使用 `Styles/Icons.axaml` 的 `Icon.*` 资源 + `PathIcon`（见 11.1） |
 | 调试日志、临时脚本、导出文件散落在源码目录或系统临时目录 | 统一写入项目根 `.tmp/`，`.gitignore` 忽略 |
+| hover 时闪出一层亮灰（取色约 `#414245`）| `Transparent` 实为 `#00FFFFFF`（白色透明），`BrushTransition` 逐通道插值会经过「半透明白」，叠在 `#0B0D11` 上混合成亮灰 | 静止态透明背景 MUST 用 `ClearBrush`（`#00000000`），MUST NOT 用 `Transparent` 参与背景过渡 |
 | 把 `.tmp/` 当运行时数据目录 | 运行时数据走平台应用数据目录，`.tmp/` 只放调试/测试产物 |
 | 用 11.x 的 `e.Data` / `DataFormats.Files` 取拖放文件 | Avalonia 12 改用 `e.DataTransfer` + `DataFormat.File` + `TryGetFiles()` |
 | 用指针坐标判断「是否离开窗口」来隐藏拖拽遮罩 | 拖拽被取消时指针仍在窗口内，遮罩会残留；用延迟隐藏定时器 + `Drop`/`Deactivated` 兜底 |

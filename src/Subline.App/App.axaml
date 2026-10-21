@@ -19,6 +19,17 @@
             <conv:BatchFileIconConverter x:Key="FileTypeIcon" />
             <conv:BoolToOpacityConverter x:Key="BoolToOpacity" />
 
+            <SolidColorBrush x:Key="ClearBrush" Color="#00000000" />
+            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#171B22" />
+            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1D222B" />
+            <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#171B22" />
+            <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#1D222B" />
+            <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#34508F" />
+            <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#34508F" />
+            <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#34508F" />
+            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#171B22" />
+            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#171B22" />
+            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#171B22" />
             <SolidColorBrush x:Key="BgBrush" Color="#0B0D11" />
             <SolidColorBrush x:Key="PanelBrush" Color="#12151B" />
             <SolidColorBrush x:Key="Panel2Brush" Color="#171B22" />
@@ -45,7 +56,7 @@
             <SolidColorBrush x:Key="MonoBrush" Color="#9AA3B2" />
 
             <ControlTheme x:Key="CompactCheckBoxTheme" TargetType="CheckBox">
-                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Background" Value="{StaticResource ClearBrush}" />
                 <Setter Property="Template">
                     <ControlTemplate>
                         <StackPanel Orientation="Horizontal" Spacing="8" Background="Transparent">
@@ -86,9 +97,7 @@
         <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Transitions">
                 <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.18" Easing="CubicEaseOut" />
-                    <BrushTransition Property="TextElement.Foreground" Duration="0:0:0.18" Easing="CubicEaseOut" />
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
                 </Transitions>
             </Setter>
         </Style>
@@ -142,7 +151,7 @@
         </Style>
 
         <Style Selector="Button.tb-btn">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
@@ -157,7 +166,7 @@
         </Style>
 
         <Style Selector="Button.win-btn">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="Width" Value="38" />
@@ -175,7 +184,7 @@
         </Style>
 
         <Style Selector="Button.step">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,8" />
             <Setter Property="CornerRadius" Value="8" />
@@ -204,7 +213,7 @@
             <Setter Property="CornerRadius" Value="11" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
@@ -247,7 +256,7 @@
         </Style>
 
         <Style Selector="Button.side-item">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,8" />
             <Setter Property="CornerRadius" Value="8" />
@@ -302,7 +311,7 @@
         </Style>
 
         <Style Selector="Button.btn.ghost">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
         </Style>
 
         <Style Selector="Button.btn.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -365,7 +374,7 @@
         </Style>
 
         <Style Selector="Button.seg">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="CornerRadius" Value="6" />
@@ -376,7 +385,7 @@
         </Style>
 
         <Style Selector="Button.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
@@ -623,7 +632,7 @@
         </Style>
 
         <Style Selector="ListBox.model-list">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
         </Style>
@@ -652,7 +661,7 @@
         </Style>
 
         <Style Selector="ScrollViewer">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
         </Style>
 
         <!-- ==================== 批量工作台 ==================== -->
@@ -664,7 +673,7 @@
         </Style>
 
         <Style Selector="Button.side-btn">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="10,8" />
@@ -709,7 +718,7 @@
         </Style>
 
         <Style Selector="Button.side-action">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="10,7" />
@@ -725,7 +734,7 @@
         </Style>
 
         <Style Selector="Button.lang-row">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
@@ -748,7 +757,7 @@
         </Style>
 
         <Style Selector="Button.pref-tab">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="10,8" />
@@ -792,24 +801,15 @@
         </Style>
 
         <Style Selector="ListBox.task-list">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled" />
             <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
         </Style>
 
-        <Style Selector="ListBox.task-list > ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.18" Easing="CubicEaseOut" />
-                </Transitions>
-            </Setter>
-        </Style>
-
         <Style Selector="ListBox.task-list > ListBoxItem">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="9" />
@@ -1028,9 +1028,10 @@
             <Setter Property="Cursor" Value="SizeNorthSouth" />
             <Setter Property="Padding" Value="3,2" />
             <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="Transitions">
                 <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
                 </Transitions>
             </Setter>
         </Style>
@@ -1142,7 +1143,7 @@
         </Style>
 
         <Style Selector="Button.sb-mini">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -1151,7 +1152,7 @@
         </Style>
 
         <Style Selector="Button.sb-mini:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
         </Style>
 
         <Style Selector="Button.mb-start">
@@ -1257,18 +1258,12 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="CornerRadius" Value="9" />
             <Setter Property="Padding" Value="10,8" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Transitions">
-                <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
-                    <BrushTransition Property="BorderBrush" Duration="0:0:0.18" Easing="CubicEaseOut" />
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.2" Easing="CubicEaseOut" />
-                </Transitions>
-            </Setter>
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
         </Style>
 
         <Style Selector="Border.q-row:pointerover">
             <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         </Style>
 
         <Style Selector="Border.q-row.running">
@@ -1332,13 +1327,13 @@
             <Setter Property="Width" Value="18" />
             <Setter Property="Height" Value="22" />
             <Setter Property="CornerRadius" Value="5" />
-            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource Dim2Brush}" />
             <Setter Property="Cursor" Value="SizeAll" />
             <Setter Property="Transitions">
                 <Transitions>
-                    <BrushTransition Property="Background" Duration="0:0:0.18" Easing="CubicEaseOut" />
-                    <BrushTransition Property="TextElement.Foreground" Duration="0:0:0.18" Easing="CubicEaseOut" />
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                    <BrushTransition Property="TextElement.Foreground" Duration="0:0:0.14" />
                 </Transitions>
             </Setter>
         </Style>
