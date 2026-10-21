@@ -106,6 +106,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _isPreferencesOpen;
 
     [ObservableProperty]
+    private bool _isModelsOpen;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneralTabActive))]
     [NotifyPropertyChangedFor(nameof(IsVideoTabActive))]
     private PreferencesTab _activePreferencesTab = PreferencesTab.General;
@@ -157,6 +160,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Video, "Pref.Tab.Video",
             Localize, SelectPreferencesTab));
 
+        Models = new ModelsViewModel(_localizer, ShowToast, () => IsModelsOpen = false);
+
         SyncLanguageOptions();
         SyncPreferencesTabs();
 
@@ -182,6 +187,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<LanguageOptionViewModel> LanguageOptions { get; } = new();
 
     public ObservableCollection<PreferencesTabViewModel> PreferencesTabs { get; } = new();
+
+    public ModelsViewModel Models { get; }
 
     public bool IsGeneralTabActive => ActivePreferencesTab == PreferencesTab.General;
 
@@ -1120,7 +1127,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     };
 
     [RelayCommand]
-    private void ShowModels() => ShowToast(Localize("Toast.Models"));
+    private void ShowModels() => IsModelsOpen = true;
 
     [RelayCommand]
     private void ShowLogs() => ShowToast(Localize("Toast.Logs"));
@@ -1288,6 +1295,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             item.NotifyLanguageChanged();
         }
+
+        Models.NotifyLanguageChanged();
 
         foreach (var file in _files)
         {

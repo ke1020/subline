@@ -661,6 +661,7 @@ public interface IDialogService
 - 需要背景过渡（`BrushTransition Property="Background"`）的控件，静止态透明背景 MUST 用 `ClearBrush`（`#00000000`）；`Transparent` 是白色透明，插值中途会闪亮灰（详见 §18.1）。
 - Fluent 默认交互画刷（`ButtonBackgroundPointerOver`、`SystemControlHighlightList*`、`TextControlBackgroundPointerOver`、`ComboBoxBackgroundPointerOver`）已在 `App.axaml` 重定向为项目色板；新增控件前先确认是否命中这些键。
 - 弹窗与遮罩 MUST 用类驱动而非 `IsVisible`：`Border.modal` 默认 `Opacity=0` + `scale(0.96)`，外层 `Grid.overlay` 默认 `Opacity=0` + `IsHitTestVisible=False`；打开时绑 `Classes.modal-visible` / `Classes.overlay-visible`，关闭即移除。**禁止**把 `IsVisible` 与过渡混用——`IsVisible=False` 会直接从可视树移除，过渡没有播放机会。
+- `Border.modal` 全局样式含 `MaxHeight="620"`，比它高的弹窗 MUST 在实例上同时覆盖 `Height` 与 `MaxHeight`（否则只改 `Height` 会被静默钳制，表现为内容被底部裁掉）。弹窗内容 MUST 由独立 `UserControl`（如 `Views/ModelsView`）承载，`DataContext` 绑对应子 ViewModel，弹窗只负责外框与尺寸。
 - 参数面板伸缩：外层 `Border.inspector` 用 `DoubleTransition Property="Width"`，rail / body 两态 MUST 用 `Opacity` + `IsHitTestVisible` 双向绑定（`IsInspectorCollapsed` / `!IsInspectorCollapsed`）而非 `IsVisible`，否则宽度过渡时内容会瞬间消失。
 - 窗口最大化 / 最小化 / 恢复：动画 MUST 作用于**带背景的最外层** `Border.root-content`（`Name="RootFrame"`，即 `Window.Content` 根节点），MUST NOT 只作用于内层 `Grid`——否则缩放时外框与背景纹丝不动，只有内容在动；用 `TransformOperationsTransition RenderTransform` + `DoubleTransition Opacity` 做 `scale(0.985)→scale(1)` 回弹，`RenderTransformOrigin` MUST 写 `50%,50%`（写 `0.5,0.5` 会被当作**绝对像素**，表现为从左上角抖动）；最小化 MUST 先播 `scale(0.985)` + `Opacity=0` 并 `await Task.Delay(110)` 再设 `WindowState.Minimized`；恢复路径 MUST 在 `RootFrame.Opacity < 0.01` 时兜底复位为 `scale(1)` + `Opacity=1`，否则内容会永久不可见。
 
@@ -878,6 +879,9 @@ AI 在生成或修改代码时 MUST 遵守：
 | 片段输入 `90` 变成 `2160:00:00` | `TimeSpan.TryParse("90")` 把纯数字当「90 天」，且 `1:30` 被当成 1 小时 30 分 | 时间码解析先走冒号分段与纯数字秒，`TimeSpan.TryParse` 只作最后兜底（见 11.7） |
 | 最小化/恢复时只有内容在缩放，带背景的外框不动 | 动画加在内层 `Grid` 上，而背景画在根 `Border` 上 | 动画 MUST 加在 `Window.Content` 根 `Border.root-content` 上（见 11.9） |
 | 缩放动画从左上角开始抖动，而不是中心缩放 | `RenderTransformOrigin="0.5,0.5"` 被解析成**绝对像素** (0.5,0.5) | 相对原点 MUST 写百分比：`RenderTransformOrigin="50%,50%"` |
+| 弹窗设 `Height="720"` 但实际仍是 620 高，内容被底部裁掉 | 全局 `Border.modal` 样式含 `MaxHeight="620"`，实例只改 `Height` 会被静默钳制 | 更高弹窗 MUST 在实例上同时覆盖 `Height` 与 `MaxHeight`（见 11.9） |
+| `Border.model-card` 样式重复定义，前者被后者覆盖 | 新增样式时未检查同名选择器 | 新增/修改样式前 MUST grep 选择器，同名只保留一处 |
+
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。
 > Windows 截图验收链路的完整根因分层与可复用脚本见 `.ai/troubleshooting/windows-ui-screenshot-pipeline.md`。

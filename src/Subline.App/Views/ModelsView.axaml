@@ -1,0 +1,182 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Subline.ViewModels"
+             x:Class="Subline.Views.ModelsView"
+             x:DataType="vm:ModelsViewModel">
+    <Grid RowDefinitions="Auto,*,Auto">
+
+        <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
+                CornerRadius="13,13,0,0">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                <PathIcon Data="{StaticResource Icon.Models}" Width="14" Height="14"
+                          Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
+                               LetterSpacing="0.2" />
+                    <TextBlock Text="{Binding Subtitle}" FontSize="10.5" Classes="dim2" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="mini-btn" Command="{Binding CloseCommand}"
+                        AutomationProperties.Name="CloseModels" VerticalAlignment="Center"
+                        ToolTip.Tip="{Binding CloseText}">
+                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                </Button>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="172,*">
+            <Border Background="{DynamicResource Panel2Brush}" BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="0,0,1,0" Padding="9,12">
+                <StackPanel Spacing="3">
+                    <Button Classes="pref-tab" Classes.active="{Binding IsLocalTabActive}"
+                            Command="{Binding SelectTabCommand}" CommandParameter="local"
+                            AutomationProperties.Name="ModelsTabLocal">
+                        <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                            <PathIcon Data="{StaticResource Icon.Models}" Width="12" Height="12"
+                                      Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding LocalTabText}" FontSize="12"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Button>
+                    <Button Classes="pref-tab" Classes.active="{Binding IsApiTabActive}"
+                            Command="{Binding SelectTabCommand}" CommandParameter="api"
+                            AutomationProperties.Name="ModelsTabApi">
+                        <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                            <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="12" Height="12"
+                                      Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding ApiTabText}" FontSize="12"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+            </Border>
+
+            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+                <Panel Margin="18,14,18,16">
+                    <StackPanel Spacing="10" IsVisible="{Binding IsLocalTabActive}">
+                        <TextBlock Text="{Binding LocalHint}" FontSize="10.5" Classes="dim2"
+                                   TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding LocalModels}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:LocalModelViewModel">
+                                    <Border Classes="model-card" Margin="0,0,0,8">
+                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
+                                              RowSpacing="9" ColumnSpacing="10">
+                                            <StackPanel Spacing="4">
+                                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <TextBlock Text="{Binding Name}" FontSize="12.5"
+                                                               FontWeight="Medium" VerticalAlignment="Center" />
+                                                    <Border Classes="model-chip">
+                                                        <TextBlock Text="{Binding KindText}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                                    <TextBlock Text="{Binding SizeText}" FontSize="10.5"
+                                                               Classes="dim2" />
+                                                    <TextBlock Text="{Binding MemoryText}" FontSize="10.5"
+                                                               Classes="dim2" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                         Fill="{Binding StateBrush}" />
+                                                <TextBlock Text="{Binding StatusText}" FontSize="10.5"
+                                                           Classes="dim2" VerticalAlignment="Center" />
+                                            </StackPanel>
+
+                                            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10"
+                                                  IsVisible="{Binding IsDownloading}">
+                                                <ProgressBar Classes="model-progress"
+                                                             Minimum="0" Maximum="100"
+                                                             Value="{Binding Progress, Mode=OneWay}"
+                                                             VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding ProgressText}"
+                                                           FontSize="10" Classes="dim2"
+                                                           VerticalAlignment="Center" />
+                                            </Grid>
+
+                                            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal"
+                                                        Spacing="6" VerticalAlignment="Center">
+                                                <ComboBox Classes="param" Width="88"
+                                                          ItemsSource="{Binding DeviceOptions}"
+                                                          SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
+                                                          IsEnabled="{Binding IsLoaded}"
+                                                          ToolTip.Tip="{Binding DeviceLabel}" />
+                                                <Button Classes="btn sm" Content="{Binding ActionText}"
+                                                        Command="{Binding ToggleCommand}"
+                                                        IsEnabled="{Binding CanToggle}" Width="72" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="10" IsVisible="{Binding IsApiTabActive}">
+                        <TextBlock Text="{Binding ApiHint}" FontSize="10.5" Classes="dim2"
+                                   TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding ApiProviders}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ApiProviderViewModel">
+                                    <Border Classes="api-card" Margin="0,0,0,8">
+                                        <StackPanel Spacing="9">
+                                            <Grid ColumnDefinitions="*,Auto">
+                                                <TextBlock Text="{Binding Name}" FontSize="12.5"
+                                                           FontWeight="Medium" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                            Spacing="6" VerticalAlignment="Center">
+                                                    <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                             Fill="{Binding StateBrush}" />
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="10.5"
+                                                               Classes="dim2" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Text="{Binding EndpointLabel}"
+                                                           FontSize="10.5" Classes="dim2" />
+                                                <TextBox Text="{Binding Endpoint, Mode=TwoWay}" />
+                                            </StackPanel>
+
+                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                                <StackPanel Spacing="4">
+                                                    <TextBlock Text="{Binding ModelLabel}"
+                                                               FontSize="10.5" Classes="dim2" />
+                                                    <TextBox Text="{Binding ModelName, Mode=TwoWay}" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1" Spacing="4" Width="210">
+                                                    <TextBlock Text="{Binding ApiKeyLabel}"
+                                                               FontSize="10.5" Classes="dim2" />
+                                                    <TextBox Text="{Binding ApiKey, Mode=TwoWay}"
+                                                             PasswordChar="●"
+                                                             PlaceholderText="sk-..." />
+                                                </StackPanel>
+                                                <Button Grid.Column="2" Classes="btn sm"
+                                                        Content="{Binding TestText}"
+                                                        Command="{Binding TestCommand}"
+                                                        VerticalAlignment="Bottom" />
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Panel>
+            </ScrollViewer>
+        </Grid>
+
+        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                Padding="18,12">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding StorageText}" FontSize="10.5" Classes="dim2"
+                           VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="btn sm primary" Content="{Binding CloseText}"
+                        Command="{Binding CloseCommand}" AutomationProperties.Name="CloseModelsFooter" />
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>
