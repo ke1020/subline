@@ -106,7 +106,7 @@
 
         <!-- ==================== 标题栏 ==================== -->
         <Border Grid.Row="0" Classes="titlebar" PointerPressed="TitleBar_PointerPressed">
-            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" Margin="14,0,6,0">
+            <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" Margin="14,0,6,0">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Border Classes="brand-mark" />
                     <TextBlock Text="Subline" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" />
@@ -114,17 +114,23 @@
                                VerticalAlignment="Center" />
                 </StackPanel>
 
-                <Border Grid.Column="1" Width="1" Height="18" Background="{DynamicResource BorderBrush}" Margin="12,0" />
+                <Button Grid.Column="1" Classes="rail-btn" Command="{Binding ToggleSidebarCommand}"
+                        AutomationProperties.Name="ToggleSidebar" Margin="10,0,0,0"
+                        ToolTip.Tip="{DynamicResource L.Sidebar.Toggle}">
+                    <PathIcon Data="{StaticResource Icon.Navigation}" Width="12" Height="12" />
+                </Button>
 
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
+                <Border Grid.Column="2" Width="1" Height="18" Background="{DynamicResource BorderBrush}" Margin="10,0" />
+
+                <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="1">
                     <TextBlock Text="{Binding ProjectTitle}" FontSize="12.5" FontWeight="Medium" />
                     <TextBlock Text="{Binding ProjectSummary}" FontSize="10.5" Classes="dim2" />
                 </StackPanel>
 
-                <TextBlock Grid.Column="4" Text="{Binding SavedText}" FontSize="11" Classes="dim2"
+                <TextBlock Grid.Column="5" Text="{Binding SavedText}" FontSize="11" Classes="dim2"
                            VerticalAlignment="Center" Margin="0,0,10,0" />
 
-                <Button Grid.Column="5" Classes="tb-btn"
+                <Button Grid.Column="6" Classes="tb-btn"
                         Command="{Binding AddFilesCommand}" VerticalAlignment="Center">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
@@ -132,7 +138,7 @@
                     </StackPanel>
                 </Button>
 
-                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="8,0,0,0">
+                <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="8,0,0,0">
                     <Button Classes="win-btn" Click="Minimize_Click"
                             AutomationProperties.Name="MinimizeWindow"
                             ToolTip.Tip="{DynamicResource L.Window.Minimize}">
@@ -152,12 +158,17 @@
         </Border>
 
         <!-- ==================== 主体 ==================== -->
-        <Grid Grid.Row="1" ColumnDefinitions="178,*,Auto">
+        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
 
             <!-- 侧边栏 -->
-            <Border Grid.Column="0" Background="{DynamicResource PanelBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
-                <Grid RowDefinitions="Auto,*,Auto" Margin="0,12">
+            <Border Grid.Column="0" Classes="sidebar" Width="{Binding SidebarWidth}"
+                    Background="{DynamicResource PanelBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0" ClipToBounds="True">
+                <Panel>
+                <Grid Classes="side-body" Width="178" HorizontalAlignment="Left"
+                      RowDefinitions="Auto,*,Auto" Margin="0,12"
+                      Opacity="{Binding !IsSidebarCollapsed, Converter={StaticResource BoolToOpacity}}"
+                      IsHitTestVisible="{Binding !IsSidebarCollapsed}">
                     <StackPanel Grid.Row="0">
                         <TextBlock Classes="side-label" Text="{DynamicResource L.Side.FileTypes}" Margin="16,0,0,8" />
                         <StackPanel Spacing="2" Margin="8,0">
@@ -248,6 +259,65 @@
                         </Button>
                     </StackPanel>
                 </Grid>
+
+                <Grid Classes="side-rail" Width="56" HorizontalAlignment="Left" RowDefinitions="Auto,*,Auto"
+                      Margin="0,12"
+                      Opacity="{Binding IsSidebarCollapsed, Converter={StaticResource BoolToOpacity}}"
+                      IsHitTestVisible="{Binding IsSidebarCollapsed}">
+                    <StackPanel Grid.Row="0" Spacing="2" Margin="8,0">
+                        <Button Classes="side-icon" Classes.active="{Binding IsAllFilter}"
+                                Command="{Binding SelectFilterCommand}" CommandParameter="all"
+                                AutomationProperties.Name="SideIconAll"
+                                ToolTip.Tip="{DynamicResource L.Side.All}">
+                            <PathIcon Data="{StaticResource Icon.Files}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button Classes="side-icon" Classes.active="{Binding IsVideoFilter}"
+                                Command="{Binding SelectFilterCommand}" CommandParameter="video"
+                                AutomationProperties.Name="SideIconVideo"
+                                ToolTip.Tip="{DynamicResource L.Side.Video}">
+                            <PathIcon Data="{StaticResource Icon.Video}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button Classes="side-icon" Classes.active="{Binding IsAudioFilter}"
+                                Command="{Binding SelectFilterCommand}" CommandParameter="audio"
+                                AutomationProperties.Name="SideIconAudio"
+                                ToolTip.Tip="{DynamicResource L.Side.Audio}">
+                            <PathIcon Data="{StaticResource Icon.Audio}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button Classes="side-icon" Classes.active="{Binding IsSubtitleFilter}"
+                                Command="{Binding SelectFilterCommand}" CommandParameter="subtitle"
+                                AutomationProperties.Name="SideIconSubtitle"
+                                ToolTip.Tip="{DynamicResource L.Side.Subtitle}">
+                            <PathIcon Data="{StaticResource Icon.Subtitle}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
+                    </StackPanel>
+
+                    <StackPanel Grid.Row="2" Spacing="2" Margin="8,0">
+                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0,4,6" />
+                        <Button Classes="side-icon" Command="{Binding ShowModelsCommand}"
+                                AutomationProperties.Name="SideIconModels"
+                                ToolTip.Tip="{DynamicResource L.Side.Models}">
+                            <PathIcon Data="{StaticResource Icon.Models}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button Classes="side-icon" Command="{Binding OpenPreferencesCommand}"
+                                AutomationProperties.Name="SideIconPreferences"
+                                ToolTip.Tip="{DynamicResource L.Side.Preferences}">
+                            <PathIcon Data="{StaticResource Icon.Settings}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button Classes="side-icon" Command="{Binding ShowLogsCommand}"
+                                AutomationProperties.Name="SideIconLogs"
+                                ToolTip.Tip="{DynamicResource L.Side.Logs}">
+                            <PathIcon Data="{StaticResource Icon.Logs}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+                </Panel>
             </Border>
 
             <!-- 主区 -->
@@ -412,14 +482,14 @@
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="{DynamicResource L.Inspector.Title}" FontSize="13" FontWeight="SemiBold"
                                                LetterSpacing="0.3" />
-                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
                                         <PathIcon Data="{Binding InspectorType, Converter={StaticResource FileTypeIcon}}"
                                                   Width="11" Height="11" VerticalAlignment="Center"
                                                   Foreground="{Binding InspectorAccentBrush}" />
-                                        <TextBlock Text="{Binding InspectorSubject}" FontSize="11" FontWeight="Medium"
+                                        <TextBlock Grid.Column="1" Text="{Binding InspectorSubject}" FontSize="11" FontWeight="Medium"
                                                    Foreground="{Binding InspectorAccentBrush}"
                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    </Grid>
                                     <TextBlock Text="{Binding InspectorDescription}" FontSize="11"
                                                Foreground="{DynamicResource Dim2Brush}" TextWrapping="Wrap" />
                                 </StackPanel>

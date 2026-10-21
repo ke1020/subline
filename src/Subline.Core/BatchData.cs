@@ -27,9 +27,7 @@ public static class BatchData
     public static Dictionary<BatchFileType, ParameterSet> CreateGroupParams()
     {
         var video = new ParameterSet();
-        video.Ops["transcode"] = true;
-        video.Ops["extractSegments"] = false;
-        video.Ops["extractAudio"] = true;
+
         Set(video, "container", "MP4");
         Set(video, "vcodec", "H.264 · NVENC（硬件）");
         Set(video, "quality", "均衡（CRF 23）");
@@ -62,9 +60,7 @@ public static class BatchData
         video.Segments.Add(new SegmentRange("00:02:15", "00:02:58"));
 
         var audio = new ParameterSet();
-        audio.Ops["transcode"] = true;
-        audio.Ops["extractSegments"] = false;
-        audio.Ops["asr"] = true;
+
         Set(audio, "format", "WAV");
         Set(audio, "sampleRate", "16000 Hz");
         Set(audio, "channels", "单声道");
@@ -84,9 +80,7 @@ public static class BatchData
         audio.Segments.Add(new SegmentRange("00:00:05", "00:00:35"));
 
         var subtitle = new ParameterSet();
-        subtitle.Ops["proofread"] = true;
-        subtitle.Ops["translate"] = false;
-        subtitle.Ops["tts"] = true;
+
         Set(subtitle, "proofreadModel", "Qwen2.5-14B-Instruct");
         Set(subtitle, "translateTarget", "English");
         Set(subtitle, "translateModel", "Qwen2.5-14B-Instruct");
@@ -123,11 +117,7 @@ public static class BatchData
         };
 
         list[1].Item2.Values["quality"] = "高（CRF 18）";
-        list[3].Item2.Ops["extractSegments"] = true;
         list[6].Item2.Values["asrLang"] = "自动检测";
-        list[7].Item2.Ops["transcode"] = true;
-        list[7].Item2.Ops["extractSegments"] = false;
-        list[7].Item2.Ops["asr"] = false;
         list[10].Item2.Values["ttsModel"] = "MiniMax speech-02";
         list[10].Item2.Values["translateTarget"] = "日本語";
 

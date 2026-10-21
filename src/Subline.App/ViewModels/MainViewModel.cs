@@ -46,6 +46,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _isInspectorCollapsed;
 
     [ObservableProperty]
+    private bool _isSidebarCollapsed;
+
+    [ObservableProperty]
     private bool _isFileMode;
 
     [ObservableProperty]
@@ -237,6 +240,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsGroupTabActive => !IsFileMode;
     public bool IsFileTabActive => IsFileMode;
     public double InspectorWidth => IsInspectorCollapsed ? 44 : 342;
+    public double SidebarWidth => IsSidebarCollapsed ? 56 : 178;
 
     public string MiniName
     {
@@ -721,6 +725,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     private void ToggleInspector() => IsInspectorCollapsed = !IsInspectorCollapsed;
+
+    [RelayCommand]
+    private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
 
     [RelayCommand]
     private void EnqueueSelected()
@@ -2147,6 +2154,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnIsInspectorCollapsedChanged(bool value)
         => OnPropertyChanged(nameof(InspectorWidth));
+
+    partial void OnIsSidebarCollapsedChanged(bool value)
+        => OnPropertyChanged(nameof(SidebarWidth));
 
     partial void OnNowTaskChanged(QueueTaskViewModel? value)
     {
