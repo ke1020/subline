@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Subline.Ai;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
 using Subline.Core;
@@ -32,6 +33,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly ITranscriptionService _transcription;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
+    private readonly ILlmClient _llmClient;
+    private readonly ISecretStore _secrets;
+    private readonly ILlmProfileStore _llmProfiles;
+    private readonly LlmOptions _llmOptions;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
     private readonly Dictionary<string, bool> _sectionExpanded = new(StringComparer.Ordinal);
@@ -157,7 +162,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
-        PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer)
+        PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
+        ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles, LlmOptions llmOptions)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -173,6 +179,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _transcription = transcription;
         _punctuationOptions = punctuationOptions;
         _punctuationRestorer = punctuationRestorer;
+        _llmClient = llmClient;
+        _secrets = secrets;
+        _llmProfiles = llmProfiles;
+        _llmOptions = llmOptions;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
 
@@ -202,7 +212,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Video, "Pref.Tab.Video",
             Localize, SelectPreferencesTab));
 
-        Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher, ShowToast,
+        Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
+            _llmProfiles, _secrets, _llmClient, _llmOptions, ShowToast,
             () => IsModelsOpen = false);
 
         SyncLanguageOptions();

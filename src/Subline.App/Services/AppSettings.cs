@@ -1,3 +1,5 @@
+using Subline.Core;
+
 namespace Subline.Services;
 
 public sealed class AppSettings
@@ -19,4 +21,8 @@ public sealed class AppSettings
     public bool PunctuationWriteToText { get; set; }
 
     public Dictionary<string, List<string>> SectionOrder { get; set; } = new();
+
+    public List<LlmProviderProfile> ApiProviders { get; set; } = new();
+
+    public string? ActiveApiProviderId { get; set; }
 }

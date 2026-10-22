@@ -51,7 +51,8 @@
                 </StackPanel>
             </Border>
 
-            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
                 <Panel Margin="18,14,18,16">
                     <StackPanel Spacing="10" IsVisible="{Binding IsLocalTabActive}">
                         <TextBlock Text="{Binding LocalHint}" FontSize="10.5" Classes="dim2"
@@ -128,16 +129,27 @@
                     </StackPanel>
 
                     <StackPanel Spacing="10" IsVisible="{Binding IsApiTabActive}">
-                        <TextBlock Text="{Binding ApiHint}" FontSize="10.5" Classes="dim2"
-                                   TextWrapping="Wrap" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <TextBlock Text="{Binding ApiHint}" FontSize="10.5" Classes="dim2"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="btn sm" Content="{Binding AddText}"
+                                    Command="{Binding AddProviderCommand}"
+                                    AutomationProperties.Name="AddApiProvider" />
+                        </Grid>
                         <ItemsControl ItemsSource="{Binding ApiProviders}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:ApiProviderViewModel">
-                                    <Border Classes="api-card" Margin="0,0,0,8">
-                                        <StackPanel Spacing="9">
-                                            <Grid ColumnDefinitions="*,Auto">
-                                                <TextBlock Text="{Binding Name}" FontSize="12.5"
-                                                           FontWeight="Medium" VerticalAlignment="Center" />
+                                    <Border Classes="api-card" Margin="0,0,0,6">
+                                        <StackPanel Spacing="7">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                                    <TextBox Text="{Binding Name, Mode=TwoWay}" Width="190"
+                                                             ToolTip.Tip="{Binding NameLabel}" />
+                                                    <Border Classes="model-chip" IsVisible="{Binding IsActive}"
+                                                            VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding ActiveText}" />
+                                                    </Border>
+                                                </StackPanel>
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                             Spacing="6" VerticalAlignment="Center">
                                                     <Ellipse Width="5" Height="5" VerticalAlignment="Center"
@@ -153,23 +165,37 @@
                                                 <TextBox Text="{Binding Endpoint, Mode=TwoWay}" />
                                             </StackPanel>
 
-                                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                            <Grid ColumnDefinitions="*,210" ColumnSpacing="8">
                                                 <StackPanel Spacing="4">
                                                     <TextBlock Text="{Binding ModelLabel}"
                                                                FontSize="10.5" Classes="dim2" />
                                                     <TextBox Text="{Binding ModelName, Mode=TwoWay}" />
                                                 </StackPanel>
-                                                <StackPanel Grid.Column="1" Spacing="4" Width="210">
+                                                <StackPanel Grid.Column="1" Spacing="4">
                                                     <TextBlock Text="{Binding ApiKeyLabel}"
                                                                FontSize="10.5" Classes="dim2" />
-                                                    <TextBox Text="{Binding ApiKey, Mode=TwoWay}"
+                                                    <TextBox Text="{Binding ApiKeyDraft, Mode=TwoWay}"
                                                              PasswordChar="●"
-                                                             PlaceholderText="sk-..." />
+                                                             PlaceholderText="{Binding KeyPlaceholder}" />
                                                 </StackPanel>
-                                                <Button Grid.Column="2" Classes="btn sm"
-                                                        Content="{Binding TestText}"
-                                                        Command="{Binding TestCommand}"
-                                                        VerticalAlignment="Bottom" />
+                                            </Grid>
+
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                <TextBlock Text="{Binding KeyStateText}" FontSize="10"
+                                                           Classes="dim2" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal"
+                                                            Spacing="6">
+                                                    <Button Classes="btn sm" Content="{Binding SaveText}"
+                                                            Command="{Binding SaveCommand}" />
+                                                    <Button Classes="btn sm" Content="{Binding TestText}"
+                                                            Command="{Binding TestCommand}"
+                                                            IsEnabled="{Binding !IsTesting}" />
+                                                    <Button Classes="btn sm" Content="{Binding ActivateText}"
+                                                            Command="{Binding ActivateCommand}"
+                                                            IsVisible="{Binding !IsActive}" />
+                                                    <Button Classes="btn sm" Content="{Binding DeleteText}"
+                                                            Command="{Binding DeleteCommand}" />
+                                                </StackPanel>
                                             </Grid>
                                         </StackPanel>
                                     </Border>

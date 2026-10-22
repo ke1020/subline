@@ -45,6 +45,9 @@ public partial class App : Application
             options.WriteToText = settings.Current.PunctuationWriteToText;
         });
 
+        services.AddSingleton<ISecretStore>(new DpapiSecretStore());
+        services.AddSingleton<ILlmProfileStore, SettingsLlmProfileStore>();
+
         services.AddSingleton<Localizer>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();

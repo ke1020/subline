@@ -865,7 +865,7 @@
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="Padding" Value="12" />
+            <Setter Property="Padding" Value="10" />
         </Style>
 
         <Style Selector="TextBlock.tb-info">

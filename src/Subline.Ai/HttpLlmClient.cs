@@ -11,21 +11,28 @@ public sealed class HttpLlmClient : ILlmClient
     private readonly HttpClient _http;
     private readonly LlmOptions _options;
     private readonly ISecretStore _secrets;
+    private readonly ILlmProfileStore _profiles;
 
-    public HttpLlmClient(HttpClient http, LlmOptions options, ISecretStore secrets)
+    public HttpLlmClient(HttpClient http, LlmOptions options, ISecretStore secrets, ILlmProfileStore profiles)
     {
         _http = http;
         _options = options;
         _secrets = secrets;
+        _profiles = profiles;
     }
 
-    public async Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
+    public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
+        => CompleteCoreAsync(request, null, cancellationToken);
+
+    public Task<LlmResponse> CompleteAsync(LlmRequest request, string profileId,
+        CancellationToken cancellationToken = default)
+        => CompleteCoreAsync(request, profileId, cancellationToken);
+
+    private async Task<LlmResponse> CompleteCoreAsync(LlmRequest request, string? profileId,
+        CancellationToken cancellationToken)
     {
-        var apiKey = _secrets.GetSecret(_options.ApiKeyEnvironmentVariable);
-        if (string.IsNullOrWhiteSpace(apiKey))
-        {
-            throw new InvalidOperationException($"未配置大模型密钥：请设置环境变量 {_options.ApiKeyEnvironmentVariable}");
-        }
+        var profile = ResolveProfile(profileId);
+        var apiKey = ResolveKey(profile);
 
         var messages = new List<Dictionary<string, string>>();
         if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
@@ -37,17 +44,18 @@ public sealed class HttpLlmClient : ILlmClient
 
         var body = new Dictionary<string, object?>
         {
-            ["model"] = _options.Model,
+            ["model"] = string.IsNullOrWhiteSpace(profile.Model) ? _options.Model : profile.Model,
             ["temperature"] = _options.Temperature,
             ["messages"] = messages
         };
 
         var payload = JsonSerializer.Serialize(body);
+        var url = BuildUri(profile);
         var attempts = Math.Max(1, _options.MaxRetries + 1);
 
         for (var attempt = 1; attempt <= attempts; attempt++)
         {
-            using var message = new HttpRequestMessage(HttpMethod.Post, "chat/completions")
+            using var message = new HttpRequestMessage(HttpMethod.Post, url)
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json")
             };
@@ -84,6 +92,55 @@ public sealed class HttpLlmClient : ILlmClient
         }
 
         throw new HttpRequestException("大模型调用失败：已重试至上限");
+    }
+
+    private LlmProviderProfile ResolveProfile(string? profileId)
+    {
+        if (!string.IsNullOrWhiteSpace(profileId))
+        {
+            return _profiles.Find(profileId)
+                   ?? throw new InvalidOperationException($"未找到远程模型配置：{profileId}");
+        }
+
+        return _profiles.Active ?? new LlmProviderProfile
+        {
+            Id = LlmSecrets.DefaultProfileId,
+            Name = _options.Model,
+            Endpoint = _options.Endpoint,
+            Model = _options.Model
+        };
+    }
+
+    private string ResolveKey(LlmProviderProfile profile)
+    {
+        var apiKey = _secrets.GetSecret(LlmSecrets.For(profile.Id));
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            apiKey = _secrets.GetSecret(_options.ApiKeyEnvironmentVariable);
+        }
+
+        if (string.IsNullOrWhiteSpace(apiKey))
+        {
+            throw new InvalidOperationException(
+                $"未配置大模型密钥：请在「模型管理 → 远程 API」中填写 {profile.Name} 的 API Key");
+        }
+
+        return apiKey;
+    }
+
+    private static Uri BuildUri(LlmProviderProfile profile)
+    {
+        var endpoint = (profile.Endpoint ?? string.Empty).Trim();
+        if (!Uri.TryCreate(endpoint, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            throw new InvalidOperationException($"远程模型接口地址无效：{endpoint}");
+        }
+
+        var trimmed = endpoint.TrimEnd('/');
+        return trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase)
+            ? new Uri(trimmed)
+            : new Uri(trimmed + "/chat/completions");
     }
 
     private static LlmResponse ParseResponse(string json)

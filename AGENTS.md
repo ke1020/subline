@@ -734,6 +734,19 @@ public interface IDialogService
 - 配置链路：`AppSettings.PunctuationModelPath` / `PunctuationWriteToText` → `PunctuationOptions`（Core）→ 首选项「视频处理」页输入框 + 复选框；路径为空即禁用，模型**不进入** `ModelCatalog` 下载清单。
 - 验证用 `.tmp/PunctFlow`（真实模型跑「仅断句 / 写入」两种模式）与 `.tmp/OfflinePunctProbe`（仅原生调用）；模型缺失时 SmokeTest 走 SKIP 分支，不得因此判失败。
 
+### 11.13 远程模型与密钥（Subline 项目约定）
+
+- 远程模型只支持 **OpenAI Chat Completions 兼容协议**：`POST {endpoint}/chat/completions` + `Authorization: Bearer <key>`；endpoint 应为不带该后缀的绝对 http(s) 基地址（已带后缀则原样使用）。不实现 provider 私有协议。
+- provider 列表的唯一真源是 `AppSettings.ApiProviders`（`LlmProviderProfile`：`Id` / `Name` / `Endpoint` / `Model`）+ `ActiveApiProviderId`；为空时 `SettingsLlmProfileStore` 返回内置种子（DeepSeek / OpenAI / 阿里云百炼），MUST NOT 在 XAML 或 ViewModel 里硬编码平台清单。
+- `ILlmProfileStore` 是读取入口（`Profiles` / `Active` / `Find` / `Reload` / `Save`）；`SettingsLlmProfileStore` 放 App/Services，`AddSublineAi` 注册 `SingleProfileStore` 作为 CLI 默认。App MUST 在 `AddSublineAi` **之后**再注册自定义实现（DI 取最后一次注册），否则被覆盖。
+- 密钥 MUST NOT 进 `settings.json` / `LlmOptions` / `AppSettings`：`DpapiSecretStore` 写入 `%AppData%/Subline/secrets.json`，条目为 `BASE64(DPAPI 密文)`，`DataProtectionScope.CurrentUser` + 固定 entropy `Subline.Secrets.v1`；DPAPI 走 `crypt32.dll` 的 `CryptProtectData` / `CryptUnprotectData` P/Invoke（不引入 `System.Security.Cryptography.ProtectedData` 包），写盘先写 `.tmp` 再 `File.Move(overwrite: true)`。
+- `ISecretStore` 含 `Get/Has/Set/Delete`；`EnvironmentSecretStore` 只读（`SUBLINE_LLM_API_KEY` 作为 CI/高阶覆盖），`DpapiSecretStore` 写入失败 MUST 提示用户且不得回退明文；非 Windows 平台 `SetSecret` 抛 `PlatformNotSupportedException`（Keychain 未接入）。
+- 密钥条目名固定为 `llm.provider.{providerId}`（`LlmSecrets.For`）；`HttpLlmClient` 先取条目，缺失时回退 `LlmOptions.ApiKeyEnvironmentVariable`。
+- `HttpLlmClient` MUST 每次请求从 `ILlmProfileStore` 解析 Active 或指定 id 的 profile（`CompleteAsync(request, profileId)`），MUST NOT 把 endpoint / model 固定进 `HttpClient.BaseAddress`；错误信息与日志 MUST NOT 包含密钥。
+- UI：模型弹窗「远程 API」页支持新增 / 编辑 / 删除 / 设为默认 / 测试连接；Key 输入框只写不读（保存后清空草稿），状态只显示「密钥已保存 / 未保存」，MUST NOT 回显明文；至少保留一个 provider。
+- 测试连接 MUST 走真实 `ILlmClient.CompleteAsync(new LlmRequest("ping", ...), providerId)`，MUST NOT 只校验 URI 就标记为已连接。
+- 验证：SmokeTest 覆盖默认种子、新增/保存/删除、密钥写入 `InMemorySecretStore`、`DpapiSecretStore` 往返与「文件不含明文」；`dotnet build` 0 警告 0 错误。
+
 ---
 
 ## 12. 自定义控件
@@ -981,6 +994,9 @@ AI 在生成或修改代码时 MUST 遵守：
 | 扫描 `sherpa-onnx-c-api.dll` 只查 `SherpaOnnx*` 前缀，误判「离线标点没有推理入口」 | 推理函数名是 `SherpaOfflinePunctuationAddPunct`，**没有 `Onnx`**；创建/销毁才带 `SherpaOnnx` | 扫描导出表时同时匹配 `Sherpa`，或用 PE 导出表解析（`.tmp/scripts/pe-exports.py`）（见 11.12） |
 | 标点恢复「仅断句」后英文字幕出现 `hellohow are you` | 直接删除全角标点，`hello，how` 之间没有空格 | 剥离标点时 Latin 模式用空格替换并压缩连续空格（见 11.12） |
 | 标点模型给英文输出 `，。？`，写入字幕后中英混排 | 模型 `punctuations` 只有中文标点 | 写入模式按语言映射：CJK 保留全角，Latin 映射半角并补空格（见 11.12） |
+| `settings.json` 或日志里出现 API Key 明文 | 把密钥塞进 `AppSettings` / `LlmOptions`，或把输入框内容直接写日志 | 密钥只走 `ISecretStore`（`DpapiSecretStore` 加密落盘），`settings.json` 只存 provider 的非敏感字段（见 11.13） |
+| 自定义平台保存后在重启后消失，或「当前使用」总是第一个 | App 在 `AddSublineAi` 之前注册 `SettingsLlmProfileStore`，被后注册的 `SingleProfileStore` 覆盖 | App 侧 `ISecretStore` / `ILlmProfileStore` 注册 MUST 放在 `AddSublineAi` 之后（DI 取最后一次注册）（见 11.13） |
+| 给一个已填 `/chat/completions` 的 endpoint 又拼一次后缀，请求 404 | URL 拼接未判断既有后缀 | `HttpLlmClient.BuildUri` 先 `TrimEnd('/')`，已以 `/chat/completions` 结尾则原样使用（见 11.13） |
 
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。

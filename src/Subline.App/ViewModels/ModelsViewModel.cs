@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Subline.Ai;
 using Subline.Ai.Models;
+using Subline.Core;
 using Subline.Localization;
 using Subline.Services;
 
@@ -19,18 +21,28 @@ public sealed partial class ModelsViewModel : ObservableObject
     private readonly Localizer _localizer;
     private readonly IModelInstaller _installer;
     private readonly IUiDispatcher _dispatcher;
+    private readonly ILlmProfileStore _profiles;
+    private readonly ISecretStore _secrets;
+    private readonly ILlmClient _llm;
+    private readonly LlmOptions _llmOptions;
     private readonly Action<string> _notify;
     private readonly Action _close;
 
     private int _installedCount;
     private long _installedBytes;
+    private int _nextProviderIndex;
 
     public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
+        ILlmProfileStore profiles, ISecretStore secrets, ILlmClient llm, LlmOptions llmOptions,
         Action<string> notify, Action close)
     {
         _installer = installer;
         _localizer = localizer;
         _dispatcher = dispatcher;
+        _profiles = profiles;
+        _secrets = secrets;
+        _llm = llm;
+        _llmOptions = llmOptions;
         _notify = notify;
         _close = close;
 
@@ -40,13 +52,8 @@ public sealed partial class ModelsViewModel : ObservableObject
                     RefreshStates)));
         RefreshStateCounters();
 
-        ApiProviders = new ObservableCollection<ApiProviderViewModel>
-        {
-            new("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", localizer, notify),
-            new("OpenAI", "https://api.openai.com/v1", "gpt-4o-mini", localizer, notify),
-            new("阿里云百炼", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus",
-                localizer, notify)
-        };
+        ApiProviders = new ObservableCollection<ApiProviderViewModel>();
+        ReloadApiProviders();
     }
 
     public ObservableCollection<LocalModelViewModel> LocalModels { get; }
@@ -74,15 +81,9 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public string ApiHint => _localizer.Get("Models.Api.Hint");
 
+    public string AddText => _localizer.Get("Models.Api.Add");
+
     public string CloseText => _localizer.Get("Models.Close");
-
-    public string EndpointLabel => _localizer.Get("Models.Api.Endpoint");
-
-    public string ModelLabel => _localizer.Get("Models.Api.Model");
-
-    public string ApiKeyLabel => _localizer.Get("Models.Api.Key");
-
-    public string TestText => _localizer.Get("Models.Api.Test");
 
     public string StorageText => _localizer.Format("Models.Local.Storage", _installedCount,
         FormatSize(_installedBytes));
@@ -93,6 +94,163 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     [RelayCommand]
     private void Close() => _close();
+
+    [RelayCommand]
+    private void AddProvider()
+    {
+        var profile = new LlmProviderProfile
+        {
+            Id = NextProviderId(),
+            Name = _localizer.Get("Models.Api.Custom"),
+            Endpoint = "https://api.openai.com/v1",
+            Model = "gpt-4o-mini"
+        };
+
+        var card = new ApiProviderViewModel(profile, this, _localizer);
+        ApiProviders.Insert(0, card);
+        PersistProviders(_profiles.Active?.Id);
+        _notify(_localizer.Format("Models.Api.Added", card.Name));
+    }
+
+    internal bool HasKey(string providerId)
+    {
+        if (_secrets.HasSecret(LlmSecrets.For(providerId)))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(_secrets.GetSecret(_llmOptions.ApiKeyEnvironmentVariable));
+    }
+
+    internal bool SaveProvider(ApiProviderViewModel card)
+    {
+        if (string.IsNullOrWhiteSpace(card.Name) || string.IsNullOrWhiteSpace(card.ModelName))
+        {
+            _notify(_localizer.Get("Models.Api.FieldRequired"));
+            return false;
+        }
+
+        if (!Uri.TryCreate(card.Endpoint.Trim(), UriKind.Absolute, out var endpoint)
+            || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
+        {
+            _notify(_localizer.Get("Models.Api.InvalidEndpoint"));
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(card.ApiKeyDraft))
+        {
+            try
+            {
+                _secrets.SetSecret(LlmSecrets.For(card.Id), card.ApiKeyDraft.Trim());
+                card.ClearDraft();
+            }
+            catch (Exception ex)
+            {
+                _notify(_localizer.Format("Models.Api.KeySaveFailed", ex.Message));
+                return false;
+            }
+        }
+
+        PersistProviders(card.IsActive ? card.Id : _profiles.Active?.Id);
+        card.RefreshKeyState(resetState: true);
+        _notify(_localizer.Format("Models.Api.Saved", card.Name));
+        return true;
+    }
+
+    internal async Task TestProviderAsync(ApiProviderViewModel card)
+    {
+        if (!SaveProvider(card) || card.IsTesting)
+        {
+            return;
+        }
+
+        card.IsTesting = true;
+        try
+        {
+            await _llm.CompleteAsync(
+                new LlmRequest("ping", "You are a connectivity check. Reply with OK only."),
+                card.Id).ConfigureAwait(true);
+            card.State = ApiProviderState.Ready;
+            _notify(_localizer.Format("Models.Api.TestOk", card.Name));
+        }
+        catch (Exception ex)
+        {
+            card.State = ApiProviderState.Failed;
+            _notify(_localizer.Format("Models.Api.TestFailed", card.Name, ex.Message));
+        }
+        finally
+        {
+            card.IsTesting = false;
+        }
+    }
+
+    internal void ActivateProvider(ApiProviderViewModel card)
+    {
+        PersistProviders(card.Id);
+        _notify(_localizer.Format("Models.Api.Activated", card.Name));
+    }
+
+    internal void DeleteProvider(ApiProviderViewModel card)
+    {
+        if (ApiProviders.Count <= 1)
+        {
+            _notify(_localizer.Get("Models.Api.LastProvider"));
+            return;
+        }
+
+        try
+        {
+            _secrets.DeleteSecret(LlmSecrets.For(card.Id));
+        }
+        catch (Exception ex)
+        {
+            _notify(_localizer.Format("Models.Api.KeyDeleteFailed", ex.Message));
+            return;
+        }
+
+        var wasActive = card.IsActive;
+        ApiProviders.Remove(card);
+        var activeId = wasActive ? ApiProviders[0].Id : _profiles.Active?.Id;
+        PersistProviders(activeId);
+        _notify(_localizer.Format("Models.Api.Deleted", card.Name));
+    }
+
+    private void ReloadApiProviders()
+    {
+        ApiProviders.Clear();
+        foreach (var profile in _profiles.Profiles)
+        {
+            ApiProviders.Add(new ApiProviderViewModel(profile, this, _localizer));
+        }
+
+        var activeId = _profiles.Active?.Id;
+        foreach (var card in ApiProviders)
+        {
+            card.IsActive = string.Equals(card.Id, activeId, StringComparison.Ordinal);
+        }
+    }
+
+    private void PersistProviders(string? activeId)
+    {
+        _profiles.Save(ApiProviders.Select(card => card.ToProfile()).ToList(), activeId);
+        var current = _profiles.Active?.Id;
+        foreach (var card in ApiProviders)
+        {
+            card.IsActive = string.Equals(card.Id, current, StringComparison.Ordinal);
+        }
+    }
+
+    private string NextProviderId()
+    {
+        string id;
+        do
+        {
+            id = $"custom-{++_nextProviderIndex}";
+        }
+        while (_profiles.Find(id) is not null || ApiProviders.Any(card => card.Id == id));
+
+        return id;
+    }
 
     public void RefreshStates()
     {
@@ -119,11 +277,8 @@ public sealed partial class ModelsViewModel : ObservableObject
         OnPropertyChanged(nameof(ApiTabText));
         OnPropertyChanged(nameof(LocalHint));
         OnPropertyChanged(nameof(ApiHint));
+        OnPropertyChanged(nameof(AddText));
         OnPropertyChanged(nameof(CloseText));
-        OnPropertyChanged(nameof(EndpointLabel));
-        OnPropertyChanged(nameof(ModelLabel));
-        OnPropertyChanged(nameof(ApiKeyLabel));
-        OnPropertyChanged(nameof(TestText));
         OnPropertyChanged(nameof(StorageText));
 
         foreach (var model in LocalModels)
@@ -378,7 +533,9 @@ public sealed partial class LocalModelViewModel : ObservableObject
     }
 
     private void RaiseStorageChanged() => _onChanged();
-}public enum ApiProviderState
+}
+
+public enum ApiProviderState
 {
     NotConfigured,
     Ready,
@@ -391,35 +548,51 @@ public sealed partial class ApiProviderViewModel : ObservableObject
     private static readonly IBrush IdleBrush = new SolidColorBrush(Color.Parse("#8B93A4"));
     private static readonly IBrush WarnBrush = new SolidColorBrush(Color.Parse("#F5B942"));
 
+    private readonly ModelsViewModel _owner;
     private readonly Localizer _localizer;
-    private readonly Action<string> _notify;
 
-    public ApiProviderViewModel(string name, string endpoint, string modelName,
-        Localizer localizer, Action<string> notify)
+    public ApiProviderViewModel(LlmProviderProfile profile, ModelsViewModel owner, Localizer localizer)
     {
-        Name = name;
-        _endpoint = endpoint;
-        _modelName = modelName;
+        Id = profile.Id;
+        _name = profile.Name;
+        _endpoint = profile.Endpoint;
+        _modelName = profile.Model;
+        _owner = owner;
         _localizer = localizer;
-        _notify = notify;
+        RefreshKeyState(resetState: true);
     }
 
-    public string Name { get; }
+    public string Id { get; }
+
+    [ObservableProperty]
+    private string _name;
 
     [ObservableProperty]
     private string _endpoint;
 
     [ObservableProperty]
-    private string _apiKey = string.Empty;
+    private string _modelName;
 
     [ObservableProperty]
-    private string _modelName;
+    private string _apiKeyDraft = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusText))]
     [NotifyPropertyChangedFor(nameof(StateBrush))]
     [NotifyPropertyChangedFor(nameof(IsReady))]
+    [NotifyPropertyChangedFor(nameof(KeyStateText))]
     private ApiProviderState _state;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(KeyStateText))]
+    [NotifyPropertyChangedFor(nameof(KeyPlaceholder))]
+    private bool _hasKey;
+
+    [ObservableProperty]
+    private bool _isActive;
+
+    [ObservableProperty]
+    private bool _isTesting;
 
     public string StatusText => State switch
     {
@@ -437,41 +610,82 @@ public sealed partial class ApiProviderViewModel : ObservableObject
 
     public bool IsReady => State == ApiProviderState.Ready;
 
+    public string KeyStateText => HasKey
+        ? _localizer.Get("Models.Api.KeySet")
+        : _localizer.Get("Models.Api.KeyMissing");
+
+    public string KeyPlaceholder => HasKey
+        ? _localizer.Get("Models.Api.KeySavedHint")
+        : "sk-...";
+
+    public string NameLabel => _localizer.Get("Models.Api.Name");
+
     public string EndpointLabel => _localizer.Get("Models.Api.Endpoint");
 
     public string ModelLabel => _localizer.Get("Models.Api.Model");
 
     public string ApiKeyLabel => _localizer.Get("Models.Api.Key");
 
+    public string SaveText => _localizer.Get("Models.Api.Save");
+
     public string TestText => _localizer.Get("Models.Api.Test");
 
-    [RelayCommand]
-    private void Test()
+    public string ActivateText => _localizer.Get("Models.Api.Activate");
+
+    public string DeleteText => _localizer.Get("Models.Api.Delete");
+
+    public string ActiveText => _localizer.Get("Models.Api.Active");
+
+    public LlmProviderProfile ToProfile() => new()
     {
-        if (string.IsNullOrWhiteSpace(ApiKey))
-        {
-            State = ApiProviderState.NotConfigured;
-            _notify(_localizer.Get("Models.Toast.KeyRequired"));
-            return;
-        }
+        Id = Id,
+        Name = Name.Trim(),
+        Endpoint = Endpoint.Trim(),
+        Model = ModelName.Trim()
+    };
 
-        if (!Uri.TryCreate(Endpoint, UriKind.Absolute, out _))
-        {
-            State = ApiProviderState.Failed;
-            _notify(_localizer.Format("Models.Toast.ConnectFailed", Name));
-            return;
-        }
+    public void ClearDraft() => ApiKeyDraft = string.Empty;
 
-        State = ApiProviderState.Ready;
-        _notify(_localizer.Format("Models.Toast.Connected", Name));
+    public void RefreshKeyState(bool resetState = false)
+    {
+        HasKey = _owner.HasKey(Id);
+        if (resetState || State != ApiProviderState.Failed)
+        {
+            State = HasKey ? ApiProviderState.Ready : ApiProviderState.NotConfigured;
+        }
     }
+
+    [RelayCommand]
+    private void Save()
+    {
+        if (_owner.SaveProvider(this))
+        {
+            RefreshKeyState(resetState: true);
+        }
+    }
+
+    [RelayCommand]
+    private Task TestAsync() => _owner.TestProviderAsync(this);
+
+    [RelayCommand]
+    private void Activate() => _owner.ActivateProvider(this);
+
+    [RelayCommand]
+    private void Delete() => _owner.DeleteProvider(this);
 
     public void NotifyLanguageChanged()
     {
         OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(KeyStateText));
+        OnPropertyChanged(nameof(KeyPlaceholder));
+        OnPropertyChanged(nameof(NameLabel));
         OnPropertyChanged(nameof(EndpointLabel));
         OnPropertyChanged(nameof(ModelLabel));
         OnPropertyChanged(nameof(ApiKeyLabel));
+        OnPropertyChanged(nameof(SaveText));
         OnPropertyChanged(nameof(TestText));
+        OnPropertyChanged(nameof(ActivateText));
+        OnPropertyChanged(nameof(DeleteText));
+        OnPropertyChanged(nameof(ActiveText));
     }
 }

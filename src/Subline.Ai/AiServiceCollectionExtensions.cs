@@ -25,11 +25,11 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton(punctuation);
         services.AddSingleton<PunctuationRestorer>();
         services.AddSingleton<ISecretStore, EnvironmentSecretStore>();
+        services.AddSingleton<ILlmProfileStore, SingleProfileStore>();
         services.AddSingleton<IModelInstaller, ModelInstaller>();
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
         services.AddHttpClient<ILlmClient, HttpLlmClient>(client =>
             {
-                client.BaseAddress = new Uri(options.Endpoint.TrimEnd('/') + "/");
                 client.Timeout = options.Timeout;
             })
             .ConfigurePrimaryHttpMessageHandler(() => ProxyFactory.CreateHandler(network));
