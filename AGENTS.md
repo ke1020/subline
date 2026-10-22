@@ -708,9 +708,14 @@ public interface IDialogService
 - `UseVad == false` 时走 `WholeAudioSegmenter` 整段识别，无停顿信息，字幕只能按行宽切分（可接受的退化），MUST NOT 声称与开启 VAD 效果一致。
 - **按语言分支断行**：`SubtitleLineBreakers.Resolve(language, sampleText)` 是唯一入口——`zh` / `zh-hans` / `zh-cn` / `ja` / `yue` / `ko` → `CjkLineBreaker`（按字符切、尊重 VAD 子段边界）；`en` / `es` / `de` / `fr` / `it` / `pt` / `ru` → `LatinLineBreaker`（按词切）；语言为空时按 CJK 字符占比 ≥ 20% 探测，探测不出回落 CJK。MUST NOT 在 `SubtitleWriter` 里再写语言 switch。
 - **CJK 规则**：`Split` 先按强标点分句，再优先在 `WeakBreaks`（逗号/顿号/分号/冒号/空格）处断；短组 MUST NOT 为凑长度合并（会破坏「在停顿处断句」），仅在单个子段自身超长时才段内切。
-- **Latin 规则**：按词累积，超 `maxChars` 时若行尾是虚词（冠词/介词/连词/be 与助动词/代词）则回退到下一行；相邻两行若尾部过短（< `maxChars × 0.6`）按词重新均分，且 MUST 保证改动后较短那行变长（否则会为避开坏开头反而制造碎行）；行首 MUST 尽量避开 `BadLeadings`（冠词/介词/连接词），行尾 MUST 尽量避开弱词。`WeakEndings` 不收录 `more`/`most`/`very`/`only`/`also`/`like` 这类程度副词——它们在行尾可接受，收录后会干扰均分评分。
+- **Latin 规则（词级动态规划）**：`LatinLineBreaker.Append` 对整句做 DP，总代价 = 行长代价（`LineCost`：贴近 `maxChars` 最优，`maxChars`～`1.2×` 区间轻罚，`< 0.6×` 记碎片罚）+ 断点代价（`CutCost`）。MUST NOT 退回「按字符预算贪心 + 事后均分」。判定口径分三条：
+  - **行尾禁止悬空虚词**：`WeakEndings ∪ Connectors` 命中即重罚，集合含冠词/介词/连词/be 与助动词/代词/`there`/`here`/`going`/`supposed`/`lot`，以及 `i'm`/`we're`/`they're`/`don't`/`can't` 等缩写。`WeakEndings` 不收录 `more`/`most`/`very`/`only`/`like` 这类程度副词——它们在行尾可接受。
+  - **行首只硬禁冠词与限定词**：`BadLeadings` 仅含 `the/this/that/these/those/my/your/our/their…`，命中重罚；介词（`to/of/in/for…`）只给轻罚，允许「to something more production ready」这类介词短语起行；**连词起行合法**（`And/So/But/Then` 是自然分句起点），MUST NOT 为了躲避连词起行把上一行逼成 `…AND`/`…TO` 结尾。
+  - 动词+宾语（`TransitiveVerbs` + `Particles`）不得断行；含数字 token（`HTTP/2`、`1000`、`ASP.NET`）整体不切。
+  - 标点恢复**只服务切分**，MUST NOT 向字幕文本写入任何标点字符（保持模型原始输出）。
+- **Latin 分组（存在真实停顿时）**：`LatinGrouper` 以同样的 DP 在 `RecognizedSegment` 边界上分组，断点代价 = 停停顿奖励（`gap`）+ 悬空虚词/坏行首/动词宾语罚分，`SubtitleWriter.AppendBlockCues` 仅在 Latin 模式走它。密集口语（实测几乎所有停顿 < 0.35s，且 `EnergySegmenter` 合并 < 0.35s、`SentenceAlignedSegmenter` 合并 ≤ 0.6s 后子段间隙为 0）时分组退化为按子段直切，真正决定断点的是词级 DP——MUST NOT 假设文本层一定拿得到停顿信息。
 - **Latin 句子归并**：停顿 > `LatinSentenceGapSeconds`（1.2s）断句；若停顿 ≤ `LatinBridgeGapSeconds`（3.0s）且「左段以虚词结尾」或「右段以连接词开头」，视为语法未闭合，MUST 桥接为同一句。句内 VAD 子段边界不是断行理由，短组（< `maxChars × 0.6`）MUST 并入相邻组再统一切分。
-- 断行质量的离线回归用 `.tmp/EnBreak`（解析真实英文 srt 为 `RecognizedSegment` 后跑 `BuildCues`，统计条数/中位字符/最大长度/弱词结尾占比）；验收基线：弱词结尾占比 MUST 明显低于原始按段成 cue 的 30%，且单行长度 ≤ `maxChars × 1.2`、无碎片行（< `maxChars × 0.6`）。
+- 断行质量的离线回归用 `.tmp/EnBreak`：`dotnet run --project .tmp/EnBreak -- --asr ../audio/en-sample.wav segments-en.json` 生成**真实** VAD 分段（3 分钟英文样本），再 `dotnet run --project .tmp/EnBreak` 跑 `BuildCues` 统计条数/中位字符/最大长度/虚词结尾/坏行首/碎片。验收基线：虚词结尾 ≤ 5%、坏行首 ≤ 10%、无 < 24 字符碎片、单行 ≤ `maxChars × 1.2`。MUST NOT 用被本工具输出覆盖过的 `.srt` 当基线（时间轴已被按字数均分、成为环状对比）。
 - 进度语义：解码 0–30%、分段 30–40%、逐段识别 40–90%、写盘 100%；`MainViewModel.ApplyAsrProgress` 按步骤进度平均值汇总，MUST NOT 另建计时器模拟。
 - 语言标签到 SenseVoice 代码的映射集中在 `AsrModelCatalog.ResolveLanguage`（`中文→zh`、`英文→en`、`自动检测→auto`），MUST NOT 在 ViewModel 内散落 switch。
 
@@ -949,9 +954,11 @@ AI 在生成或修改代码时 MUST 遵守：
 | 「配音」勾选后任务直接成功、没有音频输出 | TTS 引擎尚未接入，`tts` 不在 `MediaStepKind` 中 | 检测到 tts 启用只提示 `Toast.TtsNotAvailable`，不得模拟成功（见 11.11） |
 | 字幕出现「…附近新开了一家」+「咖啡馆」这种碎尾条 | 无标点模型下按 `maxChars` 硬切成「前满后短」，尾条只有 2–3 字 | 整句 ≤ `maxChars × 1.2` 时保持单条；无标点可断时按 `ceil(len/2)` 均分（见 11.11） |
 | 打开 VAD 后一句仍被拆成多条字幕 | VAD 每 320ms 静音就切段，未做句子级归并；SenseVoice int8 不输出标点，文本层无从断句 | 分段层 `SentenceAlignedSegmenter` 合并 ≤0.6s 停顿，文本层 `MergeToSentences` 按 0.8s 停顿归并（见 11.11） |
-| 英文字幕大量以 `AND`/`SO`/`THE` 开头，或以 `TO`/`THE`/`A` 结尾 | 用中文字符数规则切英文，按字符数硬切，不识别词边界与虚词 | 英文走 `LatinLineBreaker`：按词累积、切点回退尾部虚词、行首避开 `BadLeadings`；`MergeToSentences` 在 3.0s 内语法开口时桥接（见 11.11） |
-| 英文出现「AND WE'RE GOING TO」这类 18–24 字符碎片行 | 相邻行尾部过短，未做均分；或 `SubtitleWriter` 按 VAD 子段分组时把短组留在首/尾 | Latin 分支 `MergeShortGroups` 合并 < `maxChars × 0.6` 的组，`RebalanceChunks` 对相邻两行重新均分且要求较短行变长（见 11.11） |
-| 中文断句不再落在 VAD 停顿处，改在句子中间 | Latin 的短组合并逻辑被套用到 CJK，把子段边界抹平 | `MergeShortGroups` MUST 只在 `Latin` 模式执行，CJK 始终尊重子段时间边界（见 11.11） |
+| 英文字幕大量以 `TO`/`THE`/`A`/`AND` 结尾 | 按字符数硬切，不识别词边界与「虚词绑定后文」 | 英文走 `LatinLineBreaker` 词级 DP：行尾命中 `WeakEndings ∪ Connectors`（含缩写、`going`、`there`）重罚；行首只硬禁冠词/限定词，连词起行合法（见 11.11） |
+| 为了躲开 `AND`/`SO` 起行，反而把上一行逼成 `…AND`/`…TO` 结尾 | 把连词也放进 `BadLeadings` 重罚，两个约束互相打架 | 行首允许连词、行尾禁止悬空：`BadLeadings` 只收冠词与限定词，介词用轻罚（见 11.11） |
+| 英文出现「AND WE'RE GOING TO」这类 18–24 字符碎片行 | 相邻行尾部过短，未做均分；或 `SubtitleWriter` 按 VAD 子段分组时把短组留在首/尾 | Latin 分支 `LatinGrouper` 的 `GroupCost` 对 < `maxChars × 0.6` 加碎片罚，词级 DP 用 `LineCost` 统一约束行长（见 11.11） |
+| 用真实的密集口语 srt 做英文断行回归，指标忽好忽坏 | 该 `.srt` 已被本工具输出覆盖（时间轴按字数均分、行宽已达 `1.2×` 上限），形成环状对比 | 回归 MUST 先用 `--asr` 从音频重新生成 `segments-en.json` 真实分段，再跑 `BuildCues`（见 11.11） |
+| 中文断句不再落在 VAD 停顿处，改在句子中间 | 把 Latin 的短组合并 / 词级 DP 逻辑套用到 CJK，把子段边界抹平 | `LatinGrouper` 与 `LatinLineBreaker` MUST 只在 Latin 模式生效，CJK 始终尊重子段时间边界（见 11.11） |
 | 列表行挂着「抽音」「转码」等芯片，但对应参数节并未启用 | `RefreshChips` 未过滤 `isOn`，`OpChipViewModel` 仍带 `IsOn` 绑定 | 芯片只从已启用节生成，默认态列表行不显示任何功能芯片（见 11.8） |
 | 侧栏切换按钮想「骑在边框上」，写 `Margin="0,36,-13,0"` 却仍整个贴在侧栏内侧 | `Grid` 的 `Auto` 列按子元素期望尺寸测量，负 `Margin` 不会让元素真正溢出到相邻列 | 浮动跨边界元素 MUST 用 `RenderTransform="translateX(13px)"`（或 `Canvas` 定位）+ `Panel.ZIndex`，不要依赖负 `Margin`（见 11.9） |
 | 启动即闪退，stderr 为 `System.FormatException: Invalid value 13 for TranslateX` | `TransformOperations` 的 `translateX`/`translateY` 必须带单位，裸数字在运行期解析失败（编译期不报错） | 一律写 `translateX(13px)` / `translateY(10px)` |

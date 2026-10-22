@@ -4,8 +4,44 @@ public sealed class LatinLineBreaker : ISubtitleLineBreaker
 {
     public static readonly LatinLineBreaker Instance = new();
 
-    public const double MinTailFactor = 0.4;
-    public const double MaxMergeFactor = 1.6;
+    private const double ShortLineFactor = 0.6;
+    private const double ShortLinePenalty = 2.0;
+    private const double LineWeight = 4.0;
+    private const double OverLimitWeight = 1.6;
+    private const double WeakEndingPenalty = 3.0;
+    private const double BadLeadingPenalty = 2.0;
+    private const double PrepositionLeadPenalty = 0.8;
+    private const double VerbObjectPenalty = 2.6;
+
+    private static readonly char[] TrimChars =
+        { ',', '.', ';', ':', '!', '?', '…', '—', '-', '"', '\'', '”', '’', '“', '‘' };
+
+    private static readonly HashSet<string> TransitiveVerbs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "add", "allow", "ask", "avoid", "become", "begin", "believe", "bring", "build", "buy",
+        "call", "carry", "catch", "change", "check", "choose", "clean", "close", "collect", "compare",
+        "complete", "connect", "consider", "contain", "continue", "control", "cover", "create", "cut",
+        "decide", "define", "deliver", "describe", "design", "destroy", "develop", "discuss", "draw",
+        "drive", "eat", "enable", "end", "enjoy", "ensure", "enter", "examine", "expect", "explain",
+        "express", "extend", "feel", "fetch", "fill", "find", "finish", "fix", "follow", "forget",
+        "form", "get", "give", "grow", "handle", "hear", "help", "hide", "hit", "hold", "hope",
+        "identify", "ignore", "implement", "improve", "include", "increase", "introduce", "join", "keep",
+        "kill", "know", "learn", "leave", "lend", "let", "like", "listen", "live", "look", "lose",
+        "love", "make", "manage", "mean", "meet", "mention", "move", "need", "notice", "offer", "open",
+        "order", "pass", "pay", "pick", "place", "plan", "play", "prefer", "prepare", "prevent",
+        "produce", "provide", "pull", "push", "put", "reach", "read", "receive", "reduce", "remember",
+        "remove", "repeat", "replace", "require", "return", "run", "save", "say", "see", "sell",
+        "send", "serve", "set", "show", "sign", "sit", "speak", "spend", "stand", "start", "stay",
+        "stop", "study", "support", "take", "talk", "teach", "tell", "test", "think", "throw",
+        "touch", "try", "turn", "understand", "update", "use", "visit", "wait", "walk", "want",
+        "watch", "wear", "win", "work", "write"
+    };
+
+    private static readonly HashSet<string> Particles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "up", "down", "on", "off", "in", "out", "over", "back", "away", "through", "around",
+        "along", "forward", "across", "by"
+    };
 
     private static readonly HashSet<string> WeakEndings = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -16,7 +52,11 @@ public sealed class LatinLineBreaker : ISubtitleLineBreaker
         "will", "would", "can", "could", "shall", "should", "may", "might", "must",
         "that", "which", "who", "whom", "whose", "if", "when", "while", "because", "although", "though",
         "than", "as", "it", "its", "this", "these", "those", "their", "our", "your", "my", "his", "her",
-        "we", "they", "you", "i", "not"
+        "we", "they", "you", "i", "not", "there", "here", "going", "supposed", "gonna", "wanna", "lot",
+        "i'm", "i've", "i'll", "i'd", "we're", "we've", "we'll", "we'd", "you're", "you've", "you'll",
+        "they're", "they've", "they'll", "he's", "she's", "it's", "that's", "there's", "here's", "let's",
+        "don't", "doesn't", "didn't", "isn't", "aren't", "wasn't", "weren't", "can't", "cannot", "won't",
+        "wouldn't", "couldn't", "shouldn't", "haven't", "hasn't", "hadn't"
     };
 
     private static readonly HashSet<string> Connectors = new(StringComparer.OrdinalIgnoreCase)
@@ -24,6 +64,19 @@ public sealed class LatinLineBreaker : ISubtitleLineBreaker
         "and", "but", "or", "nor", "so", "yet", "because", "which", "that", "who", "whom", "whose",
         "where", "when", "while", "if", "although", "though", "then", "thus", "therefore", "however",
         "also", "plus", "instead", "otherwise", "whereas", "unless", "until", "since"
+    };
+
+    private static readonly HashSet<string> BadLeadings = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "a", "an", "the", "this", "that", "these", "those", "my", "your", "his", "her", "its",
+        "our", "their"
+    };
+
+    private static readonly HashSet<string> Prepositions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "of", "to", "in", "on", "at", "for", "with", "from", "by", "as", "than", "into", "onto",
+        "upon", "about", "over", "under", "between", "through", "during", "before", "after", "above",
+        "below", "across", "along", "among", "around", "against", "without", "within"
     };
 
     public IReadOnlyList<string> Split(string text, int maxChars)
@@ -40,8 +93,20 @@ public sealed class LatinLineBreaker : ISubtitleLineBreaker
 
     public static bool IsWeakEnding(string word)
     {
-        var trimmed = word.Trim().Trim(',', '.', ';', ':', '!', '?', '…', '—', '-', '"', '\'', '”', '’');
-        return trimmed.Length > 0 && WeakEndings.Contains(trimmed);
+        var trimmed = word.Trim().Trim(TrimChars);
+        return trimmed.Length > 0 && (WeakEndings.Contains(trimmed) || Connectors.Contains(trimmed));
+    }
+
+    public static bool IsVerbObjectBreak(string previous, string next)
+    {
+        var verb = previous.Trim().Trim(TrimChars);
+        if (verb.Length == 0 || !TransitiveVerbs.Contains(verb))
+        {
+            return false;
+        }
+
+        var follower = next.Trim().Trim(TrimChars);
+        return follower.Length > 0 && !Particles.Contains(follower);
     }
 
     public static bool StartsWithConnector(string text)
@@ -50,23 +115,33 @@ public sealed class LatinLineBreaker : ISubtitleLineBreaker
         return word.Length > 0 && Connectors.Contains(word);
     }
 
+    public static bool StartsWithBadLeading(string text)
+    {
+        var word = FirstWord(text);
+        return word.Length > 0 && IsBadLeading(word);
+    }
+
     public static bool EndsWithWeakWord(string text)
     {
         var word = LastWord(text);
         return word.Length > 0 && IsWeakEnding(word);
     }
 
+    internal static string FirstWordOf(string text) => FirstWord(text);
+
+    internal static string LastWordOf(string text) => LastWord(text);
+
     private static bool IsBadLeading(string word)
     {
-        var trimmed = word.Trim().Trim(',', '.', ';', ':', '!', '?', '…', '—', '-', '"', '\'', '”', '’');
-        return trimmed.Length > 0 && (BadLeadings.Contains(trimmed) || Connectors.Contains(trimmed));
+        var trimmed = word.Trim().Trim(TrimChars);
+        return trimmed.Length > 0 && BadLeadings.Contains(trimmed);
     }
 
-    private static readonly HashSet<string> BadLeadings = new(StringComparer.OrdinalIgnoreCase)
+    private static bool IsPreposition(string word)
     {
-        "a", "an", "the", "of", "to", "in", "on", "at", "for", "with", "from", "by", "as", "that",
-        "which", "who", "whom", "whose", "than", "and", "or", "but", "so", "nor", "yet", "if", "when"
-    };
+        var trimmed = word.Trim().Trim(TrimChars);
+        return trimmed.Length > 0 && Prepositions.Contains(trimmed);
+    }
 
     private static void Append(List<string> chunks, string text, int maxChars)
     {
@@ -76,8 +151,7 @@ public sealed class LatinLineBreaker : ISubtitleLineBreaker
             return;
         }
 
-        var softLimit = SubtitleLineBreakers.SoftLimit(maxChars);
-        if (text.Length <= softLimit)
+        if (text.Length <= SubtitleLineBreakers.SoftLimit(maxChars))
         {
             chunks.Add(text);
             return;
@@ -90,150 +164,114 @@ public sealed class LatinLineBreaker : ISubtitleLineBreaker
             return;
         }
 
-        var current = new List<string>();
-        var length = 0;
-        var index = 0;
-
-        while (index < words.Length)
+        var softLimit = SubtitleLineBreakers.SoftLimit(maxChars);
+        var count = words.Length;
+        var lengthTo = new int[count + 1];
+        for (var i = 0; i < count; i++)
         {
-            var extra = current.Count == 0 ? words[index].Length : words[index].Length + 1;
-            if (length + extra > maxChars && current.Count > 0)
-            {
-                var carry = new List<string>();
-                while (current.Count > 1 && IsWeakEnding(current[^1]))
-                {
-                    carry.Insert(0, current[^1]);
-                    current.RemoveAt(current.Count - 1);
-                }
-
-                if (current.Count > 0)
-                {
-                    chunks.Add(string.Join(' ', current));
-                }
-
-                current = carry;
-                length = current.Count == 0 ? 0 : current.Sum(w => w.Length) + current.Count - 1;
-                continue;
-            }
-
-            current.Add(words[index]);
-            length += extra;
-            index++;
+            lengthTo[i + 1] = lengthTo[i] + words[i].Length + (i == 0 ? 0 : 1);
         }
 
-        if (current.Count > 0)
+        var cost = new double[count + 1];
+        var previous = new int[count + 1];
+        for (var i = 1; i <= count; i++)
         {
-            chunks.Add(string.Join(' ', current));
+            cost[i] = double.MaxValue;
+            previous[i] = -1;
         }
 
-        MergeShortChunks(chunks, maxChars);
-        RebalanceChunks(chunks, maxChars);
-    }
-
-    private static void RebalanceChunks(List<string> chunks, int maxChars)
-    {
-        for (var pass = 0; pass < 4; pass++)
+        for (var end = 1; end <= count; end++)
         {
-            var changed = false;
-            for (var index = 0; index < chunks.Count; index++)
+            for (var start = end - 1; start >= 0; start--)
             {
-                if (chunks[index].Length >= maxChars * 0.6)
+                var chars = lengthTo[end] - lengthTo[start];
+                if (chars > softLimit && end - start > 1)
+                {
+                    break;
+                }
+
+                if (cost[start] == double.MaxValue)
                 {
                     continue;
                 }
 
-                var pair = Math.Max(index, 1);
-                if (pair < chunks.Count && RebalancePair(chunks, pair, maxChars))
+                var candidate = cost[start] + LineCost(chars, maxChars) + (start > 0 ? CutCost(words, start) : 0);
+                if (candidate < cost[end])
                 {
-                    changed = true;
+                    cost[end] = candidate;
+                    previous[end] = start;
                 }
             }
+        }
 
-            if (!changed)
-            {
-                return;
-            }
+        var starts = new List<int>();
+        for (var index = count; index > 0; index = previous[index])
+        {
+            starts.Add(previous[index]);
+        }
+
+        starts.Reverse();
+        for (var i = 0; i < starts.Count; i++)
+        {
+            var from = starts[i];
+            var to = i + 1 < starts.Count ? starts[i + 1] : count;
+            chunks.Add(string.Join(' ', words, from, to - from));
         }
     }
 
-    private static bool RebalancePair(List<string> chunks, int index, int maxChars)
+    private static double LineCost(int chars, int maxChars)
     {
-        var words = (chunks[index - 1] + " " + chunks[index])
-            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        if (words.Length < 4)
+        if (chars <= maxChars)
         {
-            return false;
+            var deficit = (double)(maxChars - chars) / maxChars;
+            var cost = LineWeight * deficit * deficit;
+            if (chars < maxChars * ShortLineFactor)
+            {
+                cost += ShortLinePenalty;
+            }
+
+            return cost;
         }
 
-        var prefix = new int[words.Length + 1];
-        for (var i = 0; i < words.Length; i++)
+        return OverLimitWeight * (double)(chars - maxChars) / maxChars;
+    }
+
+    private static double CutCost(IReadOnlyList<string> words, int index)
+    {
+        var ending = words[index - 1];
+        var leading = words[index];
+        var cost = 0.0;
+
+        if (IsBadLeading(leading))
         {
-            prefix[i + 1] = prefix[i] + words[i].Length + (i == 0 ? 0 : 1);
+            cost += BadLeadingPenalty;
+        }
+        else if (IsPreposition(leading))
+        {
+            cost += PrepositionLeadPenalty;
         }
 
-        var total = prefix[^1];
-        var target = total / 2;
-        var softLimit = SubtitleLineBreakers.SoftLimit(maxChars);
-        var currentMin = Math.Min(chunks[index - 1].Length, chunks[index].Length);
-        var bestIndex = -1;
-        var bestScore = double.MaxValue;
-
-        for (var split = 1; split < words.Length; split++)
+        if (IsWeakEnding(ending))
         {
-            var left = prefix[split];
-            var right = total - left - 1;
-            if (left > softLimit || right > softLimit)
-            {
-                continue;
-            }
-
-            if (left < maxChars * MinTailFactor || right < maxChars * MinTailFactor)
-            {
-                continue;
-            }
-
-            if (Math.Min(left, right) <= currentMin)
-            {
-                continue;
-            }
-
-            var score = (double)Math.Abs(left - target);
-            if (IsWeakEnding(words[split - 1]))
-            {
-                score += maxChars * 0.35;
-            }
-
-            if (IsBadLeading(words[split]))
-            {
-                score += maxChars * 0.35;
-            }
-
-            if (score < bestScore)
-            {
-                bestScore = score;
-                bestIndex = split;
-            }
+            cost += WeakEndingPenalty;
         }
 
-        if (bestIndex <= 0)
+        if (IsVerbObjectBreak(ending, leading))
         {
-            return false;
+            cost += VerbObjectPenalty;
         }
 
-        var head = string.Join(' ', words, 0, bestIndex);
-        var tail = string.Join(' ', words, bestIndex, words.Length - bestIndex);
-        if (head == chunks[index - 1] && tail == chunks[index])
-        {
-            return false;
-        }
-
-        chunks[index - 1] = head;
-        chunks[index] = tail;
-        return true;
+        return cost;
     }
 
     private static void AppendLongWord(List<string> chunks, string text, int maxChars)
     {
+        if (text.Any(char.IsDigit))
+        {
+            chunks.Add(text);
+            return;
+        }
+
         var cursor = 0;
         while (cursor < text.Length)
         {
@@ -243,41 +281,18 @@ public sealed class LatinLineBreaker : ISubtitleLineBreaker
         }
     }
 
-    private static void MergeShortChunks(List<string> chunks, int maxChars)
-    {
-        var softLimit = SubtitleLineBreakers.SoftLimit(maxChars);
-        for (var index = 1; index < chunks.Count; index++)
-        {
-            var current = chunks[index];
-            if (current.Length >= maxChars * MinTailFactor)
-            {
-                continue;
-            }
-
-            var previous = chunks[index - 1];
-            if (previous.Length + 1 + current.Length > softLimit)
-            {
-                continue;
-            }
-
-            chunks[index - 1] = previous + " " + current;
-            chunks.RemoveAt(index);
-            index--;
-        }
-    }
-
     private static string FirstWord(string text)
     {
         var trimmed = text.TrimStart();
         var end = trimmed.IndexOf(' ');
         var word = end < 0 ? trimmed : trimmed[..end];
-        return word.Trim(',', '.', ';', ':', '!', '?', '…', '—', '-', '"', '\'', '“', '‘');
+        return word.Trim(TrimChars);
     }
 
     private static string LastWord(string text)
     {
         var trimmed = text.TrimEnd();
         var start = trimmed.LastIndexOf(' ');
-        return start < 0 ? trimmed : trimmed[(start + 1)..];
+        return (start < 0 ? trimmed : trimmed[(start + 1)..]).Trim(TrimChars);
     }
 }

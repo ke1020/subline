@@ -12,8 +12,7 @@ public static class SubtitleWriter
     private const double CjkSentenceGapSeconds = 0.8;
     private const double LatinSentenceGapSeconds = 1.2;
     private const double LatinBridgeGapSeconds = 3.0;
-    private const double LatinHardMergeFactor = 2.5;
-    private const double ShortGroupFactor = 0.6;
+
 
     public const int CjkDefaultMaxChars = 22;
     public const int LatinDefaultMaxChars = 42;
@@ -74,26 +73,29 @@ public static class SubtitleWriter
             return;
         }
 
-        var softLimit = SubtitleLineBreakers.SoftLimit(maxChars);
-        var hardLimit = maxChars * LatinHardMergeFactor;
+        var groups = mode == SubtitleLineBreakMode.Latin
+            ? LatinGrouper.Group(block.Parts, maxChars)
+            : GroupByBudget(block.Parts, SubtitleLineBreakers.SoftLimit(maxChars));
+
+        foreach (var group in groups)
+        {
+            AppendPartCues(cues, group, maxChars, breaker);
+        }
+    }
+
+    private static List<List<RecognizedSegment>> GroupByBudget(IReadOnlyList<RecognizedSegment> parts, int softLimit)
+    {
         var groups = new List<List<RecognizedSegment>>();
         var buffer = new List<RecognizedSegment>();
         var bufferChars = 0;
 
-        foreach (var part in block.Parts)
+        foreach (var part in parts)
         {
             if (buffer.Count > 0 && bufferChars + part.Text.Length > softLimit)
             {
-                var bridged = mode == SubtitleLineBreakMode.Latin
-                              && bufferChars + part.Text.Length <= hardLimit
-                              && IsGrammaticallyOpen(JoinParts(buffer), part.Text);
-
-                if (!bridged)
-                {
-                    groups.Add(buffer);
-                    buffer = new List<RecognizedSegment>();
-                    bufferChars = 0;
-                }
+                groups.Add(buffer);
+                buffer = new List<RecognizedSegment>();
+                bufferChars = 0;
             }
 
             buffer.Add(part);
@@ -105,54 +107,8 @@ public static class SubtitleWriter
             groups.Add(buffer);
         }
 
-        if (mode == SubtitleLineBreakMode.Latin)
-        {
-            MergeShortGroups(groups, maxChars, hardLimit);
-        }
-
-        foreach (var group in groups)
-        {
-            AppendPartCues(cues, group, maxChars, breaker);
-        }
+        return groups;
     }
-
-    private static void MergeShortGroups(List<List<RecognizedSegment>> groups, int maxChars, double hardLimit)
-    {
-        for (var index = 0; index < groups.Count && groups.Count > 1; index++)
-        {
-            var chars = JoinParts(groups[index]).Length;
-            if (chars >= maxChars * ShortGroupFactor)
-            {
-                continue;
-            }
-
-            if (index > 0)
-            {
-                var headChars = JoinParts(groups[index - 1]).Length;
-                if (headChars + 1 + chars > hardLimit)
-                {
-                    continue;
-                }
-
-                groups[index - 1].AddRange(groups[index]);
-                groups.RemoveAt(index);
-                index--;
-                continue;
-            }
-
-            var nextChars = JoinParts(groups[1]).Length;
-            if (nextChars + 1 + chars > hardLimit)
-            {
-                continue;
-            }
-
-            groups[1].InsertRange(0, groups[0]);
-            groups.RemoveAt(0);
-        }
-    }
-
-    private static bool IsGrammaticallyOpen(string left, string right) =>
-        LatinLineBreaker.EndsWithWeakWord(left) || LatinLineBreaker.StartsWithConnector(right);
 
     private static void AppendPartCues(List<SubtitleCue> cues, IReadOnlyList<RecognizedSegment> parts, int maxChars,
         ISubtitleLineBreaker breaker)
