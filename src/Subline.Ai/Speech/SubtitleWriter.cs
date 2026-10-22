@@ -15,12 +15,20 @@ public static class SubtitleWriter
     private const double LatinHardMergeFactor = 2.5;
     private const double ShortGroupFactor = 0.6;
 
+    public const int CjkDefaultMaxChars = 22;
+    public const int LatinDefaultMaxChars = 42;
 
-    public static IReadOnlyList<SubtitleCue> BuildCues(IReadOnlyList<RecognizedSegment> segments, int maxChars,
+
+    public static IReadOnlyList<SubtitleCue> BuildCues(IReadOnlyList<RecognizedSegment> segments, int maxChars = 0,
         string? language = null)
     {
-        maxChars = Math.Clamp(maxChars, 8, 120);
         var mode = SubtitleLineBreakers.Resolve(language, JoinParts(segments));
+        if (maxChars <= 0)
+        {
+            maxChars = mode == SubtitleLineBreakMode.Latin ? LatinDefaultMaxChars : CjkDefaultMaxChars;
+        }
+
+        maxChars = Math.Clamp(maxChars, 8, 120);
         var breaker = SubtitleLineBreakers.For(mode);
         var cues = new List<SubtitleCue>();
 

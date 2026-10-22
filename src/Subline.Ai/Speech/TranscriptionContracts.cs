@@ -6,7 +6,7 @@ public sealed record TranscriptionRequest(
     string OutputDirectory,
     string Language = "auto",
     bool UseVad = true,
-    int MaxCharsPerLine = 22,
+    int MaxCharsPerLine = 0,
     string? FfmpegPath = null);
 
 public sealed record TranscriptionResult(

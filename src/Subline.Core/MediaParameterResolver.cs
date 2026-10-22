@@ -56,6 +56,8 @@ public static class MediaParameterValues
 
     public const string Auto = "auto";
 
+    public const string ProofreadOff = "不启用";
+
     public const string OpTranscode = "transcode";
     public const string OpExtractSegments = "extractSegments";
     public const string OpExtractAudio = "extractAudio";
@@ -92,8 +94,8 @@ public static class MediaParameterResolver
             modelId,
             AsrModelCatalog.ResolveDirectoryName(modelId),
             AsrModelCatalog.ResolveLanguage(Value(group, overrides, "asrLang")),
-            !string.Equals(Value(group, overrides, "vad"), MediaParameterValues.Off, StringComparison.Ordinal),
-            AsrModelCatalog.ResolveMaxCharsPerLine(Value(group, overrides, "maxLine")));
+            UseVad: true,
+            MaxCharsPerLine: AsrModelCatalog.AutoMaxCharsPerLine);
     }
 
     public static VideoTranscodeSettings ResolveVideo(ParameterSet group, FileOverrides? overrides)

@@ -16,6 +16,8 @@ public static class AsrModelCatalog
 
     public const string LanguageAuto = "auto";
 
+    public const int AutoMaxCharsPerLine = 0;
+
     public static string ResolveDirectoryName(string modelId) => SenseVoiceDirectoryName;
 
     public static string ResolveLanguage(string label) => label switch
@@ -26,12 +28,5 @@ public static class AsrModelCatalog
         "粤语" => "yue",
         "自动检测" => LanguageAuto,
         _ => "zh"
-    };
-
-    public static int ResolveMaxCharsPerLine(string label) => label switch
-    {
-        "中文 18 字" => 18,
-        "英文 42 字" => 42,
-        _ => 22
     };
 }

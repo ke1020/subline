@@ -79,12 +79,12 @@ public static class ParamSchema
 
     private static readonly string[] VideoExecution =
     {
-        "extractAudio", "asr", "proofread", "translate", "tts", "transcode", "extractSegments"
+        "extractAudio", "asr", "translate", "tts", "transcode", "extractSegments"
     };
 
     private static readonly string[] AudioExecution =
     {
-        "asr", "proofread", "translate", "tts", "transcode", "extractSegments"
+        "asr", "translate", "tts", "transcode", "extractSegments"
     };
 
     private static readonly string[] SubtitleExecution =
@@ -111,15 +111,16 @@ public static class ParamSchema
             ("阿里云 · 智能语音", "Opt.AliyunAsr")),
         Select("asrLang", "Param.Language",
             ("中文", "Opt.Chinese"), ("英文", "Opt.English"), ("自动检测", "Opt.AutoDetect")),
-        Select("vad", "Param.Vad",
-            ("开启", "Opt.On"), ("关闭", "Opt.Off")),
-        Select("maxLine", "Param.MaxLine",
-            ("中文 22 字", "Opt.MaxLineZh22"),
-            ("中文 18 字", "Opt.MaxLineZh18"),
-            ("英文 42 字", "Opt.MaxLineEn42")));
+        Select("proofreadModel", "Param.SmartProofread",
+            (MediaParameterValues.ProofreadOff, "Opt.Disabled"),
+            ("Qwen2.5-14B-Instruct", "Qwen2.5-14B-Instruct"),
+            ("Qwen2.5-7B-Instruct", "Qwen2.5-7B-Instruct"),
+            ("DeepSeek-V3", "DeepSeek-V3"),
+            ("GPT-4o mini", "GPT-4o mini")));
 
-    private static readonly ParamSectionDef ProofreadSection = new("proofread", "Param.Proofread",
+    private static readonly ParamSectionDef ProofreadSection = new("proofread", "Param.SmartProofread",
         Select("proofreadModel", "Param.ProofreadModel",
+            (MediaParameterValues.ProofreadOff, "Opt.Disabled"),
             ("Qwen2.5-14B-Instruct", "Qwen2.5-14B-Instruct"),
             ("Qwen2.5-7B-Instruct", "Qwen2.5-7B-Instruct"),
             ("DeepSeek-V3", "DeepSeek-V3"),
@@ -218,7 +219,6 @@ public static class ParamSchema
     {
         ExtractAudioSection,
         AsrSection,
-        ProofreadSection,
         TranslateSection,
         TtsSection,
         VideoTranscodeSection,
@@ -228,7 +228,6 @@ public static class ParamSchema
     private static readonly IReadOnlyList<ParamSectionDef> Audio = new[]
     {
         AsrSection,
-        ProofreadSection,
         TranslateSection,
         TtsSection,
         AudioTranscodeSection,

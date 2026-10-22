@@ -640,8 +640,9 @@ public interface IDialogService
 
 - 参数节**显示顺序**的唯一真源是 `MainViewModel.GetSectionOrder(BatchFileType)`（内部字典 `_sectionOrder`），驱动 `BuildInspector()` 的渲染顺序与 `BatchFileItemViewModel.RefreshChips()` 的行内操作芯片顺序。
 - 参数节**执行顺序**的唯一真源是 `ParamSchema.ExecutionOrder(BatchFileType)`（经 `MainViewModel.GetExecutionOrder` 暴露），驱动 `BuildSteps()` 的队列步骤与 `IMediaJobPlanner.CreatePlan(..., sectionOrder)`。拖拽**只改显示顺序**，MUST NOT 改变执行顺序。
-- 默认顺序：视频 `extractAudio → asr → proofread → translate → tts → transcode → extractSegments`（7 节）；音频 `asr → proofread → translate → tts → transcode → extractSegments`（6 节）；字幕 `proofread → translate → tts`（3 节）。`ParamSchema` 的节数组与 `MediaJobPlanner.VideoOrder` / `AudioOrder` MUST 保持一致。
-- 媒体步骤必然整体先于文本步骤：`RunTaskAsync` 先跑 `ExtractAudio` 步骤，再转写，最后跑其余媒体步骤（转码 / 片段）。转写直接从源文件解码，**不依赖**抽音产物；自动补前置只发生在 纠错 / 翻译 / 配音 → 转写。
+- 默认顺序：视频 `extractAudio → asr → translate → tts → transcode → extractSegments`（6 节）；音频 `asr → translate → tts → transcode → extractSegments`（5 节）；字幕 `proofread → translate → tts`（3 节）。`ParamSchema` 的节数组与 `MediaJobPlanner.VideoOrder` / `AudioOrder` MUST 保持一致。
+- 媒体步骤必然整体先于文本步骤：`RunTaskAsync` 先跑 `ExtractAudio` 步骤，再转写，最后跑其余媒体步骤（转码 / 片段）。转写直接从源文件解码，**不依赖**抽音产物；自动补前置只发生在 翻译 / 配音 → 转写。
+- 视频 / 音频**不提供独立「纠错」节**：`proofreadModel` 是 `asr` 节的第三个字段（`Param.SmartProofread`，默认 `不启用`）；字幕类型没有转写节，仍保留独立 `proofread` 节。`SubtitleExecution` 保留 `"proofread"`，`BuildSteps` 的 `"proofread" → "Step.Proofread"` 映射只服务字幕类型。
 - 参数节 MUST 默认**全部关闭且折叠**（`ParameterSet.Ops` 初始为空，`ParamSectionDef` 不提供默认启用字段）；用户勾选后才参与处理。
 - 文件列表行的操作芯片 MUST 只反映**已启用**的节：`BatchFileItemViewModel.RefreshChips()` 跳过 `isOn == false` 的节，`OpChipViewModel` 只有 `Label`（无 `IsOn`），XAML 固定写 `Classes="op-chip on"`。默认态列表行 MUST NOT 出现任何功能芯片（只有「N 项覆盖」这类文件级徽标可保留）；芯片列宽用 `Auto`。
 - 「启用」与「折叠」是两个独立状态：`IsEnabled`（复选框）决定是否参与处理，`IsExpanded`（箭头）只决定字段区显隐。勾选时自动展开一次，取消勾选**不**强制收起；未启用的节也允许手动展开查看参数。
@@ -649,7 +650,7 @@ public interface IDialogService
 - 节头 MUST 为「复选框 + 标题 | 状态文字 | 展开箭头 | 拖拽手柄」四段布局；箭头用 `Icon.ChevronRight` + `Button.sec-arrow`，展开时 `Classes.expanded` 旋转 90°，MUST NOT 用文字符号充当箭头。
 - 折叠且已启用时 MUST 在标题下显示参数摘要（`ParamSectionViewModel.SummaryText`，取前 2 个字段的 `DisplayText`，以 ` · ` 连接）；摘要行 `TextBlock.sec-summary` 仅在 `IsSummaryVisible`（折叠 + 已启用 + 非空）显示，`OnParamsEdited` 后经 `RefreshSectionSummaries()` 刷新。
 - 用户调整后的顺序 MUST 写入 `AppSettings.SectionOrder`（键 `video` / `audio` / `subtitle`，值为 opKey 列表）并 `Save()`；读取 MUST 经 `NormalizeSectionOrder` 过滤未知键、补齐缺失项，避免旧配置导致节丢失。
-- 字幕的三个节（纠错 / 翻译 / 配音）`IsReorderable == false`，不显示手柄，也不参与排序。
+- 字幕的三个节（智能纠错 / 翻译 / 配音）`IsReorderable == false`，不显示手柄，也不参与排序。
 - 新增参数节 MUST 同时更新 `ParamSchema` 能力池 + 对应类型数组 + `ExecutionOrder`、`BuildSteps` 的 `opKey → Step.*` 映射，以及三语词典。
 - 拖拽交互：`Border.sec-handle` 手柄 `PointerPressed` → `BeginSectionDrag`，移动经 `UpdateSectionDropTarget` 高亮目标节，释放走 `CompleteSectionDrag`（`MoveSectionTo` + 持久化 + 重建面板），`PointerCaptureLost` 走 `CancelSectionDrag`。code-behind 只负责把指针坐标换算成节索引（`SectionIndexAt`），MUST NOT 直接改顺序。
 - 视觉：源节 `.dragging`（降透明），目标节 `.drop-target`（强调边框 + 提亮底色）；手柄 `Cursor=SizeNorthSouth`，图标只能用 `Icon.ReOrderDotsVertical`。
@@ -699,8 +700,8 @@ public interface IDialogService
 - 引擎固定为 **sherpa-onnx + SenseVoice int8**（`org.k2fsa.sherpa.onnx` 1.13.8 + `Org.K2fsa.Sherpa.Onnx.Runtime.*`，离线 NuGet 缓存已具备）。模型目录取 `IModelInstaller.ModelsRoot/{AsrModelCatalog.SenseVoiceDirectoryName}`，必需 `model.int8.onnx` + `tokens.txt`；缺模型 MUST 抛出可读异常并走 `FailTask`，不得静默跳过。
 - 音频统一由 ffmpeg 解码为 **16 kHz 单声道 f32le**（`FfmpegPcmDecoder`），PCM 从 stdout 直读、`-progress pipe:2` 走 stderr 解析 `out_time_us`，MUST NOT 落临时 PCM 文件。
 - `sherpa-onnx` 配置类型使用**公共字段**而非属性（`OfflineModelConfig.SenseVoice` / `OfflineSenseVoiceModelConfig.Model|Language|UseInverseTextNormalization`），识别调用为 `OfflineRecognizer.Decode(OfflineStream)` + `stream.Result.Text`；MUST NOT 编造 `DecodeStream` / `result.Lang` 之类不存在的成员。
-- VAD 抽象为 `ISpeechSegmenter`：优先 `SileroVadSegmenter`，初始化失败 MUST 回退 `EnergySegmenter`（30ms 帧 RMS + 峰值 12% 阈值 + 350ms 合并），`Vad == 关闭` 时用 `WholeAudioSegmenter`。`SileroVad` 2.1.0 依赖 `Microsoft.ML.OnnxRuntime.Managed` **1.30.0**，而 sherpa 运行时自带原生 `onnxruntime.dll` 1.28.2 → 版本校验必然失败，当前环境实际走能量分段；升级前 MUST NOT 声称使用 Silero 模型。
-- 字幕输出到源文件同目录 `Subline/`：`{stem}.srt` + `{stem}.txt`，UTF-8 无 BOM；行长由 `maxLine` 决定（中文 18/22 字、英文 42 字），末条时间 MUST NOT 超出 VAD 片段结束。
+- VAD 固定开启（`MediaParameterResolver.ResolveAsr` 恒为 `UseVad: true`，UI 不暴露开关）。VAD 抽象为 `ISpeechSegmenter`：优先 `SileroVadSegmenter`，初始化失败 MUST 回退 `EnergySegmenter`（30ms 帧 RMS + 峰值 12% 阈值 + 350ms 合并），`Vad == 关闭` 时用 `WholeAudioSegmenter`（仅 CLI/测试或分段结果为空时可达）。`SileroVad` 2.1.0 依赖 `Microsoft.ML.OnnxRuntime.Managed` **1.30.0**，而 sherpa 运行时自带原生 `onnxruntime.dll` 1.28.2 → 版本校验必然失败，当前环境实际走能量分段；升级前 MUST NOT 声称使用 Silero 模型。
+- 字幕输出到源文件同目录 `Subline/`：`{stem}.srt` + `{stem}.txt`，UTF-8 无 BOM；行长按语言**自动决定**（CJK 22 字、拉丁 42 字，由 `SubtitleWriter.BuildCues` 在 `MaxCharsPerLine <= 0` 时按断行模式取默认值，UI 不暴露行长参数），末条时间 MUST NOT 超出 VAD 片段结束。
 - **整句优先**：分段层 `SentenceAlignedSegmenter` 先把 ≤0.6s 的停顿合并、把 >12s 的长段在最安静窗口切开；文本层 `SubtitleWriter.MergeToSentences` 再按 ≤0.8s 停顿或强标点归并成句。切分 MUST 优先落在**子段时间边界**（保留 `RecognizedSegment` 的原始 `Start/End`，时间轴取子段真实区间），仅当单个子段本身超长时才在段内切。
 - 行宽允许 **1.2 倍上浮**（`StretchFactor`）：整句长度 ≤ `maxChars × 1.2` 时 MUST 保持单条，禁止为凑行宽把一句话拆成「正文 + 短尾」。无标点可断时按 `ceil(len/2)` 均分，MUST NOT 前满后短（如 22 字 + 3 字）。
 - 当前 SenseVoice int8 模型在 sherpa 下**不输出任何标点**（`UseInverseTextNormalization` 0/1 结果一致），因此中文断句 MUST 依赖音频停顿而非标点；`SplitSentences`/`FindBreak` 仅作为带标点文本（英文或未来模型）的补充路径。
