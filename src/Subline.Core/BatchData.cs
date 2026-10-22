@@ -56,6 +56,18 @@ public static class BatchData
         Set(video, "videoAudioBitrate", "320");
         Set(video, "videoAudioChannels", "keep");
         Set(video, "subtitleMode", "copy");
+        Set(video, "asrModel", "SenseVoice-Small");
+        Set(video, "asrLang", "中文");
+        Set(video, "vad", "开启");
+        Set(video, "maxLine", "中文 22 字");
+        Set(video, "proofreadModel", "Qwen2.5-14B-Instruct");
+        Set(video, "translateTarget", "English");
+        Set(video, "translateModel", "Qwen2.5-14B-Instruct");
+        Set(video, "ttsModel", "CosyVoice2-0.5B");
+        Set(video, "voice", "女声 · 温柔叙述");
+        Set(video, "speed", "100");
+        Set(video, "alignMode", "混合模式（音频驱动 + 漂移 ≤15%）");
+        Set(video, "bgm", "开启（-12 dB）");
         video.Segments.Add(new SegmentRange("00:00:10", "00:00:42"));
         video.Segments.Add(new SegmentRange("00:02:15", "00:02:58"));
 
@@ -77,6 +89,14 @@ public static class BatchData
         Set(audio, "lra", "11");
         Set(audio, "highpass", "off");
         Set(audio, "limiter", "off");
+        Set(audio, "proofreadModel", "Qwen2.5-14B-Instruct");
+        Set(audio, "translateTarget", "English");
+        Set(audio, "translateModel", "Qwen2.5-14B-Instruct");
+        Set(audio, "ttsModel", "CosyVoice2-0.5B");
+        Set(audio, "voice", "女声 · 温柔叙述");
+        Set(audio, "speed", "100");
+        Set(audio, "alignMode", "混合模式（音频驱动 + 漂移 ≤15%）");
+        Set(audio, "bgm", "开启（-12 dB）");
         audio.Segments.Add(new SegmentRange("00:00:05", "00:00:35"));
 
         var subtitle = new ParameterSet();

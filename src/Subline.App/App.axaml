@@ -1015,6 +1015,31 @@
             <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
         </Style>
 
+        <Style Selector="Button.side-toggle">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Width" Value="20" />
+            <Setter Property="Height" Value="20" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,90,0,0" />
+            <Setter Property="RenderTransform" Value="translateX(10px)" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.15" Easing="CubicEaseOut" />
+                </Transitions>
+            </Setter>
+        </Style>
+
+        <Style Selector="Button.side-toggle:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
         <Style Selector="Button.insp-tab">
             <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
@@ -1119,6 +1144,50 @@
 
         <Style Selector="Border.sec-handle:pointerover PathIcon">
             <Setter Property="Opacity" Value="1" />
+        </Style>
+
+        <Style Selector="Button.sec-arrow">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="3,2" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+        </Style>
+
+        <Style Selector="Button.sec-arrow:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+        </Style>
+
+        <Style Selector="Button.sec-arrow PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
+            <Setter Property="RenderTransform" Value="rotate(0deg)" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.16" Easing="CubicEaseOut" />
+                </Transitions>
+            </Setter>
+        </Style>
+
+        <Style Selector="Button.sec-arrow:pointerover PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <Style Selector="Button.sec-arrow.expanded PathIcon">
+            <Setter Property="RenderTransform" Value="rotate(90deg)" />
+        </Style>
+
+        <Style Selector="TextBlock.sec-summary">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
 
         <Style Selector="CheckBox.op-toggle">

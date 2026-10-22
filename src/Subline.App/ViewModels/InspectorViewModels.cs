@@ -32,6 +32,7 @@ public abstract partial class ParamFieldViewModel : ObservableObject
 
     public string Key { get; }
     public string Label { get; }
+    public abstract string DisplayText { get; }
 
     [ObservableProperty]
     private bool _isOverridden;
@@ -56,6 +57,7 @@ public sealed partial class SelectFieldViewModel : ParamFieldViewModel
     }
 
     public IReadOnlyList<ParamOptionViewModel> Options { get; }
+    public override string DisplayText => SelectedOption?.Display ?? string.Empty;
 
     partial void OnSelectedOptionChanged(ParamOptionViewModel? value)
     {
@@ -112,6 +114,7 @@ public sealed partial class RangeFieldViewModel : ParamFieldViewModel
     public double Maximum { get; }
 
     public string Display => $"{Value / 100d:0.00}×";
+    public override string DisplayText => Display;
 
     partial void OnValueChanged(double value)
         => Owner.ApplyParam(Key, Math.Round(value).ToString(CultureInfo.InvariantCulture));
@@ -231,6 +234,7 @@ public sealed partial class SegmentsFieldViewModel : ParamFieldViewModel
     public ObservableCollection<SegmentViewModel> Segments { get; } = new();
 
     public bool IsEmpty => Segments.Count == 0;
+    public override string DisplayText => Localize("Inspector.Summary.Segments", Segments.Count);
 
     public bool HasInvalid => Segments.Any(segment => segment.IsInvalid);
 
@@ -325,7 +329,16 @@ public sealed partial class ParamSectionViewModel : ObservableObject
     [ObservableProperty]
     private bool _isEnabled;
 
-    public ParamSectionViewModel(MainViewModel owner, ParamSectionDef definition, bool isEnabled, bool isReorderable)
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSummaryVisible))]
+    private bool _isExpanded;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSummaryVisible))]
+    private string _summaryText = string.Empty;
+
+    public ParamSectionViewModel(MainViewModel owner, ParamSectionDef definition, bool isEnabled,
+        bool isReorderable, bool isExpanded)
     {
         _owner = owner;
         OpKey = definition.OpKey;
@@ -333,6 +346,7 @@ public sealed partial class ParamSectionViewModel : ObservableObject
         IsAdvanced = definition.IsAdvanced;
         IsReorderable = isReorderable;
         _isEnabled = isEnabled;
+        _isExpanded = isExpanded;
         Fields = new ObservableCollection<ParamFieldViewModel>();
     }
 
@@ -358,6 +372,20 @@ public sealed partial class ParamSectionViewModel : ObservableObject
     public bool IsOff => !IsEnabled;
     public double FieldsOpacity => IsEnabled ? 1 : 0.32;
     public string StateText => IsEnabled ? _owner.Localize("Opt.On") : _owner.Localize("Opt.Off");
+    public bool IsSummaryVisible => !IsExpanded && IsEnabled && SummaryText.Length > 0;
+
+    [RelayCommand]
+    private void ToggleExpanded() => IsExpanded = !IsExpanded;
+
+    public void RefreshSummary()
+    {
+        var parts = Fields
+            .Select(field => field.DisplayText)
+            .Where(text => !string.IsNullOrWhiteSpace(text))
+            .Take(2);
+
+        SummaryText = string.Join(" · ", parts);
+    }
 
     public void SetEnabledSilently(bool value)
     {
@@ -382,10 +410,28 @@ public sealed partial class ParamSectionViewModel : ObservableObject
         OnPropertyChanged(nameof(IsOff));
         OnPropertyChanged(nameof(FieldsOpacity));
         OnPropertyChanged(nameof(StateText));
+        OnPropertyChanged(nameof(IsSummaryVisible));
+
+        if (_syncing)
+        {
+            return;
+        }
+
+        if (value && !IsExpanded)
+        {
+            IsExpanded = true;
+        }
+
+        _owner.ApplyOp(OpKey, value, this);
+    }
+
+    partial void OnIsExpandedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsSummaryVisible));
 
         if (!_syncing)
         {
-            _owner.ApplyOp(OpKey, value, this);
+            _owner.SetSectionExpanded(OpKey, value);
         }
     }
 }

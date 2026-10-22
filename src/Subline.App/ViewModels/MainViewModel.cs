@@ -32,6 +32,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly ITranscriptionService _transcription;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
+    private readonly Dictionary<string, bool> _sectionExpanded = new(StringComparer.Ordinal);
     private readonly List<BatchFileItemViewModel> _files = new();
     private readonly List<QueueTaskViewModel> _queue = new();
     private readonly Timer _timer;
@@ -432,6 +433,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         => _sectionOrder.TryGetValue(type, out var order)
             ? order
             : ParamSchema.For(type).Select(section => section.OpKey).ToList();
+
+    public IReadOnlyList<string> GetExecutionOrder(BatchFileType type)
+        => ParamSchema.ExecutionOrder(type);
+
+    public bool IsSectionExpanded(string opKey) => _sectionExpanded.GetValueOrDefault(opKey);
+
+    public void SetSectionExpanded(string opKey, bool expanded)
+        => _sectionExpanded[opKey] = expanded;
 
     private static string SectionOrderKey(BatchFileType type) => type switch
     {
@@ -1455,7 +1464,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var file = FindFile(task.FileId);
             var plan = file?.SourcePath is { Length: > 0 } sourcePath
                 ? _jobPlanner.CreatePlan(file.Type, sourcePath, _groupParams[file.Type], file.Overrides,
-                    GetSectionOrder(file.Type))
+                    GetExecutionOrder(file.Type))
                 : null;
 
             AsrSettings? asr = null;
@@ -1465,20 +1474,53 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 asr = MediaParameterResolver.ResolveAsr(_groupParams[file.Type], file.Overrides);
             }
 
+            var ttsPending = file?.SourcePath is { Length: > 0 }
+                && MediaParameterResolver.IsEnabled(_groupParams[file.Type], file.Overrides, MediaParameterValues.OpTts);
+
             if (plan is null && asr is null)
             {
                 await RunSimulatedAsync(task, cancellationToken).ConfigureAwait(true);
             }
             else
             {
-                if (plan is not null)
+                if (ttsPending)
                 {
-                    await RunMediaAsync(task, plan, cancellationToken).ConfigureAwait(true);
+                    ShowToast(Localize("Toast.TtsNotAvailable"));
                 }
 
-                if (asr is not null && file is not null && task.Status == BatchStatus.Running)
+                if (asr is null)
                 {
-                    await RunAsrAsync(task, file, asr, cancellationToken).ConfigureAwait(true);
+                    if (plan is not null)
+                    {
+                        await RunMediaAsync(task, plan, cancellationToken).ConfigureAwait(true);
+                    }
+                }
+                else
+                {
+                    var mediaSteps = plan?.Steps ?? Array.Empty<MediaJobStep>();
+                    var leadingSteps = mediaSteps
+                        .Where(step => step.Kind == MediaStepKind.ExtractAudio)
+                        .ToList();
+                    var trailingSteps = mediaSteps
+                        .Where(step => step.Kind != MediaStepKind.ExtractAudio)
+                        .ToList();
+
+                    if (plan is not null && leadingSteps.Count > 0)
+                    {
+                        await RunMediaAsync(task, plan with { Steps = leadingSteps }, cancellationToken)
+                            .ConfigureAwait(true);
+                    }
+
+                    if (file is not null && task.Status == BatchStatus.Running)
+                    {
+                        await RunAsrAsync(task, file, asr, cancellationToken).ConfigureAwait(true);
+                    }
+
+                    if (plan is not null && trailingSteps.Count > 0 && task.Status == BatchStatus.Running)
+                    {
+                        await RunMediaAsync(task, plan with { Steps = trailingSteps }, cancellationToken)
+                            .ConfigureAwait(true);
+                    }
                 }
             }
 
@@ -1741,7 +1783,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             : value.StepPercent;
 
         task.Steps[target].Progress = Math.Clamp(stepPercent, 0, 100);
-        task.Progress = Math.Clamp(value.OverallPercent, 0, 100);
+        var total = task.Steps.Sum(step => step.Status == QueueStepStatus.Done ? 100 : step.Progress);
+        task.Progress = task.Steps.Count > 0 ? Math.Round(total / task.Steps.Count) : value.OverallPercent;
         task.Refresh();
 
         var file = FindFile(task.FileId);
@@ -1892,7 +1935,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var steps = new List<QueueStepViewModel>();
         var segmentCount = (file.Overrides.Segments ?? group.Segments).Count;
 
-        foreach (var opKey in GetSectionOrder(file.Type))
+        foreach (var opKey in GetExecutionOrder(file.Type))
         {
             if (!IsOn(opKey))
             {
@@ -1944,7 +1987,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         RefreshInspectorMarks();
+        RefreshSectionSummaries();
         UpdateQueueHint();
+    }
+
+    private void RefreshSectionSummaries()
+    {
+        foreach (var section in Sections)
+        {
+            section.RefreshSummary();
+        }
     }
 
     private void SyncQueueParams(IReadOnlyList<BatchFileItemViewModel> affected)
@@ -2051,7 +2103,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 : group.Ops.GetValueOrDefault(definition.OpKey);
 
             var section = new ParamSectionViewModel(this, definition, isOn,
-                _currentType != BatchFileType.Subtitle);
+                _currentType != BatchFileType.Subtitle, IsSectionExpanded(definition.OpKey));
 
             foreach (var field in definition.Fields)
             {
@@ -2069,6 +2121,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 });
             }
 
+            section.RefreshSummary();
             Sections.Add(section);
         }
 

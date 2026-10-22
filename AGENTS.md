@@ -636,16 +636,24 @@ public interface IDialogService
 - 支持整段粘贴：`start - end`（分隔符 `-`/`–`/`—`/`~`/`→`/`,`/`，`）与多条（`;`/`；`/换行）；首条填入当前行，其余插入到其后。粘贴 MUST 在 `SegmentViewModel.OnStartChanged/OnEndChanged` 中先于 `Push()` 尝试，命中即整体替换。
 - 片段输入的可编辑性受该参数节开关约束（节关闭时输入框禁用）；验证以 ViewModel 断言（`.tmp/SmokeTest`）+ 参数面板截图为据。
 
-### 11.8 参数节拖拽排序（Subline 项目约定）
+### 11.8 参数节顺序、折叠与执行顺序（Subline 项目约定）
 
-- 参数节顺序的唯一真源是 `MainViewModel.GetSectionOrder(BatchFileType)`（内部字典 `_sectionOrder`），同时驱动三处消费点：`BuildInspector()` 的参数节渲染顺序、`BuildSteps()` 的队列步骤顺序、`BatchFileItemViewModel.RefreshChips()` 的行内操作芯片顺序。**禁止**在任一处硬编码节顺序。
-- 默认顺序：视频 `extractAudio → transcode → extractSegments`，音频 `transcode → extractSegments → asr`；`ParamSchema` 的节数组与 `MediaJobPlanner.VideoOrder` / `AudioOrder` MUST 保持一致。
+- 参数节**显示顺序**的唯一真源是 `MainViewModel.GetSectionOrder(BatchFileType)`（内部字典 `_sectionOrder`），驱动 `BuildInspector()` 的渲染顺序与 `BatchFileItemViewModel.RefreshChips()` 的行内操作芯片顺序。
+- 参数节**执行顺序**的唯一真源是 `ParamSchema.ExecutionOrder(BatchFileType)`（经 `MainViewModel.GetExecutionOrder` 暴露），驱动 `BuildSteps()` 的队列步骤与 `IMediaJobPlanner.CreatePlan(..., sectionOrder)`。拖拽**只改显示顺序**，MUST NOT 改变执行顺序。
+- 默认顺序：视频 `extractAudio → asr → proofread → translate → tts → transcode → extractSegments`（7 节）；音频 `asr → proofread → translate → tts → transcode → extractSegments`（6 节）；字幕 `proofread → translate → tts`（3 节）。`ParamSchema` 的节数组与 `MediaJobPlanner.VideoOrder` / `AudioOrder` MUST 保持一致。
+- 媒体步骤必然整体先于文本步骤：`RunTaskAsync` 先跑 `ExtractAudio` 步骤，再转写，最后跑其余媒体步骤（转码 / 片段）。转写直接从源文件解码，**不依赖**抽音产物；自动补前置只发生在 纠错 / 翻译 / 配音 → 转写。
+- 参数节 MUST 默认**全部关闭且折叠**（`ParameterSet.Ops` 初始为空，`ParamSectionDef` 不提供默认启用字段）；用户勾选后才参与处理。
+- 文件列表行的操作芯片 MUST 只反映**已启用**的节：`BatchFileItemViewModel.RefreshChips()` 跳过 `isOn == false` 的节，`OpChipViewModel` 只有 `Label`（无 `IsOn`），XAML 固定写 `Classes="op-chip on"`。默认态列表行 MUST NOT 出现任何功能芯片（只有「N 项覆盖」这类文件级徽标可保留）；芯片列宽用 `Auto`。
+- 「启用」与「折叠」是两个独立状态：`IsEnabled`（复选框）决定是否参与处理，`IsExpanded`（箭头）只决定字段区显隐。勾选时自动展开一次，取消勾选**不**强制收起；未启用的节也允许手动展开查看参数。
+- 展开状态 MUST 记忆在 `MainViewModel._sectionExpanded`（按 opKey），切换文件 / 类型后经 `BuildInspector` 恢复；字段区用 `IsVisible="{Binding IsExpanded}"` 直接移除，MUST NOT 用高度动画或 `Opacity` 占位。
+- 节头 MUST 为「复选框 + 标题 | 状态文字 | 展开箭头 | 拖拽手柄」四段布局；箭头用 `Icon.ChevronRight` + `Button.sec-arrow`，展开时 `Classes.expanded` 旋转 90°，MUST NOT 用文字符号充当箭头。
+- 折叠且已启用时 MUST 在标题下显示参数摘要（`ParamSectionViewModel.SummaryText`，取前 2 个字段的 `DisplayText`，以 ` · ` 连接）；摘要行 `TextBlock.sec-summary` 仅在 `IsSummaryVisible`（折叠 + 已启用 + 非空）显示，`OnParamsEdited` 后经 `RefreshSectionSummaries()` 刷新。
 - 用户调整后的顺序 MUST 写入 `AppSettings.SectionOrder`（键 `video` / `audio` / `subtitle`，值为 opKey 列表）并 `Save()`；读取 MUST 经 `NormalizeSectionOrder` 过滤未知键、补齐缺失项，避免旧配置导致节丢失。
-- `IMediaJobPlanner.CreatePlan(..., sectionOrder)` 按传入顺序生成 `MediaJobStep`，缺省回落到 `VideoOrder` / `AudioOrder`；新增参数节 MUST 同时更新 Schema、默认顺序数组与 `BuildSteps` 的 `opKey → Step.*` 映射。
-- 字幕的三个节（校对 / 翻译 / 配音）`IsReorderable == false`，不显示手柄，也不参与排序。
+- 字幕的三个节（纠错 / 翻译 / 配音）`IsReorderable == false`，不显示手柄，也不参与排序。
+- 新增参数节 MUST 同时更新 `ParamSchema` 能力池 + 对应类型数组 + `ExecutionOrder`、`BuildSteps` 的 `opKey → Step.*` 映射，以及三语词典。
 - 拖拽交互：`Border.sec-handle` 手柄 `PointerPressed` → `BeginSectionDrag`，移动经 `UpdateSectionDropTarget` 高亮目标节，释放走 `CompleteSectionDrag`（`MoveSectionTo` + 持久化 + 重建面板），`PointerCaptureLost` 走 `CancelSectionDrag`。code-behind 只负责把指针坐标换算成节索引（`SectionIndexAt`），MUST NOT 直接改顺序。
 - 视觉：源节 `.dragging`（降透明），目标节 `.drop-target`（强调边框 + 提亮底色）；手柄 `Cursor=SizeNorthSouth`，图标只能用 `Icon.ReOrderDotsVertical`。
-- 验证：ViewModel 断言（默认顺序、拖动标记、拖后芯片与队列步骤同步、设置落盘）+ 参数面板截图；UI 自动化无法模拟该指针拖拽，**不得**以自动化点击结果作为通过依据。
+- 验证：ViewModel 断言（默认顺序、默认折叠、勾选自动展开、拖动标记、拖后芯片跟随显示顺序而队列步骤保持执行顺序、设置落盘）+ 参数面板截图；UI 自动化无法模拟该指针拖拽，**不得**以自动化点击结果作为通过依据。
 
 ### 11.9 插入指示、清空列表与动效（Subline 项目约定）
 
@@ -663,7 +671,7 @@ public interface IDialogService
 - 弹窗与遮罩 MUST 用类驱动而非 `IsVisible`：`Border.modal` 默认 `Opacity=0` + `scale(0.96)`，外层 `Grid.overlay` 默认 `Opacity=0` + `IsHitTestVisible=False`；打开时绑 `Classes.modal-visible` / `Classes.overlay-visible`，关闭即移除。**禁止**把 `IsVisible` 与过渡混用——`IsVisible=False` 会直接从可视树移除，过渡没有播放机会。
 - `Border.modal` 全局样式含 `MaxHeight="620"`，比它高的弹窗 MUST 在实例上同时覆盖 `Height` 与 `MaxHeight`（否则只改 `Height` 会被静默钳制，表现为内容被底部裁掉）。弹窗内容 MUST 由独立 `UserControl`（如 `Views/ModelsView`）承载，`DataContext` 绑对应子 ViewModel，弹窗只负责外框与尺寸。
 - 参数面板伸缩：外层 `Border.inspector` 用 `DoubleTransition Property="Width"`，rail / body 两态 MUST 用 `Opacity` + `IsHitTestVisible` 双向绑定（`IsInspectorCollapsed` / `!IsInspectorCollapsed`）而非 `IsVisible`，否则宽度过渡时内容会瞬间消失。
-- 左侧边栏同样分两态：展开 `178`（图标 + 文案 + 计数徽标，`Grid.side-body`）与收起 `56`（仅图标 rail，`Grid.side-rail`，按钮用 `Button.side-icon` 40×32 + `ToolTip`），宽度由 `SidebarWidth` 驱动并经 `Border.sidebar` 的 `DoubleTransition` 过渡；顶栏「批量任务」左侧的 `Icon.Navigation` 按钮（`AutomationProperties.Name="ToggleSidebar"`）负责切换。收起态 MUST 保留全部 7 个入口（4 类型 + 模型/首选项/日志）且可点击，禁止只做视觉隐藏。
+- 左侧边栏同样分两态：展开 `178`（图标 + 文案 + 计数徽标，`Grid.side-body`）与收起 `56`（仅图标 rail，`Grid.side-rail`，按钮用 `Button.side-icon` 40×32 + `ToolTip`），宽度由 `SidebarWidth` 驱动并经 `Border.sidebar` 的 `DoubleTransition` 过渡。切换按钮为**骑在侧栏右边框正中**的圆形按钮（`Button.side-toggle` 26×26、`RenderTransform="translateX(13px)"`、`Panel.ZIndex=10`、`AutomationProperties.Name="ToggleSidebar"`），展开态显示 `Icon.ChevronLeft`、收起态显示 `Icon.ChevronRight`；垂直位置由样式 `Margin` 对齐第一个菜单项（展开 `0,36,0,0`，收起 `0,15,0,0`，与 `SideIconAll` 同行）。收起态 MUST 保留全部 7 个入口（4 类型 + 模型/首选项/日志）且可点击，禁止只做视觉隐藏。
 - 窗口最大化 / 最小化 / 恢复：动画 MUST 作用于**带背景的最外层** `Border.root-content`（`Name="RootFrame"`，即 `Window.Content` 根节点），MUST NOT 只作用于内层 `Grid`——否则缩放时外框与背景纹丝不动，只有内容在动；用 `TransformOperationsTransition RenderTransform` 做 `scale(0.985)→scale(1)` 回弹，`RenderTransformOrigin` MUST 写 `50%,50%`（写 `0.5,0.5` 会被当作**绝对像素**，表现为从左上角抖动）。**根 Border 的 `Opacity` MUST 恒为 1**：`WindowState` 变化期间设 `Opacity < 1`（哪怕只低到 0.55）会强制整棵树创建离屏 alpha 图层，尺寸跳变帧上的图层重建表现为文件列表闪烁；因此 `DoubleTransition Opacity` 不得参与状态切换动画，最小化也 MUST NOT 设 `Opacity=0`（只播 `scale(0.985)` + `await Task.Delay(110)` 再设 `WindowState.Minimized`）。`ToggleMaximize` MUST 在改 `WindowState` **之前**把 `RenderTransform` 设为 `scale(0.985)`，状态回调里再复位为 `scale(1)` 并兜底 `Opacity=1`。
 
 ### 11.10 模型下载与安装（Subline 项目约定）
@@ -685,12 +693,18 @@ public interface IDialogService
 
 ### 11.11 语音转写（Subline 项目约定）
 
-- 离线转写 GET 走 `Subline.Ai.Speech.ITranscriptionService`（`TranscriptionService`），由 `App` 在 `RunTaskAsync` 中编排：ffmpeg 媒体步骤执行完后再跑转写；只开转写（无媒体步骤）时 MUST NOT 落到 `RunSimulatedAsync`。
+- 离线转写 GET 走 `Subline.Ai.Speech.ITranscriptionService`（`TranscriptionService`），由 `App` 在 `RunTaskAsync` 中编排：先执行 `ExtractAudio` 媒体步骤，再跑转写，最后执行其余媒体步骤（转码 / 片段）；只开转写（无媒体步骤）时 MUST NOT 落到 `RunSimulatedAsync`。
+- 执行拆分复用 `MediaJobPlan` 的 record `with { Steps = ... }`：`ExtractAudio` 与其余步骤各自构建子计划分别调用 `IMediaProcessor.ProcessAsync`（每个 `MediaJobStep` 均从 `plan.SourcePath` 构建参数，步骤间无链式依赖）。
+- 配音（`tts`）当前**未接入引擎**：`MediaStepKind` 无 Tts，`RunTaskAsync` 检测到 tts 启用时只提示 `Toast.TtsNotAvailable`，MUST NOT 假装成功或为其模拟进度；接入时再补 `ITtsService` 与步骤。
 - 引擎固定为 **sherpa-onnx + SenseVoice int8**（`org.k2fsa.sherpa.onnx` 1.13.8 + `Org.K2fsa.Sherpa.Onnx.Runtime.*`，离线 NuGet 缓存已具备）。模型目录取 `IModelInstaller.ModelsRoot/{AsrModelCatalog.SenseVoiceDirectoryName}`，必需 `model.int8.onnx` + `tokens.txt`；缺模型 MUST 抛出可读异常并走 `FailTask`，不得静默跳过。
 - 音频统一由 ffmpeg 解码为 **16 kHz 单声道 f32le**（`FfmpegPcmDecoder`），PCM 从 stdout 直读、`-progress pipe:2` 走 stderr 解析 `out_time_us`，MUST NOT 落临时 PCM 文件。
 - `sherpa-onnx` 配置类型使用**公共字段**而非属性（`OfflineModelConfig.SenseVoice` / `OfflineSenseVoiceModelConfig.Model|Language|UseInverseTextNormalization`），识别调用为 `OfflineRecognizer.Decode(OfflineStream)` + `stream.Result.Text`；MUST NOT 编造 `DecodeStream` / `result.Lang` 之类不存在的成员。
 - VAD 抽象为 `ISpeechSegmenter`：优先 `SileroVadSegmenter`，初始化失败 MUST 回退 `EnergySegmenter`（30ms 帧 RMS + 峰值 12% 阈值 + 350ms 合并），`Vad == 关闭` 时用 `WholeAudioSegmenter`。`SileroVad` 2.1.0 依赖 `Microsoft.ML.OnnxRuntime.Managed` **1.30.0**，而 sherpa 运行时自带原生 `onnxruntime.dll` 1.28.2 → 版本校验必然失败，当前环境实际走能量分段；升级前 MUST NOT 声称使用 Silero 模型。
-- 字幕输出到源文件同目录 `Subline/`：`{stem}.srt` + `{stem}.txt`，UTF-8 无 BOM；行长由 `maxLine` 决定（中文 18/22 字、英文 42 字），按标点优先断句并按字符数比例分配时间轴，末条时间 MUST NOT 超出 VAD 片段结束。
+- 字幕输出到源文件同目录 `Subline/`：`{stem}.srt` + `{stem}.txt`，UTF-8 无 BOM；行长由 `maxLine` 决定（中文 18/22 字、英文 42 字），末条时间 MUST NOT 超出 VAD 片段结束。
+- **整句优先**：分段层 `SentenceAlignedSegmenter` 先把 ≤0.6s 的停顿合并、把 >12s 的长段在最安静窗口切开；文本层 `SubtitleWriter.MergeToSentences` 再按 ≤0.8s 停顿或强标点归并成句。切分 MUST 优先落在**子段时间边界**（保留 `RecognizedSegment` 的原始 `Start/End`，时间轴取子段真实区间），仅当单个子段本身超长时才在段内切。
+- 行宽允许 **1.2 倍上浮**（`StretchFactor`）：整句长度 ≤ `maxChars × 1.2` 时 MUST 保持单条，禁止为凑行宽把一句话拆成「正文 + 短尾」。无标点可断时按 `ceil(len/2)` 均分，MUST NOT 前满后短（如 22 字 + 3 字）。
+- 当前 SenseVoice int8 模型在 sherpa 下**不输出任何标点**（`UseInverseTextNormalization` 0/1 结果一致），因此中文断句 MUST 依赖音频停顿而非标点；`SplitSentences`/`FindBreak` 仅作为带标点文本（英文或未来模型）的补充路径。
+- `UseVad == false` 时走 `WholeAudioSegmenter` 整段识别，无停顿信息，字幕只能按行宽切分（可接受的退化），MUST NOT 声称与开启 VAD 效果一致。
 - 进度语义：解码 0–30%、分段 30–40%、逐段识别 40–90%、写盘 100%；`MainViewModel.ApplyAsrProgress` 按步骤进度平均值汇总，MUST NOT 另建计时器模拟。
 - 语言标签到 SenseVoice 代码的映射集中在 `AsrModelCatalog.ResolveLanguage`（`中文→zh`、`英文→en`、`自动检测→auto`），MUST NOT 在 ViewModel 内散落 switch。
 
@@ -924,6 +938,15 @@ AI 在生成或修改代码时 MUST 遵守：
 | `new SileroVad.Vad()` 抛「native ONNX Runtime 是 1.28.2 但托管是 1.30.0」 | SileroVad 2.1.0 依赖 `Microsoft.ML.OnnxRuntime.Managed` 1.30.0，而 sherpa-onnx 运行时自带原生 1.28.2，二者必须同版本 | 用 `SpeechSegmenterFactory` 探测失败即降级 `EnergySegmenter`；升级前不得声称使用 Silero（见 11.11） |
 | 编译报 `OfflineSenseVoiceModelConfig` 无 `Tokens` / `OfflineRecognizer` 无 `DecodeStream` / `result.Lang` 不存在 | sherpa-onnx C# 绑定用公共**字段**，且 `tokens.txt` 走 `OfflineModelConfig.Tokens` | 照 `SenseVoiceEngine` 的写法：字段赋值 + `Decode(stream)` + `stream.Result.Text`（见 11.11） |
 | 只开了「语音转写」的任务进度条空转、输出无字幕 | `RunTaskAsync` 原逻辑在 plan 为 null 时直接落到 `RunSimulatedAsync` | 判据改为「plan 为 null 且 asr 为 null」才模拟（见 11.11） |
+| 参数节折叠后仍留一大片空白 / 收起动画不播放 | 字段区只用 `Opacity` 隐藏，元素仍参与布局 | 折叠 MUST 用 `IsVisible="{Binding IsExpanded}"` 直接移出可视树（见 11.8） |
+| 折叠摘要显示 `Faster-Whisper large-v3`，实际跑的是 SenseVoice | `BatchData.CreateGroupParams` 只给音频组设了 `asrModel` 等键，视频组缺键 → UI 回落到 Schema 首项，`ResolveAsr` 回落引擎默认目录 | 每个类型组的共享默认值 MUST 在 `BatchData` 显式补齐（见 11.8 / 11.11） |
+| 「配音」勾选后任务直接成功、没有音频输出 | TTS 引擎尚未接入，`tts` 不在 `MediaStepKind` 中 | 检测到 tts 启用只提示 `Toast.TtsNotAvailable`，不得模拟成功（见 11.11） |
+| 字幕出现「…附近新开了一家」+「咖啡馆」这种碎尾条 | 无标点模型下按 `maxChars` 硬切成「前满后短」，尾条只有 2–3 字 | 整句 ≤ `maxChars × 1.2` 时保持单条；无标点可断时按 `ceil(len/2)` 均分（见 11.11） |
+| 打开 VAD 后一句仍被拆成多条字幕 | VAD 每 320ms 静音就切段，未做句子级归并；SenseVoice int8 不输出标点，文本层无从断句 | 分段层 `SentenceAlignedSegmenter` 合并 ≤0.6s 停顿，文本层 `MergeToSentences` 按 0.8s 停顿归并（见 11.11） |
+| 列表行挂着「抽音」「转码」等芯片，但对应参数节并未启用 | `RefreshChips` 未过滤 `isOn`，`OpChipViewModel` 仍带 `IsOn` 绑定 | 芯片只从已启用节生成，默认态列表行不显示任何功能芯片（见 11.8） |
+| 侧栏切换按钮想「骑在边框上」，写 `Margin="0,36,-13,0"` 却仍整个贴在侧栏内侧 | `Grid` 的 `Auto` 列按子元素期望尺寸测量，负 `Margin` 不会让元素真正溢出到相邻列 | 浮动跨边界元素 MUST 用 `RenderTransform="translateX(13px)"`（或 `Canvas` 定位）+ `Panel.ZIndex`，不要依赖负 `Margin`（见 11.9） |
+| 启动即闪退，stderr 为 `System.FormatException: Invalid value 13 for TranslateX` | `TransformOperations` 的 `translateX`/`translateY` 必须带单位，裸数字在运行期解析失败（编译期不报错） | 一律写 `translateX(13px)` / `translateY(10px)` |
+| 给 `Button` 设 `BoxShadow` 编译报 `AVLN2000: Unable to resolve ... BoxShadow` | `BoxShadow` 是 `Border`/`Panel` 的属性，`Button` 没有 | 需要阴影时外套一层 `Border`，或改用 `BorderBrush` + 背景色区分层次 |
 
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。

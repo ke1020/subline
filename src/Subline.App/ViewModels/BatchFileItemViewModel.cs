@@ -8,14 +8,12 @@ namespace Subline.ViewModels;
 
 public sealed class OpChipViewModel
 {
-    public OpChipViewModel(string label, bool isOn)
+    public OpChipViewModel(string label)
     {
         Label = label;
-        IsOn = isOn;
     }
 
     public string Label { get; }
-    public bool IsOn { get; }
 }
 
 public sealed partial class BatchFileItemViewModel : ObservableObject
@@ -120,6 +118,11 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
                 ? overridden
                 : group.Ops.GetValueOrDefault(section.OpKey);
 
+            if (!isOn)
+            {
+                continue;
+            }
+
             var label = _owner.Localize(section.LabelKey);
             if (section.OpKey == "extractSegments")
             {
@@ -127,7 +130,7 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
                 label = _owner.Localize("Chip.Segments", count);
             }
 
-            Chips.Add(new OpChipViewModel(label, isOn));
+            Chips.Add(new OpChipViewModel(label));
         }
     }
 

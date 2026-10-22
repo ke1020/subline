@@ -60,6 +60,9 @@ public static class MediaParameterValues
     public const string OpExtractSegments = "extractSegments";
     public const string OpExtractAudio = "extractAudio";
     public const string OpAsr = "asr";
+    public const string OpProofread = "proofread";
+    public const string OpTranslate = "translate";
+    public const string OpTts = "tts";
 }
 
 public static class MediaParameterResolver
