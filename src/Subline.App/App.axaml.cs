@@ -43,6 +43,9 @@ public partial class App : Application
         {
             options.ModelPath = settings.Current.PunctuationModelPath;
             options.WriteToText = settings.Current.PunctuationWriteToText;
+        }, configureModels: options =>
+        {
+            options.ModelsRoot = settings.Current.ModelsRoot;
         });
 
         services.AddSingleton<ISecretStore>(new DpapiSecretStore());

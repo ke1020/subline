@@ -263,6 +263,15 @@ public sealed partial class ModelsViewModel : ObservableObject
         OnPropertyChanged(nameof(StorageText));
     }
 
+    public void Reload()
+    {
+        RefreshStates();
+        OnPropertyChanged(nameof(ModelsRoot));
+        OnPropertyChanged(nameof(LocalHint));
+    }
+
+    public string ModelsRoot => _installer.ModelsRoot;
+
     private void RefreshStateCounters()
     {
         _installedCount = LocalModels.Count(m => m.IsInstalled);
@@ -357,7 +366,18 @@ public sealed partial class LocalModelViewModel : ObservableObject
 
     public IReadOnlyList<string> DeviceOptions { get; } = new[] { "GPU 0", "GPU 1", "CPU" };
 
-    public string KindText => _localizer.Get(_descriptor.IsStreaming
+    public bool IsStreaming => _descriptor.IsStreaming;
+
+    public bool IsDeviceSelectable => _descriptor.Kind == ModelKind.Asr;
+
+    public string KindText => _localizer.Get(_descriptor.Kind switch
+    {
+        ModelKind.Punctuation => "Models.Kind.Punctuation",
+        ModelKind.Tts => "Models.Kind.Tts",
+        _ => "Models.Kind.Asr"
+    });
+
+    public string ModeText => _localizer.Get(_descriptor.IsStreaming
         ? "Models.Kind.Streaming"
         : "Models.Kind.Offline");
 
@@ -524,6 +544,7 @@ public sealed partial class LocalModelViewModel : ObservableObject
     public void NotifyLanguageChanged()
     {
         OnPropertyChanged(nameof(KindText));
+        OnPropertyChanged(nameof(ModeText));
         OnPropertyChanged(nameof(DeviceLabel));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(ActionText));

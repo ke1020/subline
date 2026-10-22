@@ -954,6 +954,24 @@
                                     </Border>
 
                                     <StackPanel Spacing="6" Margin="0,18,0,0">
+                                        <TextBlock Text="{DynamicResource L.Pref.ModelsRoot.Title}" FontSize="12"
+                                                   FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource L.Pref.ModelsRoot.Hint}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                            <TextBox Text="{Binding ModelsRootText, Mode=TwoWay}"
+                                                     PlaceholderText="{DynamicResource L.Pref.ModelsRoot.Placeholder}"
+                                                     AutomationProperties.Name="ModelsRootPath" />
+                                            <Button Grid.Column="1" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.Video.Browse}"
+                                                    Command="{Binding BrowseModelsRootCommand}" />
+                                            <Button Grid.Column="2" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.ModelsRoot.Reset}"
+                                                    Command="{Binding ResetModelsRootCommand}" />
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="6" Margin="0,18,0,0">
                                         <TextBlock Text="{DynamicResource L.Pref.Punctuation.Title}" FontSize="12"
                                                    FontWeight="Medium" />
                                         <TextBlock Text="{DynamicResource L.Pref.Punctuation.Hint}" FontSize="10.5"

@@ -6,6 +6,13 @@ public enum ModelArchiveKind
     Zip
 }
 
+public enum ModelKind
+{
+    Asr,
+    Punctuation,
+    Tts
+}
+
 public sealed record ModelDescriptor(
     string Id,
     string Name,
@@ -17,8 +24,12 @@ public sealed record ModelDescriptor(
     string FileName,
     ModelArchiveKind Archive,
     IReadOnlyList<string> DownloadUrls,
-    IReadOnlyDictionary<string, string> Descriptions)
+    IReadOnlyDictionary<string, string> Descriptions,
+    ModelKind Kind = ModelKind.Asr,
+    IReadOnlyList<string>? RequiredFiles = null)
 {
+    public IReadOnlyList<string> RequiredFilePatterns => RequiredFiles ?? Array.Empty<string>();
+
     public string GetDescription(string cultureName)
     {
         if (Descriptions.TryGetValue(cultureName, out var text))

@@ -9,7 +9,8 @@ public static class AiServiceCollectionExtensions
 {
     public static IServiceCollection AddSublineAi(this IServiceCollection services,
         Action<LlmOptions>? configure = null, Action<NetworkOptions>? configureNetwork = null,
-        Action<PunctuationOptions>? configurePunctuation = null)
+        Action<PunctuationOptions>? configurePunctuation = null,
+        Action<ModelOptions>? configureModels = null)
     {
         var options = new LlmOptions();
         configure?.Invoke(options);
@@ -20,13 +21,18 @@ public static class AiServiceCollectionExtensions
         var punctuation = new PunctuationOptions();
         configurePunctuation?.Invoke(punctuation);
 
+        var models = new ModelOptions();
+        configureModels?.Invoke(models);
+
         services.AddSingleton(options);
         services.AddSingleton(network);
         services.AddSingleton(punctuation);
+        services.AddSingleton(models);
         services.AddSingleton<PunctuationRestorer>();
         services.AddSingleton<ISecretStore, EnvironmentSecretStore>();
         services.AddSingleton<ILlmProfileStore, SingleProfileStore>();
-        services.AddSingleton<IModelInstaller, ModelInstaller>();
+        services.AddSingleton<IModelInstaller>(provider => new ModelInstaller(
+            provider.GetRequiredService<NetworkOptions>(), provider.GetRequiredService<ModelOptions>()));
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
         services.AddHttpClient<ILlmClient, HttpLlmClient>(client =>
             {

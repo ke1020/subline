@@ -10,6 +10,8 @@ public sealed class AppSettings
 
     public string? FfprobePath { get; set; }
 
+    public string? ModelsRoot { get; set; }
+
     public string? PreferencesTab { get; set; }
 
     public bool ProxyEnabled { get; set; }

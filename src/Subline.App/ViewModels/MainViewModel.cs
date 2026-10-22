@@ -37,6 +37,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly ISecretStore _secrets;
     private readonly ILlmProfileStore _llmProfiles;
     private readonly LlmOptions _llmOptions;
+    private readonly ModelOptions _modelOptions;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
     private readonly Dictionary<string, bool> _sectionExpanded = new(StringComparer.Ordinal);
@@ -136,6 +137,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _ffprobePathText = string.Empty;
 
     [ObservableProperty]
+    private string _modelsRootText = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProxyStatusText))]
     [NotifyPropertyChangedFor(nameof(IsProxyInvalid))]
     private bool _proxyEnabled;
@@ -163,7 +167,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
-        ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles, LlmOptions llmOptions)
+        ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles, LlmOptions llmOptions,
+        ModelOptions modelOptions)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -183,6 +188,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _secrets = secrets;
         _llmProfiles = llmProfiles;
         _llmOptions = llmOptions;
+        _modelOptions = modelOptions;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
 
@@ -194,6 +200,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _ffmpegPathText = settings.Current.FfmpegPath ?? string.Empty;
         _ffprobePathText = settings.Current.FfprobePath ?? string.Empty;
+        _modelsRootText = settings.Current.ModelsRoot ?? string.Empty;
         _proxyEnabled = settings.Current.ProxyEnabled;
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
         _punctuationModelPathText = settings.Current.PunctuationModelPath ?? string.Empty;
@@ -1297,6 +1304,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
+    private async Task BrowseModelsRootAsync(CancellationToken cancellationToken)
+    {
+        var path = await _dialogs.PickFolderAsync(Localize("Pref.ModelsRoot.Title"), cancellationToken);
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        ModelsRootText = path;
+    }
+
+    [RelayCommand]
+    private void ResetModelsRoot() => ModelsRootText = string.Empty;
+
+    [RelayCommand]
     private async Task BrowsePunctuationModelAsync(CancellationToken cancellationToken)
     {
         var path = await _dialogs.PickFolderAsync(Localize("Pref.Punctuation.Title"), cancellationToken);
@@ -1397,6 +1419,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnPunctuationModelPathTextChanged(string value) => PersistPunctuation();
 
     partial void OnPunctuationWriteToTextChanged(bool value) => PersistPunctuation();
+
+    partial void OnModelsRootTextChanged(string value) => PersistModelsRoot();
+
+    private void PersistModelsRoot()
+    {
+        var root = NormalizePath(ModelsRootText);
+        _modelOptions.ModelsRoot = root;
+
+        if (_settings.Current.ModelsRoot != root)
+        {
+            _settings.Current.ModelsRoot = root;
+            _settings.Save();
+        }
+
+        Models.Reload();
+    }
 
     private void PersistPunctuation()
     {

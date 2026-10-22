@@ -81,6 +81,19 @@ public static class ModelCatalog
                 throw new InvalidOperationException($"模型 {entry.Id} 的 archive 无效：{entry.Archive}");
             }
 
+            var kindName = entry.Kind.Replace("-", string.Empty, StringComparison.Ordinal)
+                .Replace("_", string.Empty, StringComparison.Ordinal);
+            if (!Enum.TryParse<ModelKind>(kindName, ignoreCase: true, out var kind)
+                || !Enum.IsDefined(kind))
+            {
+                throw new InvalidOperationException($"模型 {entry.Id} 的 kind 无效：{entry.Kind}");
+            }
+
+            var requiredFiles = entry.RequiredFiles
+                .Where(file => !string.IsNullOrWhiteSpace(file))
+                .Select(file => file.Trim())
+                .ToArray();
+
             models.Add(new ModelDescriptor(
                 entry.Id,
                 entry.Name,
@@ -92,7 +105,9 @@ public static class ModelCatalog
                 entry.FileName,
                 archive,
                 entry.DownloadUrls,
-                entry.Description));
+                entry.Description,
+                kind,
+                requiredFiles));
         }
 
         return models;
@@ -122,6 +137,10 @@ public static class ModelCatalog
         public string FileName { get; set; } = string.Empty;
 
         public string Archive { get; set; } = nameof(ModelArchiveKind.TarBz2);
+
+        public string Kind { get; set; } = nameof(ModelKind.Asr);
+
+        public List<string> RequiredFiles { get; set; } = new();
 
         public List<string> DownloadUrls { get; set; } = new();
 

@@ -151,6 +151,27 @@
       "downloadUrls": [
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2"
       ]
+    },
+    {
+      "id": "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8",
+      "name": "ct-transformer Punct int8",
+      "kind": "punctuation",
+      "priority": "P1",
+      "languages": ["zh", "en"],
+      "isStreaming": false,
+      "quantization": "int8",
+      "sizeBytes": 64717756,
+      "fileName": "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2",
+      "archive": "tarBz2",
+      "requiredFiles": ["model.int8.onnx", "tokens.json"],
+      "description": {
+        "zh-Hans": "离线标点恢复，中英混排可用；仅恢复标点与断句，不改变文字内容。",
+        "en": "Offline punctuation restoration for Chinese and English; restores punctuation and sentence breaks without changing wording.",
+        "ja": "中英のオフライン句読点復元。句読点と文の区切りだけを復元し、本文は変更しません。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2"
+      ]
     }
   ]
 }

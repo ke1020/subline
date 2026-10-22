@@ -11,22 +11,47 @@ public sealed class ModelInstaller : IModelInstaller
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(120);
 
     private readonly NetworkOptions _network;
+    private readonly ModelOptions _models;
+
+    public static string DefaultModelsRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Subline", "models");
 
     public ModelInstaller(NetworkOptions network)
-        : this(network, null)
+        : this(network, new ModelOptions())
     {
     }
 
     public ModelInstaller(NetworkOptions network, string? modelsRoot)
+        : this(network, new ModelOptions { ModelsRoot = modelsRoot })
     {
-        _network = network;
-        ModelsRoot = string.IsNullOrWhiteSpace(modelsRoot)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                "Subline", "models")
-            : modelsRoot;
     }
 
-    public string ModelsRoot { get; }
+    public ModelInstaller(NetworkOptions network, ModelOptions models)
+    {
+        _network = network;
+        _models = models;
+    }
+
+    public string ModelsRoot
+    {
+        get
+        {
+            var configured = _models.ResolveRoot();
+            if (configured is null)
+            {
+                return DefaultModelsRoot;
+            }
+
+            try
+            {
+                return Path.GetFullPath(configured);
+            }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+                return DefaultModelsRoot;
+            }
+        }
+    }
 
     public bool IsInstalled(ModelDescriptor model)
     {
@@ -38,7 +63,33 @@ public sealed class ModelInstaller : IModelInstaller
 
         try
         {
-            return Directory.EnumerateFiles(path, "*.onnx", SearchOption.AllDirectories).Any();
+            var required = model.RequiredFilePatterns;
+            if (required.Count == 0)
+            {
+                return Directory.EnumerateFiles(path, "*.onnx", SearchOption.AllDirectories).Any();
+            }
+
+            foreach (var pattern in required)
+            {
+                if (pattern.Contains('*') || pattern.Contains('?'))
+                {
+                    if (!Directory.EnumerateFiles(path, pattern, SearchOption.AllDirectories).Any())
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                var found = Directory.EnumerateFiles(path, "*", SearchOption.AllDirectories)
+                    .Any(file => string.Equals(Path.GetFileName(file), pattern, StringComparison.OrdinalIgnoreCase));
+                if (!found)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
