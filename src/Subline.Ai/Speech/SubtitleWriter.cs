@@ -9,23 +9,24 @@ public sealed record SubtitleCue(TimeSpan Start, TimeSpan End, string Text);
 
 public static class SubtitleWriter
 {
-    private const double SentenceGapSeconds = 0.8;
-    private const double StretchFactor = 1.2;
-    private const double MinTailFactor = 0.4;
-    private const double MaxMergeFactor = 1.6;
-    private const string StrongBreaks = "。！？!?…；;";
-    private const string WeakBreaks = "，、,；;：: ";
+    private const double CjkSentenceGapSeconds = 0.8;
+    private const double LatinSentenceGapSeconds = 1.2;
+    private const double LatinBridgeGapSeconds = 3.0;
+    private const double LatinHardMergeFactor = 2.5;
+    private const double ShortGroupFactor = 0.6;
 
-    private static readonly char[] ClosingChars = { '"', '”', '’', '」', '』', '）', ')', '】', '》', '〉' };
 
-    public static IReadOnlyList<SubtitleCue> BuildCues(IReadOnlyList<RecognizedSegment> segments, int maxChars)
+    public static IReadOnlyList<SubtitleCue> BuildCues(IReadOnlyList<RecognizedSegment> segments, int maxChars,
+        string? language = null)
     {
         maxChars = Math.Clamp(maxChars, 8, 120);
+        var mode = SubtitleLineBreakers.Resolve(language, JoinParts(segments));
+        var breaker = SubtitleLineBreakers.For(mode);
         var cues = new List<SubtitleCue>();
 
-        foreach (var block in MergeToSentences(segments))
+        foreach (var block in MergeToSentences(segments, mode))
         {
-            AppendBlockCues(cues, block, maxChars);
+            AppendBlockCues(cues, block, maxChars, breaker, mode);
         }
 
         return cues;
@@ -56,24 +57,35 @@ public static class SubtitleWriter
         return builder.ToString();
     }
 
-    private static void AppendBlockCues(List<SubtitleCue> cues, SentenceBlock block, int maxChars)
+    private static void AppendBlockCues(List<SubtitleCue> cues, SentenceBlock block, int maxChars,
+        ISubtitleLineBreaker breaker, SubtitleLineBreakMode mode)
     {
-        if (block.Text.Length <= SoftLimit(maxChars))
+        if (block.Text.Length <= SubtitleLineBreakers.SoftLimit(maxChars))
         {
             AddCue(cues, block.StartSeconds, block.EndSeconds, block.Text);
             return;
         }
 
+        var softLimit = SubtitleLineBreakers.SoftLimit(maxChars);
+        var hardLimit = maxChars * LatinHardMergeFactor;
+        var groups = new List<List<RecognizedSegment>>();
         var buffer = new List<RecognizedSegment>();
         var bufferChars = 0;
 
         foreach (var part in block.Parts)
         {
-            if (buffer.Count > 0 && bufferChars + part.Text.Length > maxChars)
+            if (buffer.Count > 0 && bufferChars + part.Text.Length > softLimit)
             {
-                AppendPartCues(cues, buffer, maxChars);
-                buffer.Clear();
-                bufferChars = 0;
+                var bridged = mode == SubtitleLineBreakMode.Latin
+                              && bufferChars + part.Text.Length <= hardLimit
+                              && IsGrammaticallyOpen(JoinParts(buffer), part.Text);
+
+                if (!bridged)
+                {
+                    groups.Add(buffer);
+                    buffer = new List<RecognizedSegment>();
+                    bufferChars = 0;
+                }
             }
 
             buffer.Add(part);
@@ -82,11 +94,60 @@ public static class SubtitleWriter
 
         if (buffer.Count > 0)
         {
-            AppendPartCues(cues, buffer, maxChars);
+            groups.Add(buffer);
+        }
+
+        if (mode == SubtitleLineBreakMode.Latin)
+        {
+            MergeShortGroups(groups, maxChars, hardLimit);
+        }
+
+        foreach (var group in groups)
+        {
+            AppendPartCues(cues, group, maxChars, breaker);
         }
     }
 
-    private static void AppendPartCues(List<SubtitleCue> cues, IReadOnlyList<RecognizedSegment> parts, int maxChars)
+    private static void MergeShortGroups(List<List<RecognizedSegment>> groups, int maxChars, double hardLimit)
+    {
+        for (var index = 0; index < groups.Count && groups.Count > 1; index++)
+        {
+            var chars = JoinParts(groups[index]).Length;
+            if (chars >= maxChars * ShortGroupFactor)
+            {
+                continue;
+            }
+
+            if (index > 0)
+            {
+                var headChars = JoinParts(groups[index - 1]).Length;
+                if (headChars + 1 + chars > hardLimit)
+                {
+                    continue;
+                }
+
+                groups[index - 1].AddRange(groups[index]);
+                groups.RemoveAt(index);
+                index--;
+                continue;
+            }
+
+            var nextChars = JoinParts(groups[1]).Length;
+            if (nextChars + 1 + chars > hardLimit)
+            {
+                continue;
+            }
+
+            groups[1].InsertRange(0, groups[0]);
+            groups.RemoveAt(0);
+        }
+    }
+
+    private static bool IsGrammaticallyOpen(string left, string right) =>
+        LatinLineBreaker.EndsWithWeakWord(left) || LatinLineBreaker.StartsWithConnector(right);
+
+    private static void AppendPartCues(List<SubtitleCue> cues, IReadOnlyList<RecognizedSegment> parts, int maxChars,
+        ISubtitleLineBreaker breaker)
     {
         var text = JoinParts(parts);
         if (text.Length == 0)
@@ -101,7 +162,7 @@ public static class SubtitleWriter
             end = start + 0.1;
         }
 
-        var chunks = SplitText(text, maxChars);
+        var chunks = breaker.Split(text, maxChars);
         var totalChars = chunks.Sum(c => c.Length);
         if (totalChars == 0)
         {
@@ -131,9 +192,11 @@ public static class SubtitleWriter
         cues.Add(new SubtitleCue(TimeSpan.FromSeconds(start), TimeSpan.FromSeconds(end), text));
     }
 
-    private static IEnumerable<SentenceBlock> MergeToSentences(IReadOnlyList<RecognizedSegment> segments)
+    private static IEnumerable<SentenceBlock> MergeToSentences(IReadOnlyList<RecognizedSegment> segments,
+        SubtitleLineBreakMode mode)
     {
         var parts = new List<RecognizedSegment>();
+        var sentenceGap = mode == SubtitleLineBreakMode.Latin ? LatinSentenceGapSeconds : CjkSentenceGapSeconds;
 
         foreach (var segment in segments)
         {
@@ -146,7 +209,13 @@ public static class SubtitleWriter
             {
                 var current = parts[^1];
                 var gap = segment.StartSeconds - current.EndSeconds;
-                if (gap > SentenceGapSeconds || EndsSentence(current.Text))
+
+                var bridge = mode == SubtitleLineBreakMode.Latin
+                             && gap <= LatinBridgeGapSeconds
+                             && (LatinLineBreaker.EndsWithWeakWord(current.Text)
+                                 || LatinLineBreaker.StartsWithConnector(segment.Text));
+
+                if ((gap > sentenceGap && !bridge) || SubtitleLineBreakers.EndsSentence(current.Text))
                 {
                     yield return CreateBlock(parts);
                     parts.Clear();
@@ -176,6 +245,11 @@ public static class SubtitleWriter
 
     private static string JoinParts(IReadOnlyList<RecognizedSegment> parts)
     {
+        if (parts.Count == 0)
+        {
+            return string.Empty;
+        }
+
         var text = parts[0].Text;
         for (var i = 1; i < parts.Count; i++)
         {
@@ -183,17 +257,6 @@ public static class SubtitleWriter
         }
 
         return text.Trim();
-    }
-
-    private static bool EndsSentence(string text)
-    {
-        var trimmed = text.TrimEnd(ClosingChars);
-        if (trimmed.Length == 0)
-        {
-            return false;
-        }
-
-        return StrongBreaks.Contains(trimmed[^1]);
     }
 
     private static string JoinText(string left, string right)
@@ -227,93 +290,6 @@ public static class SubtitleWriter
         var time = TimeSpan.FromMilliseconds(totalMilliseconds);
         return string.Format(CultureInfo.InvariantCulture, "{0:00}:{1:00}:{2:00},{3:000}",
             (int)time.TotalHours, time.Minutes, time.Seconds, time.Milliseconds);
-    }
-
-    private static int SoftLimit(int maxChars) => Math.Max(maxChars, (int)Math.Ceiling(maxChars * StretchFactor));
-
-    private static List<string> SplitText(string text, int maxChars)
-    {
-        var chunks = new List<string>();
-        foreach (var sentence in SplitSentences(text))
-        {
-            AppendChunks(chunks, sentence, maxChars);
-        }
-
-        return chunks;
-    }
-
-    private static IEnumerable<string> SplitSentences(string text)
-    {
-        var builder = new StringBuilder();
-        foreach (var character in text.Trim())
-        {
-            builder.Append(character);
-            if (StrongBreaks.Contains(character))
-            {
-                yield return builder.ToString();
-                builder.Clear();
-            }
-        }
-
-        if (builder.Length > 0)
-        {
-            yield return builder.ToString();
-        }
-    }
-
-    private static void AppendChunks(List<string> chunks, string text, int maxChars)
-    {
-        text = text.Trim();
-        if (text.Length == 0)
-        {
-            return;
-        }
-
-        var softLimit = SoftLimit(maxChars);
-        if (text.Length <= softLimit)
-        {
-            chunks.Add(text);
-            return;
-        }
-
-        var cut = FindBreak(text, Math.Max(1, (int)(maxChars * 0.6)), softLimit);
-        if (cut <= 0)
-        {
-            cut = text.Length <= maxChars * 2
-                ? (int)Math.Ceiling(text.Length / 2.0)
-                : Math.Min(text.Length, maxChars);
-        }
-
-        var tail = text[cut..].Trim();
-        if (tail.Length > 0 && tail.Length < maxChars * MinTailFactor && text.Length <= maxChars * MaxMergeFactor)
-        {
-            chunks.Add(text);
-            return;
-        }
-
-        var head = text[..cut].Trim();
-        if (head.Length > 0)
-        {
-            chunks.Add(head);
-        }
-
-        if (tail.Length > 0)
-        {
-            AppendChunks(chunks, tail, maxChars);
-        }
-    }
-
-    private static int FindBreak(string text, int minCut, int maxCut)
-    {
-        for (var i = Math.Min(maxCut, text.Length) - 1; i >= minCut; i--)
-        {
-            if (WeakBreaks.Contains(text[i]))
-            {
-                return i + 1;
-            }
-        }
-
-        return 0;
     }
 
     private sealed record SentenceBlock(double StartSeconds, double EndSeconds, string Text,

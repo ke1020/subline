@@ -81,7 +81,7 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
             progress?.Report(40 + 50d * (i + 1) / ranges.Count);
         }
 
-        var cues = SubtitleWriter.BuildCues(recognized, request.MaxCharsPerLine);
+        var cues = SubtitleWriter.BuildCues(recognized, request.MaxCharsPerLine, request.Language);
         Directory.CreateDirectory(request.OutputDirectory);
 
         var stem = Path.GetFileNameWithoutExtension(request.SourcePath);
