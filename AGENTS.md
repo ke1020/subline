@@ -712,12 +712,27 @@ public interface IDialogService
   - **行尾禁止悬空虚词**：`WeakEndings ∪ Connectors` 命中即重罚，集合含冠词/介词/连词/be 与助动词/代词/`there`/`here`/`going`/`supposed`/`lot`，以及 `i'm`/`we're`/`they're`/`don't`/`can't` 等缩写。`WeakEndings` 不收录 `more`/`most`/`very`/`only`/`like` 这类程度副词——它们在行尾可接受。
   - **行首只硬禁冠词与限定词**：`BadLeadings` 仅含 `the/this/that/these/those/my/your/our/their…`，命中重罚；介词（`to/of/in/for…`）只给轻罚，允许「to something more production ready」这类介词短语起行；**连词起行合法**（`And/So/But/Then` 是自然分句起点），MUST NOT 为了躲避连词起行把上一行逼成 `…AND`/`…TO` 结尾。
   - 动词+宾语（`TransitiveVerbs` + `Particles`）不得断行；含数字 token（`HTTP/2`、`1000`、`ASP.NET`）整体不切。
-  - 标点恢复**只服务切分**，MUST NOT 向字幕文本写入任何标点字符（保持模型原始输出）。
+  - 标点恢复默认**只服务切分**，MUST NOT 向字幕文本写入标点；用户在首选项开启「写入字幕文本」后才可写入（见 11.12）。
 - **Latin 分组（存在真实停顿时）**：`LatinGrouper` 以同样的 DP 在 `RecognizedSegment` 边界上分组，断点代价 = 停停顿奖励（`gap`）+ 悬空虚词/坏行首/动词宾语罚分，`SubtitleWriter.AppendBlockCues` 仅在 Latin 模式走它。密集口语（实测几乎所有停顿 < 0.35s，且 `EnergySegmenter` 合并 < 0.35s、`SentenceAlignedSegmenter` 合并 ≤ 0.6s 后子段间隙为 0）时分组退化为按子段直切，真正决定断点的是词级 DP——MUST NOT 假设文本层一定拿得到停顿信息。
 - **Latin 句子归并**：停顿 > `LatinSentenceGapSeconds`（1.2s）断句；若停顿 ≤ `LatinBridgeGapSeconds`（3.0s）且「左段以虚词结尾」或「右段以连接词开头」，视为语法未闭合，MUST 桥接为同一句。句内 VAD 子段边界不是断行理由，短组（< `maxChars × 0.6`）MUST 并入相邻组再统一切分。
 - 断行质量的离线回归用 `.tmp/EnBreak`：`dotnet run --project .tmp/EnBreak -- --asr ../audio/en-sample.wav segments-en.json` 生成**真实** VAD 分段（3 分钟英文样本），再 `dotnet run --project .tmp/EnBreak` 跑 `BuildCues` 统计条数/中位字符/最大长度/虚词结尾/坏行首/碎片。验收基线：虚词结尾 ≤ 5%、坏行首 ≤ 10%、无 < 24 字符碎片、单行 ≤ `maxChars × 1.2`。MUST NOT 用被本工具输出覆盖过的 `.srt` 当基线（时间轴已被按字数均分、成为环状对比）。
 - 进度语义：解码 0–30%、分段 30–40%、逐段识别 40–90%、写盘 100%；`MainViewModel.ApplyAsrProgress` 按步骤进度平均值汇总，MUST NOT 另建计时器模拟。
 - 语言标签到 SenseVoice 代码的映射集中在 `AsrModelCatalog.ResolveLanguage`（`中文→zh`、`英文→en`、`自动检测→auto`），MUST NOT 在 ViewModel 内散落 switch。
+
+### 11.12 标点恢复（Subline 项目约定）
+
+- 引擎为 sherpa-onnx **离线标点**（ct-transformer int8，模型目录含 `model.int8.onnx`、`tokens.json`）；模型 `punctuations` 只有中文（`<unk>,_,，,。,？,、`），英文输入同样输出全角标点。
+- C# 绑定 1.13.8 **没有任何标点类型**，必须 P/Invoke 原生 `sherpa-onnx-c-api.dll`：
+  - `SherpaOnnxCreateOfflinePunctuation` / `SherpaOnnxDestroyOfflinePunctuation`
+  - 推理入口是 **`SherpaOfflinePunctuationAddPunct`**（**没有 `Onnx` 前缀**），文本释放用 `SherpaOfflinePunctuationFreeText`
+  - 配置结构体：`{ const char* ct_transformer; int32 num_threads; int32 debug; const char* provider; }`，外层再包一个 `model` 字段
+- `PunctuationRestorer` 懒加载原生句柄，加载失败只回退原文、不抛给 UI；设置变更时调用 `Reset()` 释放句柄以便重新加载。
+- 恢复结果按 `。？!` 切块，块时间按「去标点后的字符数」比例分配；`RecognizedSegment.EndsSentenceHint` 传给 `SubtitleWriter.MergeToSentences` 作为句界，MUST NOT 依赖写入文本的标点来判断。
+- 默认不写入字幕文本：剥离标点时 Latin 模式 MUST 用空格替换标点，再压缩连续空格；直接删除会把 `hello，how` 拼成 `hellohow`（实测）。
+- 写入模式：CJK 保留全角；Latin 映射 `，→, `、`、→, `、`。→. `、`？→? `、`！→! `，并 Trim 行尾空格。
+- 段尾的句末标点按真实句界处理（模型语义判断），MUST NOT 仅按「下一段间隙小」丢弃；否则跨段合并后会丢句号。
+- 配置链路：`AppSettings.PunctuationModelPath` / `PunctuationWriteToText` → `PunctuationOptions`（Core）→ 首选项「视频处理」页输入框 + 复选框；路径为空即禁用，模型**不进入** `ModelCatalog` 下载清单。
+- 验证用 `.tmp/PunctFlow`（真实模型跑「仅断句 / 写入」两种模式）与 `.tmp/OfflinePunctProbe`（仅原生调用）；模型缺失时 SmokeTest 走 SKIP 分支，不得因此判失败。
 
 ---
 
@@ -963,6 +978,9 @@ AI 在生成或修改代码时 MUST 遵守：
 | 侧栏切换按钮想「骑在边框上」，写 `Margin="0,36,-13,0"` 却仍整个贴在侧栏内侧 | `Grid` 的 `Auto` 列按子元素期望尺寸测量，负 `Margin` 不会让元素真正溢出到相邻列 | 浮动跨边界元素 MUST 用 `RenderTransform="translateX(13px)"`（或 `Canvas` 定位）+ `Panel.ZIndex`，不要依赖负 `Margin`（见 11.9） |
 | 启动即闪退，stderr 为 `System.FormatException: Invalid value 13 for TranslateX` | `TransformOperations` 的 `translateX`/`translateY` 必须带单位，裸数字在运行期解析失败（编译期不报错） | 一律写 `translateX(13px)` / `translateY(10px)` |
 | 给 `Button` 设 `BoxShadow` 编译报 `AVLN2000: Unable to resolve ... BoxShadow` | `BoxShadow` 是 `Border`/`Panel` 的属性，`Button` 没有 | 需要阴影时外套一层 `Border`，或改用 `BorderBrush` + 背景色区分层次 |
+| 扫描 `sherpa-onnx-c-api.dll` 只查 `SherpaOnnx*` 前缀，误判「离线标点没有推理入口」 | 推理函数名是 `SherpaOfflinePunctuationAddPunct`，**没有 `Onnx`**；创建/销毁才带 `SherpaOnnx` | 扫描导出表时同时匹配 `Sherpa`，或用 PE 导出表解析（`.tmp/scripts/pe-exports.py`）（见 11.12） |
+| 标点恢复「仅断句」后英文字幕出现 `hellohow are you` | 直接删除全角标点，`hello，how` 之间没有空格 | 剥离标点时 Latin 模式用空格替换并压缩连续空格（见 11.12） |
+| 标点模型给英文输出 `，。？`，写入字幕后中英混排 | 模型 `punctuations` 只有中文标点 | 写入模式按语言映射：CJK 保留全角，Latin 映射半角并补空格（见 11.12） |
 
 
 > 拖放与遮罩生命周期的详细复现记录见 `.ai/troubleshooting/avalonia-drag-drop-overlay.md`。

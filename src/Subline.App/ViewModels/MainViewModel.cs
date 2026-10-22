@@ -30,6 +30,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly NetworkOptions _network;
     private readonly IModelInstaller _modelInstaller;
     private readonly ITranscriptionService _transcription;
+    private readonly PunctuationOptions _punctuationOptions;
+    private readonly PunctuationRestorer _punctuationRestorer;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
     private readonly Dictionary<string, bool> _sectionExpanded = new(StringComparer.Ordinal);
@@ -138,13 +140,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsProxyInvalid))]
     private string _proxyUrlText = string.Empty;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PunctuationStatusText))]
+    [NotifyPropertyChangedFor(nameof(IsPunctuationStatusOk))]
+    [NotifyPropertyChangedFor(nameof(IsPunctuationStatusWarn))]
+    [NotifyPropertyChangedFor(nameof(IsPunctuationStatusIdle))]
+    private string _punctuationModelPathText = string.Empty;
+
+    [ObservableProperty]
+    private bool _punctuationWriteToText;
+
     private FfmpegStatus _ffmpegStatus = FfmpegStatus.NotChecked;
     private string? _ffmpegVersion;
 
     public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe,
         IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
-        NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription)
+        NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
+        PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -158,6 +171,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _network = network;
         _modelInstaller = modelInstaller;
         _transcription = transcription;
+        _punctuationOptions = punctuationOptions;
+        _punctuationRestorer = punctuationRestorer;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
 
@@ -171,6 +186,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ffprobePathText = settings.Current.FfprobePath ?? string.Empty;
         _proxyEnabled = settings.Current.ProxyEnabled;
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
+        _punctuationModelPathText = settings.Current.PunctuationModelPath ?? string.Empty;
+        _punctuationWriteToText = settings.Current.PunctuationWriteToText;
         _activePreferencesTab = settings.Current.PreferencesTab == "video"
             ? PreferencesTab.Video
             : PreferencesTab.General;
@@ -258,6 +275,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 : Localize("Pref.Network.Invalid");
         }
     }
+
+    public string PunctuationStatusText => IsPunctuationStatusIdle
+        ? Localize("Pref.Punctuation.Disabled")
+        : IsPunctuationStatusOk
+            ? Localize("Pref.Punctuation.Found")
+            : Localize("Pref.Punctuation.NotFound");
+
+    public bool IsPunctuationStatusOk =>
+        !string.IsNullOrWhiteSpace(PunctuationModelPathText)
+        && PunctuationRestorer.HasModelFile(PunctuationModelPathText);
+
+    public bool IsPunctuationStatusWarn =>
+        !string.IsNullOrWhiteSpace(PunctuationModelPathText) && !IsPunctuationStatusOk;
+
+    public bool IsPunctuationStatusIdle => string.IsNullOrWhiteSpace(PunctuationModelPathText);
 
     private static bool TryParseProxyUrl(string? text, out Uri? uri)
     {
@@ -1254,6 +1286,25 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
+    private async Task BrowsePunctuationModelAsync(CancellationToken cancellationToken)
+    {
+        var path = await _dialogs.PickFolderAsync(Localize("Pref.Punctuation.Title"), cancellationToken);
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        PunctuationModelPathText = path;
+    }
+
+    [RelayCommand]
+    private void ResetPunctuation()
+    {
+        PunctuationModelPathText = string.Empty;
+        PunctuationWriteToText = false;
+    }
+
+    [RelayCommand]
     private async Task BrowseFfmpegAsync(CancellationToken cancellationToken)
     {
         var path = await _dialogs.PickExecutableAsync(Localize("Pref.Video.Ffmpeg"), cancellationToken);
@@ -1331,6 +1382,36 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private static string? NormalizePath(string? path) =>
         string.IsNullOrWhiteSpace(path) ? null : path.Trim();
+
+    partial void OnPunctuationModelPathTextChanged(string value) => PersistPunctuation();
+
+    partial void OnPunctuationWriteToTextChanged(bool value) => PersistPunctuation();
+
+    private void PersistPunctuation()
+    {
+        var path = NormalizePath(PunctuationModelPathText);
+        _punctuationOptions.ModelPath = path;
+        _punctuationOptions.WriteToText = PunctuationWriteToText;
+
+        if (_settings.Current.PunctuationModelPath != path
+            || _settings.Current.PunctuationWriteToText != PunctuationWriteToText)
+        {
+            _settings.Current.PunctuationModelPath = path;
+            _settings.Current.PunctuationWriteToText = PunctuationWriteToText;
+            _settings.Save();
+        }
+
+        _punctuationRestorer.Reset();
+        NotifyPunctuationStatus();
+    }
+
+    private void NotifyPunctuationStatus()
+    {
+        OnPropertyChanged(nameof(PunctuationStatusText));
+        OnPropertyChanged(nameof(IsPunctuationStatusOk));
+        OnPropertyChanged(nameof(IsPunctuationStatusWarn));
+        OnPropertyChanged(nameof(IsPunctuationStatusIdle));
+    }
 
     partial void OnProxyEnabledChanged(bool value) => ApplyProxySettings();
 
@@ -1428,6 +1509,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(QueuePauseText));
         NotifyMini();
         NotifyFfmpegStatus();
+        NotifyPunctuationStatus();
     }
 
 

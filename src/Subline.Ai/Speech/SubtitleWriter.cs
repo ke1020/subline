@@ -3,7 +3,8 @@ using System.Text;
 
 namespace Subline.Ai.Speech;
 
-public sealed record RecognizedSegment(double StartSeconds, double EndSeconds, string Text);
+public sealed record RecognizedSegment(double StartSeconds, double EndSeconds, string Text,
+    bool EndsSentenceHint = false);
 
 public sealed record SubtitleCue(TimeSpan Start, TimeSpan End, string Text);
 
@@ -179,7 +180,8 @@ public static class SubtitleWriter
                              && (LatinLineBreaker.EndsWithWeakWord(current.Text)
                                  || LatinLineBreaker.StartsWithConnector(segment.Text));
 
-                if ((gap > sentenceGap && !bridge) || SubtitleLineBreakers.EndsSentence(current.Text))
+                if ((gap > sentenceGap && !bridge) || current.EndsSentenceHint
+                    || SubtitleLineBreakers.EndsSentence(current.Text))
                 {
                     yield return CreateBlock(parts);
                     parts.Clear();

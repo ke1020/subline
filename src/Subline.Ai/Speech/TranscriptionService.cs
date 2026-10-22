@@ -6,6 +6,12 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
 {
     private readonly object _gate = new();
     private readonly Dictionary<string, SenseVoiceEngine> _engines = new(StringComparer.OrdinalIgnoreCase);
+    private readonly PunctuationRestorer _punctuation;
+
+    public TranscriptionService(PunctuationRestorer punctuation)
+    {
+        _punctuation = punctuation;
+    }
 
     public bool IsModelAvailable(string modelDirectory) =>
         Directory.Exists(modelDirectory) && SenseVoiceEngine.ResolveModelPath(modelDirectory) is not null;
@@ -81,7 +87,10 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
             progress?.Report(40 + 50d * (i + 1) / ranges.Count);
         }
 
-        var cues = SubtitleWriter.BuildCues(recognized, request.MaxCharsPerLine, request.Language);
+        progress?.Report(90);
+
+        var restored = _punctuation.Restore(recognized, request.Language);
+        var cues = SubtitleWriter.BuildCues(restored, request.MaxCharsPerLine, request.Language);
         Directory.CreateDirectory(request.OutputDirectory);
 
         var stem = Path.GetFileNameWithoutExtension(request.SourcePath);

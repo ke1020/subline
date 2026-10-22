@@ -8,7 +8,8 @@ namespace Subline.Ai;
 public static class AiServiceCollectionExtensions
 {
     public static IServiceCollection AddSublineAi(this IServiceCollection services,
-        Action<LlmOptions>? configure = null, Action<NetworkOptions>? configureNetwork = null)
+        Action<LlmOptions>? configure = null, Action<NetworkOptions>? configureNetwork = null,
+        Action<PunctuationOptions>? configurePunctuation = null)
     {
         var options = new LlmOptions();
         configure?.Invoke(options);
@@ -16,8 +17,13 @@ public static class AiServiceCollectionExtensions
         var network = new NetworkOptions();
         configureNetwork?.Invoke(network);
 
+        var punctuation = new PunctuationOptions();
+        configurePunctuation?.Invoke(punctuation);
+
         services.AddSingleton(options);
         services.AddSingleton(network);
+        services.AddSingleton(punctuation);
+        services.AddSingleton<PunctuationRestorer>();
         services.AddSingleton<ISecretStore, EnvironmentSecretStore>();
         services.AddSingleton<IModelInstaller, ModelInstaller>();
         services.AddSingleton<ITranscriptionService, TranscriptionService>();

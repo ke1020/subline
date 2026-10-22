@@ -87,6 +87,29 @@ public sealed class FileDialogService : IDialogService
         return files[0].TryGetLocalPath();
     }
 
+    public async Task<string?> PickFolderAsync(string title, CancellationToken cancellationToken = default)
+    {
+        var topLevel = ResolveTopLevel();
+        if (topLevel?.StorageProvider is not { CanPickFolder: true } storage)
+        {
+            return null;
+        }
+
+        var options = new FolderPickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false
+        };
+
+        var folders = await storage.OpenFolderPickerAsync(options).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested || folders.Count == 0)
+        {
+            return null;
+        }
+
+        return folders[0].TryGetLocalPath();
+    }
+
     private static TopLevel? ResolveTopLevel()
     {
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)

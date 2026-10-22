@@ -953,6 +953,40 @@
                                         </StackPanel>
                                     </Border>
 
+                                    <StackPanel Spacing="6" Margin="0,18,0,0">
+                                        <TextBlock Text="{DynamicResource L.Pref.Punctuation.Title}" FontSize="12"
+                                                   FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource L.Pref.Punctuation.Hint}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBox Text="{Binding PunctuationModelPathText, Mode=TwoWay}"
+                                                     PlaceholderText="{DynamicResource L.Pref.Punctuation.Placeholder}"
+                                                     AutomationProperties.Name="PunctuationModelPath" />
+                                            <Button Grid.Column="1" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.Video.Browse}"
+                                                    Command="{Binding BrowsePunctuationModelCommand}" />
+                                        </Grid>
+                                        <CheckBox Content="{DynamicResource L.Pref.Punctuation.WriteToText}"
+                                                  IsChecked="{Binding PunctuationWriteToText, Mode=TwoWay}"
+                                                  AutomationProperties.Name="PunctuationWriteToText" />
+                                        <Border Classes="pref-status" Classes.ok="{Binding IsPunctuationStatusOk}"
+                                                Classes.warn="{Binding IsPunctuationStatusWarn}">
+                                            <StackPanel Orientation="Horizontal" Spacing="7">
+                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                         Fill="{DynamicResource Dim2Brush}"
+                                                         IsVisible="{Binding IsPunctuationStatusIdle}" />
+                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                         Fill="{DynamicResource AmberBrush}"
+                                                         IsVisible="{Binding IsPunctuationStatusWarn}" />
+                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                         Fill="{DynamicResource GreenBrush}"
+                                                         IsVisible="{Binding IsPunctuationStatusOk}" />
+                                                <TextBlock Text="{Binding PunctuationStatusText}" FontSize="11"
+                                                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
                                     <TextBlock Text="{DynamicResource L.Pref.Video.Hint}" FontSize="10.5"
                                                Classes="dim2" TextWrapping="Wrap" />
                                 </StackPanel>
