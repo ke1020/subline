@@ -2,7 +2,7 @@ using SherpaOnnx;
 
 namespace Subline.Ai.Speech;
 
-public sealed class SenseVoiceEngine : IDisposable
+public sealed class SenseVoiceEngine : IAsrEngine, IDisposable
 {
     private readonly OfflineRecognizer _recognizer;
 

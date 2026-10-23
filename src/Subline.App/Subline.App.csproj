@@ -14,6 +14,10 @@
 
     <AvaloniaResource Include="Assets\**" />
     <AvaloniaResource Include="Localization\Strings.*.json" />
+    <None Include="..\..\.res\gtcrn_simple.onnx" Link="res\gtcrn_simple.onnx"
+          CopyToOutputDirectory="Always" />
+    <None Include="..\..\.res\prompts.default.json" Link="prompts.default.json"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

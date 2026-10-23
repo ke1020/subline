@@ -13,7 +13,8 @@ namespace Subline.ViewModels;
 public enum ModelsTab
 {
     Local,
-    Api
+    Api,
+    Prompts
 }
 
 public sealed partial class ModelsViewModel : ObservableObject
@@ -23,6 +24,7 @@ public sealed partial class ModelsViewModel : ObservableObject
     private readonly IUiDispatcher _dispatcher;
     private readonly ILlmProfileStore _profiles;
     private readonly ISecretStore _secrets;
+    private readonly IPromptLibraryStore _promptLibrary;
     private readonly ILlmClient _llm;
     private readonly LlmOptions _llmOptions;
     private readonly Action<string> _notify;
@@ -33,14 +35,15 @@ public sealed partial class ModelsViewModel : ObservableObject
     private int _nextProviderIndex;
 
     public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
-        ILlmProfileStore profiles, ISecretStore secrets, ILlmClient llm, LlmOptions llmOptions,
-        Action<string> notify, Action close)
+        ILlmProfileStore profiles, ISecretStore secrets, IPromptLibraryStore promptLibrary,
+        ILlmClient llm, LlmOptions llmOptions, Action<string> notify, Action close)
     {
         _installer = installer;
         _localizer = localizer;
         _dispatcher = dispatcher;
         _profiles = profiles;
         _secrets = secrets;
+        _promptLibrary = promptLibrary;
         _llm = llm;
         _llmOptions = llmOptions;
         _notify = notify;
@@ -50,24 +53,31 @@ public sealed partial class ModelsViewModel : ObservableObject
             ModelCatalog.All.Select(model =>
                 new LocalModelViewModel(model, installer, localizer, dispatcher, notify,
                     RefreshStates)));
+        SortLocalModels();
         RefreshStateCounters();
 
         ApiProviders = new ObservableCollection<ApiProviderViewModel>();
         ReloadApiProviders();
+        LoadPrompts();
     }
 
     public ObservableCollection<LocalModelViewModel> LocalModels { get; }
 
     public ObservableCollection<ApiProviderViewModel> ApiProviders { get; }
 
+    public ObservableCollection<PromptTemplateViewModel> Prompts { get; } = new();
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLocalTabActive))]
     [NotifyPropertyChangedFor(nameof(IsApiTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsPromptTabActive))]
     private ModelsTab _activeTab = ModelsTab.Local;
 
     public bool IsLocalTabActive => ActiveTab == ModelsTab.Local;
 
     public bool IsApiTabActive => ActiveTab == ModelsTab.Api;
+
+    public bool IsPromptTabActive => ActiveTab == ModelsTab.Prompts;
 
     public string Title => _localizer.Get("Models.Title");
 
@@ -76,6 +86,14 @@ public sealed partial class ModelsViewModel : ObservableObject
     public string LocalTabText => _localizer.Get("Models.Tab.Local");
 
     public string ApiTabText => _localizer.Get("Models.Tab.Api");
+
+    public string PromptTabText => _localizer.Get("Models.Tab.Prompts");
+
+    public string PromptHint => _localizer.Format("Models.Prompts.Hint", _promptLibrary.FilePath);
+
+    public string AddPromptText => _localizer.Get("Models.Prompts.Add");
+
+    public string ReloadPromptText => _localizer.Get("Models.Prompts.Reload");
 
     public string LocalHint => _localizer.Format("Models.Local.Hint", _installer.ModelsRoot);
 
@@ -90,10 +108,60 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     [RelayCommand]
     private void SelectTab(string? key)
-        => ActiveTab = key == "api" ? ModelsTab.Api : ModelsTab.Local;
+        => ActiveTab = key switch
+        {
+            "api" => ModelsTab.Api,
+            "prompts" => ModelsTab.Prompts,
+            _ => ModelsTab.Local
+        };
 
     [RelayCommand]
     private void Close() => _close();
+
+    [RelayCommand]
+    private void AddPrompt()
+    {
+        var prompt = new PromptTemplate($"prompt-{Guid.NewGuid():N}",
+            _localizer.Get("Models.Prompts.NewName"), PromptCategory.Proofread, string.Empty);
+        Prompts.Add(new PromptTemplateViewModel(this, prompt, _localizer));
+        SavePromptLibrary();
+    }
+
+    internal void DeletePrompt(PromptTemplateViewModel prompt)
+    {
+        if (Prompts.Remove(prompt))
+        {
+            SavePromptLibrary();
+        }
+    }
+
+    internal void SavePromptLibrary()
+    {
+        try
+        {
+            _promptLibrary.Save(Prompts.Select(prompt => prompt.ToModel()).ToList());
+        }
+        catch (Exception ex)
+        {
+            _notify(_localizer.Format("Models.Prompts.SaveFailed", ex.Message));
+        }
+    }
+
+    [RelayCommand]
+    private void ReloadPrompts()
+    {
+        _promptLibrary.Reload();
+        LoadPrompts();
+    }
+
+    private void LoadPrompts()
+    {
+        Prompts.Clear();
+        foreach (var prompt in _promptLibrary.Prompts)
+        {
+            Prompts.Add(new PromptTemplateViewModel(this, prompt, _localizer));
+        }
+    }
 
     [RelayCommand]
     private void AddProvider()
@@ -259,8 +327,33 @@ public sealed partial class ModelsViewModel : ObservableObject
             model.RefreshState();
         }
 
+        SortLocalModels();
         RefreshStateCounters();
         OnPropertyChanged(nameof(StorageText));
+    }
+
+    private void SortLocalModels()
+    {
+        var ordered = LocalModels
+            .Select((model, index) => (model, index))
+            .OrderByDescending(entry => entry.model.IsInstalled)
+            .ThenBy(entry => entry.index)
+            .Select(entry => entry.model)
+            .ToList();
+
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            if (ReferenceEquals(LocalModels[i], ordered[i]))
+            {
+                continue;
+            }
+
+            var from = LocalModels.IndexOf(ordered[i]);
+            if (from != i)
+            {
+                LocalModels.Move(from, i);
+            }
+        }
     }
 
     public void Reload()
@@ -284,6 +377,10 @@ public sealed partial class ModelsViewModel : ObservableObject
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(LocalTabText));
         OnPropertyChanged(nameof(ApiTabText));
+        OnPropertyChanged(nameof(PromptTabText));
+        OnPropertyChanged(nameof(PromptHint));
+        OnPropertyChanged(nameof(AddPromptText));
+        OnPropertyChanged(nameof(ReloadPromptText));
         OnPropertyChanged(nameof(LocalHint));
         OnPropertyChanged(nameof(ApiHint));
         OnPropertyChanged(nameof(AddText));
@@ -299,6 +396,11 @@ public sealed partial class ModelsViewModel : ObservableObject
         {
             provider.NotifyLanguageChanged();
         }
+
+        foreach (var prompt in Prompts)
+        {
+            prompt.NotifyLanguageChanged();
+        }
     }
 
     internal static string FormatSize(long bytes) => bytes switch
@@ -308,6 +410,95 @@ public sealed partial class ModelsViewModel : ObservableObject
         >= 1024L => $"{bytes / 1024d:0.#} KB",
         _ => $"{bytes} B"
     };
+}
+
+public sealed partial class PromptCategoryOption : ObservableObject
+{
+    public PromptCategoryOption(PromptCategory value, string label)
+    {
+        Value = value;
+        _label = label;
+    }
+
+    public PromptCategory Value { get; }
+
+    [ObservableProperty]
+    private string _label;
+}
+
+public sealed partial class PromptTemplateViewModel : ObservableObject
+{
+    private readonly ModelsViewModel _owner;
+    private readonly Localizer _localizer;
+
+    [ObservableProperty]
+    private string _name;
+
+    [ObservableProperty]
+    private string _content;
+
+    [ObservableProperty]
+    private PromptCategoryOption? _selectedCategory;
+
+    public PromptTemplateViewModel(ModelsViewModel owner, PromptTemplate prompt, Localizer localizer)
+    {
+        _owner = owner;
+        _localizer = localizer;
+        Id = prompt.Id;
+        _name = prompt.Name;
+        _content = prompt.Content;
+
+        CategoryOptions = new ObservableCollection<PromptCategoryOption>
+        {
+            new(PromptCategory.Proofread, localizer.Get("Prompt.Category.Proofread")),
+            new(PromptCategory.ProofreadTranslate, localizer.Get("Prompt.Category.ProofreadTranslate"))
+        };
+
+        _selectedCategory = CategoryOptions.First(option => option.Value == prompt.Category);
+    }
+
+    public string Id { get; }
+
+    public ObservableCollection<PromptCategoryOption> CategoryOptions { get; }
+
+    public string DeleteText => _localizer.Get("Models.Prompts.Delete");
+
+    public string NamePlaceholder => _localizer.Get("Models.Prompts.Name");
+
+    partial void OnNameChanged(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            Name = _localizer.Get("Models.Prompts.NewName");
+            return;
+        }
+
+        _owner.SavePromptLibrary();
+    }
+
+    partial void OnContentChanged(string value) => _owner.SavePromptLibrary();
+
+    partial void OnSelectedCategoryChanged(PromptCategoryOption? value)
+    {
+        if (value is not null)
+        {
+            _owner.SavePromptLibrary();
+        }
+    }
+
+    [RelayCommand]
+    private void Delete() => _owner.DeletePrompt(this);
+
+    public PromptTemplate ToModel() => new(Id, (Name ?? string.Empty).Trim(),
+        SelectedCategory?.Value ?? PromptCategory.Proofread, Content);
+
+    public void NotifyLanguageChanged()
+    {
+        CategoryOptions[0].Label = _localizer.Get("Prompt.Category.Proofread");
+        CategoryOptions[1].Label = _localizer.Get("Prompt.Category.ProofreadTranslate");
+        OnPropertyChanged(nameof(DeleteText));
+        OnPropertyChanged(nameof(NamePlaceholder));
+    }
 }
 
 public enum LocalModelState

@@ -54,6 +54,14 @@ public sealed class HttpLlmClient : ILlmClient
             body["response_format"] = new Dictionary<string, string> { ["type"] = "json_object" };
         }
 
+        var thinkingKey = _options.DisableThinking ? ResolveThinkingKey(profile) : null;
+        if (thinkingKey is not null)
+        {
+            body[thinkingKey] = thinkingKey == "enable_thinking"
+                ? false
+                : new Dictionary<string, string> { ["type"] = "disabled" };
+        }
+
         var jsonMode = request.JsonMode;
         var url = BuildUri(profile);
         var attempts = Math.Max(1, _options.MaxRetries + 1);
@@ -73,6 +81,13 @@ public sealed class HttpLlmClient : ILlmClient
 
                 if (!response.IsSuccessStatusCode)
                 {
+                    if (response.StatusCode == HttpStatusCode.BadRequest && thinkingKey is not null
+                        && body.Remove(thinkingKey))
+                    {
+                        thinkingKey = null;
+                        continue;
+                    }
+
                     if (response.StatusCode == HttpStatusCode.BadRequest && jsonMode
                         && body.Remove("response_format"))
                     {
@@ -98,9 +113,10 @@ public sealed class HttpLlmClient : ILlmClient
             {
                 await DelayAsync(attempt, cancellationToken).ConfigureAwait(false);
             }
-            catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < attempts)
+            catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
             {
-                await DelayAsync(attempt, cancellationToken).ConfigureAwait(false);
+                throw new TimeoutException(
+                    $"大模型在 {_options.Timeout.TotalSeconds:0} 秒内未响应", ex);
             }
         }
 
@@ -154,6 +170,28 @@ public sealed class HttpLlmClient : ILlmClient
         return trimmed.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase)
             ? new Uri(trimmed)
             : new Uri(trimmed + "/chat/completions");
+    }
+
+    private static string? ResolveThinkingKey(LlmProviderProfile profile)
+    {
+        var endpoint = profile.Endpoint ?? string.Empty;
+        var model = profile.Model ?? string.Empty;
+
+        if (endpoint.Contains("dashscope", StringComparison.OrdinalIgnoreCase)
+            || model.Contains("qwen", StringComparison.OrdinalIgnoreCase))
+        {
+            return "enable_thinking";
+        }
+
+        if (endpoint.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
+            || model.Contains("deepseek", StringComparison.OrdinalIgnoreCase)
+            || endpoint.Contains("volces", StringComparison.OrdinalIgnoreCase)
+            || endpoint.Contains("ark.cn", StringComparison.OrdinalIgnoreCase))
+        {
+            return "thinking";
+        }
+
+        return null;
     }
 
     private static LlmResponse ParseResponse(string json)

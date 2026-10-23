@@ -1,5 +1,12 @@
 namespace Subline.Ai.Speech;
 
+public enum PunctuationSource
+{
+    None,
+    Native,
+    External
+}
+
 public sealed record TranscriptionRequest(
     string SourcePath,
     string ModelDirectory,
@@ -8,7 +15,10 @@ public sealed record TranscriptionRequest(
     bool UseVad = true,
     int MaxCharsPerLine = 0,
     string? FfmpegPath = null,
-    bool PunctuationWriteToText = false);
+    bool PunctuationWriteToText = false,
+    string ModelId = "",
+    PunctuationSource? Punctuation = null,
+    bool EnhanceSpeech = false);
 
 public sealed record TranscriptionResult(
     string SubtitlePath,
@@ -18,9 +28,16 @@ public sealed record TranscriptionResult(
     string VadMode,
     IReadOnlyList<SubtitleCue> Cues);
 
+public interface IAsrEngine
+{
+    string Recognize(float[] samples, int sampleRate);
+}
+
 public interface ITranscriptionService
 {
     bool IsModelAvailable(string modelDirectory);
+
+    bool IsModelAvailable(string modelDirectory, string modelId);
 
     Task<TranscriptionResult> TranscribeAsync(
         TranscriptionRequest request,

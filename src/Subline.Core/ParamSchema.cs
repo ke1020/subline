@@ -24,7 +24,8 @@ public sealed class ParamOption
 public sealed class ParamFieldDef
 {
     public ParamFieldDef(string key, string labelKey, ParamFieldKind kind,
-        IReadOnlyList<ParamOption>? options = null, double minimum = 0, double maximum = 0)
+        IReadOnlyList<ParamOption>? options = null, double minimum = 0, double maximum = 0,
+        string? hintKey = null)
     {
         Key = key;
         LabelKey = labelKey;
@@ -32,6 +33,7 @@ public sealed class ParamFieldDef
         Options = options ?? Array.Empty<ParamOption>();
         Minimum = minimum;
         Maximum = maximum;
+        HintKey = hintKey;
     }
 
     public string Key { get; }
@@ -40,6 +42,7 @@ public sealed class ParamFieldDef
     public IReadOnlyList<ParamOption> Options { get; }
     public double Minimum { get; }
     public double Maximum { get; }
+    public string? HintKey { get; }
 }
 
 public sealed class ParamSectionDef
@@ -81,17 +84,17 @@ public static class ParamSchema
 
     private static readonly string[] VideoExecution =
     {
-        "extractAudio", "asr", "translate", "tts", "transcode", "extractSegments"
+        "extractAudio", "asr", "transcode", "extractSegments"
     };
 
     private static readonly string[] AudioExecution =
     {
-        "asr", "translate", "tts", "transcode", "extractSegments"
+        "asr", "transcode", "extractSegments"
     };
 
     private static readonly string[] SubtitleExecution =
     {
-        "proofread", "translate", "tts"
+        "translate", "tts"
     };
 
     private static readonly ParamSectionDef ExtractAudioSection = new("extractAudio", "Param.ExtractAudio",
@@ -105,32 +108,20 @@ public static class ParamSchema
             ("单声道", "Opt.Mono"), ("立体声", "Opt.Stereo")));
 
     private static readonly ParamSectionDef AsrSection = new("asr", "Param.Asr",
-        Select("asrModel", "Param.AsrModel",
-            ("Faster-Whisper large-v3", "Faster-Whisper large-v3"),
-            ("Whisper large-v3", "Whisper large-v3"),
-            ("SenseVoice-Small", "SenseVoice-Small"),
-            ("Paraformer-zh", "Paraformer-zh"),
-            ("阿里云 · 智能语音", "Opt.AliyunAsr")),
         Select("asrLang", "Param.Language",
             ("中文", "Opt.Chinese"), ("英文", "Opt.English"), ("自动检测", "Opt.AutoDetect")),
-        Toggle("proofread", "Param.SmartProofread"));
+        new ParamFieldDef("asrEnhance", "Param.SpeechEnhance", ParamFieldKind.Toggle,
+            hintKey: "Param.SpeechEnhanceHint"));
 
-    private static readonly ParamSectionDef ProofreadSection = new("proofread", "Param.SmartProofread",
-        Select("proofreadModel", "Param.ProofreadModel",
-            (MediaParameterValues.ProofreadOff, "Opt.Disabled"),
-            ("Qwen2.5-14B-Instruct", "Qwen2.5-14B-Instruct"),
-            ("Qwen2.5-7B-Instruct", "Qwen2.5-7B-Instruct"),
-            ("DeepSeek-V3", "DeepSeek-V3"),
-            ("GPT-4o mini", "GPT-4o mini")));
-
-    private static readonly ParamSectionDef TranslateSection = new("translate", "Param.Translate",
+    private static readonly ParamSectionDef CorrectTranslateSection = new("translate", "Param.CorrectTranslate",
+        Select("translateMode", "Param.TranslateMode",
+            (MediaParameterValues.TranslateModeProofread, "Opt.ProofreadOnly"),
+            (MediaParameterValues.TranslateModeProofreadTranslate, "Opt.ProofreadTranslate")),
+        Select("translatePrompt", "Param.TranslatePrompt"),
         Select("translateTarget", "Param.TargetLanguage",
-            ("English", "English"), ("日本語", "日本語"), ("한국어", "한국어"),
-            ("Español", "Español"), ("Français", "Français")),
-        Select("translateModel", "Param.TranslateModel",
-            ("Qwen2.5-14B-Instruct", "Qwen2.5-14B-Instruct"),
-            ("DeepSeek-V3", "DeepSeek-V3"),
-            ("GPT-4o mini", "GPT-4o mini")));
+            ("English", "English"), ("简体中文", "简体中文"), ("繁體中文", "繁體中文"),
+            ("日本語", "日本語"), ("한국어", "한국어"),
+            ("Español", "Español"), ("Français", "Français"), ("Deutsch", "Deutsch")));
 
     private static readonly ParamSectionDef TtsSection = new("tts", "Param.Tts",
         Select("ttsModel", "Param.TtsModel",
@@ -216,8 +207,6 @@ public static class ParamSchema
     {
         ExtractAudioSection,
         AsrSection,
-        TranslateSection,
-        TtsSection,
         VideoTranscodeSection,
         SegmentsSection
     };
@@ -225,16 +214,13 @@ public static class ParamSchema
     private static readonly IReadOnlyList<ParamSectionDef> Audio = new[]
     {
         AsrSection,
-        TranslateSection,
-        TtsSection,
         AudioTranscodeSection,
         SegmentsSection
     };
 
     private static readonly IReadOnlyList<ParamSectionDef> Subtitle = new[]
     {
-        ProofreadSection,
-        TranslateSection,
+        CorrectTranslateSection,
         TtsSection
     };
 
@@ -244,10 +230,10 @@ public static class ParamSchema
         new ParamFieldDef("punctWrite", "Param.PunctuationWrite", ParamFieldKind.Toggle)
     };
 
-    public static IReadOnlyList<ParamFieldDef> ProofreadFields(bool configured) => new[]
+    public static IReadOnlyList<ParamFieldDef> NativePunctuationFields { get; } = new[]
     {
-        new ParamFieldDef("proofreadNote",
-            configured ? "Param.ProofreadHint" : "Param.ProofreadNoProvider", ParamFieldKind.Note)
+        new ParamFieldDef("punctNative", "Param.PunctuationNative", ParamFieldKind.Note),
+        new ParamFieldDef("punctWrite", "Param.PunctuationWrite", ParamFieldKind.Toggle)
     };
 
     private static ParamFieldDef Select(string key, string labelKey, params (string Value, string LabelKey)[] options)

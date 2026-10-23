@@ -7,5 +7,6 @@ public sealed class LlmOptions
     public string ApiKeyEnvironmentVariable { get; set; } = "SUBLINE_LLM_API_KEY";
     public TimeSpan Timeout { get; set; } = TimeSpan.FromSeconds(60);
     public int MaxRetries { get; set; } = 2;
+    public bool DisableThinking { get; set; } = true;
     public double Temperature { get; set; } = 0.2;
 }

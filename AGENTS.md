@@ -590,7 +590,8 @@ public interface IDialogService
 - 当前 tab 与内容页 MUST 用 `IsGeneralTabActive` / `IsVideoTabActive` 这类布尔属性驱动 `IsVisible`，**禁止**用 `Converter` 比较枚举。
 - 停留的 tab MUST 持久化（`AppSettings.PreferencesTab`，取值 `"general"` / `"video"`），下次打开恢复到上次位置。
 - 语言设置 MUST 位于「通用」页，**不再**单独提供设置弹窗；新增配置项时首选在对应 tab 内追加分组，而不是再加一级弹窗。
-- 「视频处理」页管理 `ffmpeg` / `ffprobe` 可执行文件路径：留空即自动查找；路径输入框水位提示 MUST 用 `PlaceholderText`（Avalonia 12 已弃用 `Watermark`）。
+- 「通用」页的**首项** MUST 是「模型存储目录」（`ModelsRootText` / `BrowseModelsRootCommand` / `ResetModelsRootCommand`），其后才是语言与网络代理；MUST NOT 再放回「视频处理」页。
+- 「视频处理」页只管理 `ffmpeg` / `ffprobe` 可执行文件路径与检测状态：留空即自动查找；路径输入框水位提示 MUST 用 `PlaceholderText`（Avalonia 12 已弃用 `Watermark`）。标点模型路径与写入开关**不得**再出现在首选项里（见 11.12）。
 - 检测状态 MUST 收敛为单一枚举状态机（`NotChecked` / `Detecting` / `Found` / `NotFound`）+ 派生的 `XxxStatusText` / `IsFfmpegStatusOk` / `IsFfmpegStatusWarn` 只读属性，状态变化统一走一个 `NotifyFfmpegStatus()` 广播；**禁止**分散多个布尔字段各自通知。
 
 ### 11.4 设置存储（Subline 项目约定）
@@ -640,9 +641,9 @@ public interface IDialogService
 
 - 参数节**显示顺序**的唯一真源是 `MainViewModel.GetSectionOrder(BatchFileType)`（内部字典 `_sectionOrder`），驱动 `BuildInspector()` 的渲染顺序与 `BatchFileItemViewModel.RefreshChips()` 的行内操作芯片顺序。
 - 参数节**执行顺序**的唯一真源是 `ParamSchema.ExecutionOrder(BatchFileType)`（经 `MainViewModel.GetExecutionOrder` 暴露），驱动 `BuildSteps()` 的队列步骤与 `IMediaJobPlanner.CreatePlan(..., sectionOrder)`。拖拽**只改显示顺序**，MUST NOT 改变执行顺序。
-- 默认顺序：视频 `extractAudio → asr → translate → tts → transcode → extractSegments`（6 节）；音频 `asr → translate → tts → transcode → extractSegments`（5 节）；字幕 `proofread → translate → tts`（3 节）。`ParamSchema` 的节数组与 `MediaJobPlanner.VideoOrder` / `AudioOrder` MUST 保持一致。
+- 默认顺序：视频 `extractAudio → asr → translate → tts → transcode → extractSegments`（6 节）；音频 `asr → translate → tts → transcode → extractSegments`（5 节）；字幕 `translate → tts`（2 节）。`ParamSchema` 的节数组与 `MediaJobPlanner.VideoOrder` / `AudioOrder` MUST 保持一致。
 - 媒体步骤必然整体先于文本步骤：`RunTaskAsync` 先跑 `ExtractAudio` 步骤，再转写，最后跑其余媒体步骤（转码 / 片段）。转写直接从源文件解码，**不依赖**抽音产物；自动补前置只发生在 翻译 / 配音 → 转写。
-- 视频 / 音频**不提供独立「纠错」节**：`proofreadModel` 是 `asr` 节的第三个字段（`Param.SmartProofread`，默认 `不启用`）；字幕类型没有转写节，仍保留独立 `proofread` 节。`SubtitleExecution` 保留 `"proofread"`，`BuildSteps` 的 `"proofread" → "Step.Proofread"` 映射只服务字幕类型。
+- 视频 / 音频 / 字幕均**不提供独立「纠错」节**；标点由 ASR 原生标点或外部标点模型处理，`ParamSchema.SubtitleExecution` 不包含 `"proofread"`。
 - 参数节 MUST 默认**全部关闭且折叠**（`ParameterSet.Ops` 初始为空，`ParamSectionDef` 不提供默认启用字段）；用户勾选后才参与处理。
 - 文件列表行的操作芯片 MUST 只反映**已启用**的节：`BatchFileItemViewModel.RefreshChips()` 跳过 `isOn == false` 的节，`OpChipViewModel` 只有 `Label`（无 `IsOn`），XAML 固定写 `Classes="op-chip on"`。默认态列表行 MUST NOT 出现任何功能芯片（只有「N 项覆盖」这类文件级徽标可保留）；芯片列宽用 `Auto`。
 - 「启用」与「折叠」是两个独立状态：`IsEnabled`（复选框）决定是否参与处理，`IsExpanded`（箭头）只决定字段区显隐。勾选时自动展开一次，取消勾选**不**强制收起；未启用的节也允许手动展开查看参数。
@@ -650,7 +651,7 @@ public interface IDialogService
 - 节头 MUST 为「复选框 + 标题 | 状态文字 | 展开箭头 | 拖拽手柄」四段布局；箭头用 `Icon.ChevronRight` + `Button.sec-arrow`，展开时 `Classes.expanded` 旋转 90°，MUST NOT 用文字符号充当箭头。
 - 折叠且已启用时 MUST 在标题下显示参数摘要（`ParamSectionViewModel.SummaryText`，取前 2 个字段的 `DisplayText`，以 ` · ` 连接）；摘要行 `TextBlock.sec-summary` 仅在 `IsSummaryVisible`（折叠 + 已启用 + 非空）显示，`OnParamsEdited` 后经 `RefreshSectionSummaries()` 刷新。
 - 用户调整后的顺序 MUST 写入 `AppSettings.SectionOrder`（键 `video` / `audio` / `subtitle`，值为 opKey 列表）并 `Save()`；读取 MUST 经 `NormalizeSectionOrder` 过滤未知键、补齐缺失项，避免旧配置导致节丢失。
-- 字幕的三个节（智能纠错 / 翻译 / 配音）`IsReorderable == false`，不显示手柄，也不参与排序。
+- 字幕的两个节（翻译 / 配音）`IsReorderable == false`，不显示手柄，也不参与排序。
 - 新增参数节 MUST 同时更新 `ParamSchema` 能力池 + 对应类型数组 + `ExecutionOrder`、`BuildSteps` 的 `opKey → Step.*` 映射，以及三语词典。
 - 拖拽交互：`Border.sec-handle` 手柄 `PointerPressed` → `BeginSectionDrag`，移动经 `UpdateSectionDropTarget` 高亮目标节，释放走 `CompleteSectionDrag`（`MoveSectionTo` + 持久化 + 重建面板），`PointerCaptureLost` 走 `CancelSectionDrag`。code-behind 只负责把指针坐标换算成节索引（`SectionIndexAt`），MUST NOT 直接改顺序。
 - 视觉：源节 `.dragging`（降透明），目标节 `.drop-target`（强调边框 + 提亮底色）；手柄 `Cursor=SizeNorthSouth`，图标只能用 `Icon.ReOrderDotsVertical`。
@@ -681,7 +682,7 @@ public interface IDialogService
 - 模型用途经 `ModelDescriptor.Kind`（`ModelKind`）区分：卡片 `KindText` 走 `Models.Kind.Asr` / `Models.Kind.Punctuation` / `Models.Kind.Tts`，设备选择 `ComboBox` 仅对 `Asr` 显示（`IsDeviceSelectable`），MUST NOT 用模型名或 `isStreaming` 推断用途。新增用途时同步补三语 `Models.Kind.*` 键。
 - 多下载地址 MUST 按 `downloadUrls` 顺序尝试：单个地址失败后先删除 `.part` 再切换下一个，全部失败才抛 `IOException` 并汇总各地址错误；取消 MUST 立即中止且不再切换地址。
 - 模型简介与语言 MUST 在列表卡片中展示：语言经 `Lang.{code}` 键本地化（现有 `zh` / `en` / `ja` / `ko` / `yue` / `es` / `de` / `fr` / `multilingual`），简介按 `Localizer.Current` 从 `description` 取值（缺失回退 `zh-Hans`）；语言切换时 MUST 通知 `LanguagesText` 与 `Description`。新增语言代码三份词典必须同时补齐。
-- 安装根目录默认 `%AppData%/Subline/models/<ModelId>`，可由首选项「视频处理」页的「模型存储目录」覆盖（`AppSettings.ModelsRoot` → `ModelOptions.ModelsRoot`，留空回退默认；非法路径回退默认）。`ModelInstaller.ModelsRoot` MUST 从 `ModelOptions` 实时解析（计算属性），MUST NOT 在构造时固化为只读字段，否则设置变更后需重启。下载缓存 `<ModelsRoot>/.downloads/<FileName>`，传输中为 `.part`（续传）；解压暂存 `<ModelsRoot>/.downloads/staging/<Id>-<guid>`。安装判定 = 目录存在且 `requiredFiles` 全部命中；未声明 `requiredFiles` 的旧条目退回「递归含 `*.onnx`」。
+- 安装根目录默认**应用根目录下的 `models/<ModelId>`**（`AppContext.BaseDirectory` + `models`，便携式部署，重装前需自行备份），可由首选项「通用」页首项的「模型存储目录」覆盖（`AppSettings.ModelsRoot` → `ModelOptions.ModelsRoot`，留空回退默认；非法路径回退默认）。`ModelInstaller.ModelsRoot` MUST 从 `ModelOptions` 实时解析（计算属性），MUST NOT 在构造时固化为只读字段，否则设置变更后需重启。下载缓存 `<ModelsRoot>/.downloads/<FileName>`，传输中为 `.part`（续传）；解压暂存 `<ModelsRoot>/.downloads/staging/<Id>-<guid>`。安装判定 = 目录存在且 `requiredFiles` 全部命中；未声明 `requiredFiles` 的旧条目退回「递归含 `*.onnx`」。
 - **不引入压缩库**：本机 NuGet 全局包目录不可写（新建目录被拒），`SharpCompress 0.50.7` / `SharpZipLib 1.4.2` 均无法安装，能装的 `0.30.1` 会引入 NU1902 漏洞告警。tar.bz2 MUST 调用系统 bsdtar（`C:\Windows\System32\tar.exe`，已验证 `tar -xjf` 支持 bz2），zip MUST 用 `System.IO.Compression.ZipFile`。
 - 解压 MUST 先落到专属 staging，逐条目校验目标路径包含在 staging 内（防 `../` 越界），再若 staging 只有单一顶层目录则上提一层，最后 `Directory.Move` 到安装目录；失败/取消 MUST 清理 staging 与半成品。
 - 下载器 MUST 使用 **`Downloader` 5.10.1**（`DownloadService` + `DownloadConfiguration`），MUST NOT 手写 `HttpClient` 分块/续传。固定配置：`ChunkCount=4`、`ParallelDownload=true`、`ParallelCount=2`、`MaxTryAgainOnFailure=3`、`EnableAutoResumeDownload=true`、`DownloadFileExtension=".part"`、`FileExistPolicy=IgnoreDownload`、`CheckDiskSizeBeforeDownload=true`、`MaximumMemoryBufferBytes=64MB`、`RequestConfiguration.Proxy = ProxyFactory.Create(network)`。
@@ -713,7 +714,7 @@ public interface IDialogService
   - **行尾禁止悬空虚词**：`WeakEndings ∪ Connectors` 命中即重罚，集合含冠词/介词/连词/be 与助动词/代词/`there`/`here`/`going`/`supposed`/`lot`，以及 `i'm`/`we're`/`they're`/`don't`/`can't` 等缩写。`WeakEndings` 不收录 `more`/`most`/`very`/`only`/`like` 这类程度副词——它们在行尾可接受。
   - **行首只硬禁冠词与限定词**：`BadLeadings` 仅含 `the/this/that/these/those/my/your/our/their…`，命中重罚；介词（`to/of/in/for…`）只给轻罚，允许「to something more production ready」这类介词短语起行；**连词起行合法**（`And/So/But/Then` 是自然分句起点），MUST NOT 为了躲避连词起行把上一行逼成 `…AND`/`…TO` 结尾。
   - 动词+宾语（`TransitiveVerbs` + `Particles`）不得断行；含数字 token（`HTTP/2`、`1000`、`ASP.NET`）整体不切。
-  - 标点恢复默认**只服务切分**，MUST NOT 向字幕文本写入标点；用户在首选项开启「写入字幕文本」后才可写入（见 11.12）。
+  - 标点恢复默认**只服务切分**，MUST NOT 向字幕文本写入标点；用户在「转写」参数节开启「将标点写入字幕文本」后才可写入（见 11.12）。
 - **Latin 分组（存在真实停顿时）**：`LatinGrouper` 以同样的 DP 在 `RecognizedSegment` 边界上分组，断点代价 = 停停顿奖励（`gap`）+ 悬空虚词/坏行首/动词宾语罚分，`SubtitleWriter.AppendBlockCues` 仅在 Latin 模式走它。密集口语（实测几乎所有停顿 < 0.35s，且 `EnergySegmenter` 合并 < 0.35s、`SentenceAlignedSegmenter` 合并 ≤ 0.6s 后子段间隙为 0）时分组退化为按子段直切，真正决定断点的是词级 DP——MUST NOT 假设文本层一定拿得到停顿信息。
 - **Latin 句子归并**：停顿 > `LatinSentenceGapSeconds`（1.2s）断句；若停顿 ≤ `LatinBridgeGapSeconds`（3.0s）且「左段以虚词结尾」或「右段以连接词开头」，视为语法未闭合，MUST 桥接为同一句。句内 VAD 子段边界不是断行理由，短组（< `maxChars × 0.6`）MUST 并入相邻组再统一切分。
 - 断行质量的离线回归用 `.tmp/EnBreak`：`dotnet run --project .tmp/EnBreak -- --asr ../audio/en-sample.wav segments-en.json` 生成**真实** VAD 分段（3 分钟英文样本），再 `dotnet run --project .tmp/EnBreak` 跑 `BuildCues` 统计条数/中位字符/最大长度/虚词结尾/坏行首/碎片。验收基线：虚词结尾 ≤ 5%、坏行首 ≤ 10%、无 < 24 字符碎片、单行 ≤ `maxChars × 1.2`。MUST NOT 用被本工具输出覆盖过的 `.srt` 当基线（时间轴已被按字数均分、成为环状对比）。
@@ -732,7 +733,10 @@ public interface IDialogService
 - 默认不写入字幕文本：剥离标点时 Latin 模式 MUST 用空格替换标点，再压缩连续空格；直接删除会把 `hello，how` 拼成 `hellohow`（实测）。
 - 写入模式：CJK 保留全角；Latin 映射 `，→, `、`、→, `、`。→. `、`？→? `、`！→! `，并 Trim 行尾空格。
 - 段尾的句末标点按真实句界处理（模型语义判断），MUST NOT 仅按「下一段间隙小」丢弃；否则跨段合并后会丢句号。
-- 配置链路：`AppSettings.PunctuationModelPath` / `PunctuationWriteToText` → `PunctuationOptions`（Core）→ 首选项「视频处理」页输入框 + 复选框；路径为空即禁用，模型**不进入** `ModelCatalog` 下载清单。
+- 模型路径 MUST 由 `MainViewModel.SyncPunctuationModel()` 自动解析：取 `ModelCatalog` 中 `Kind == Punctuation` 且 `IModelInstaller.IsInstalled` 的模型目录，结果写入 `PunctuationOptions.ModelPath`，为空即禁用。MUST NOT 保留任何人工路径配置项或历史临时路径回退（`AppSettings` 中无 `PunctuationModelPath`）。调用时机：构造末尾、模型弹窗关闭、模型存储目录变更、`RunAsrAsync` 前。
+- 写入开关 MUST 位于「转写」参数节：`ParamSchema.PunctuationFields` 提供 `punctRestore`（`ParamFieldKind.Note`，只读标注「已启用标点恢复」）与 `punctWrite`（`ParamFieldKind.Toggle`）；仅当 `MainViewModel.IsPunctuationAvailable` 为真时由 `BuildInspector()` 追加到 `asr` 节，MUST NOT 常驻显示。
+- 传递链路：`punctWrite` → `MediaParameterResolver.ResolveAsr` → `AsrSettings.PunctuationWriteToText` → `TranscriptionRequest.PunctuationWriteToText` → `PunctuationRestorer.Restore(..., writeToText)`（逐任务生效，不改全局配置）。
+- 首选项 MUST NOT 再出现标点模型路径、浏览按钮、写入开关或标点状态框；模型**已进入** `ModelCatalog` 下载清单（`kind: punctuation`）。
 - 验证用 `.tmp/PunctFlow`（真实模型跑「仅断句 / 写入」两种模式）与 `.tmp/OfflinePunctProbe`（仅原生调用）；模型缺失时 SmokeTest 走 SKIP 分支，不得因此判失败。
 
 ### 11.13 远程模型与密钥（Subline 项目约定）
@@ -747,6 +751,14 @@ public interface IDialogService
 - UI：模型弹窗「远程 API」页支持新增 / 编辑 / 删除 / 设为默认 / 测试连接；Key 输入框只写不读（保存后清空草稿），状态只显示「密钥已保存 / 未保存」，MUST NOT 回显明文；至少保留一个 provider。
 - 测试连接 MUST 走真实 `ILlmClient.CompleteAsync(new LlmRequest("ping", ...), providerId)`，MUST NOT 只校验 URI 就标记为已连接。
 - 验证：SmokeTest 覆盖默认种子、新增/保存/删除、密钥写入 `InMemorySecretStore`、`DpapiSecretStore` 往返与「文件不含明文」；`dotnet build` 0 警告 0 错误。
+
+### 11.14 语音增强（Subline 项目约定）
+
+- 语音增强使用 sherpa-onnx **GTCRN**（`.res/gtcrn_simple.onnx`），由 `Subline.App` / `Subline.Cli` 以 `Link="res\gtcrn_simple.onnx"` 复制到输出目录；运行时按 `AppContext.BaseDirectory/res`、`.res` 顺序解析，MUST NOT 写死开发机绝对路径。
+- 模型文件 MUST 带 `model_type=gtcrn` 及 `sample_rate` / cache shape / STFT 等元数据；从上游原始导出直接拿到的无元数据文件无法被 sherpa 1.13.8 加载。
+- 转写参数节提供 `asrEnhance`（`ParamFieldKind.Toggle`，默认关闭），传递链路为 `ParamSchema` → `MediaParameterResolver.ResolveAsr` → `AsrSettings.EnhanceSpeech` → `TranscriptionRequest.EnhanceSpeech`。
+- 增强 MUST 在 ffmpeg 解码后、VAD 分段前对整段 16 kHz 音频执行；识别与字幕时间轴仍使用增强后的采样率与时长。`SpeechEnhancer` 懒加载 `OfflineSpeechDenoiser` 并复用，固定 CPU provider，MUST NOT 在 UI 线程同步执行。
+- 增强模型只建议用于嘈杂音频；干净音频上可能轻微改变识别结果，默认 MUST 保持关闭。
 
 ---
 
@@ -997,6 +1009,8 @@ AI 在生成或修改代码时 MUST 遵守：
 | 扫描 `sherpa-onnx-c-api.dll` 只查 `SherpaOnnx*` 前缀，误判「离线标点没有推理入口」 | 推理函数名是 `SherpaOfflinePunctuationAddPunct`，**没有 `Onnx`**；创建/销毁才带 `SherpaOnnx` | 扫描导出表时同时匹配 `Sherpa`，或用 PE 导出表解析（`.tmp/scripts/pe-exports.py`）（见 11.12） |
 | 标点恢复「仅断句」后英文字幕出现 `hellohow are you` | 直接删除全角标点，`hello，how` 之间没有空格 | 剥离标点时 Latin 模式用空格替换并压缩连续空格（见 11.12） |
 | 标点模型给英文输出 `，。？`，写入字幕后中英混排 | 模型 `punctuations` 只有中文标点 | 写入模式按语言映射：CJK 保留全角，Latin 映射半角并补空格（见 11.12） |
+| 从首选项删掉标点路径后转写不再恢复标点 | 路径来源被一并删除，`PunctuationOptions.ModelPath` 永远为空 | 路径 MUST 由 `MainViewModel.SyncPunctuationModel()` 从已安装模型自动解析，不得保留人工路径回退（见 11.12） |
+| 标点模型未安装却仍在转写参数区显示写入开关 | `BuildInspector` 无条件追加 `ParamSchema.PunctuationFields` | 仅当 `IsPunctuationAvailable` 为真时追加；Toggle/Note 字段必须在 `switch` 与 `Window.DataTemplates` 中同时注册（见 11.12） |
 | `settings.json` 或日志里出现 API Key 明文 | 把密钥塞进 `AppSettings` / `LlmOptions`，或把输入框内容直接写日志 | 密钥只走 `ISecretStore`（`DpapiSecretStore` 加密落盘），`settings.json` 只存 provider 的非敏感字段（见 11.13） |
 | 自定义平台保存后在重启后消失，或「当前使用」总是第一个 | App 在 `AddSublineAi` 之前注册 `SettingsLlmProfileStore`，被后注册的 `SingleProfileStore` 覆盖 | App 侧 `ISecretStore` / `ILlmProfileStore` 注册 MUST 放在 `AddSublineAi` 之后（DI 取最后一次注册）（见 11.13） |
 | 给一个已填 `/chat/completions` 的 endpoint 又拼一次后缀，请求 404 | URL 拼接未判断既有后缀 | `HttpLlmClient.BuildUri` 先 `TrimEnd('/')`，已以 `/chat/completions` 结尾则原样使用（见 11.13） |

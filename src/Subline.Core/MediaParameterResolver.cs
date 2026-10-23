@@ -56,15 +56,15 @@ public static class MediaParameterValues
 
     public const string Auto = "auto";
 
-    public const string ProofreadOff = "不启用";
-
     public const string OpTranscode = "transcode";
     public const string OpExtractSegments = "extractSegments";
     public const string OpExtractAudio = "extractAudio";
     public const string OpAsr = "asr";
-    public const string OpProofread = "proofread";
     public const string OpTranslate = "translate";
     public const string OpTts = "tts";
+
+    public const string TranslateModeProofread = "proofread";
+    public const string TranslateModeProofreadTranslate = "proofreadTranslate";
 }
 
 public static class MediaParameterResolver
@@ -90,15 +90,19 @@ public static class MediaParameterResolver
     public static AsrSettings ResolveAsr(ParameterSet group, FileOverrides? overrides)
     {
         var modelId = Value(group, overrides, "asrModel");
+        var punctuationValue = Value(group, overrides, "punctWrite");
+        var writePunctuation = string.IsNullOrWhiteSpace(punctuationValue)
+            ? AsrModelCatalog.DefaultPunctuationWriteToText(modelId)
+            : string.Equals(punctuationValue, "true", StringComparison.OrdinalIgnoreCase);
+
         return new AsrSettings(
             modelId,
             AsrModelCatalog.ResolveDirectoryName(modelId),
-            AsrModelCatalog.ResolveLanguage(Value(group, overrides, "asrLang")),
+            AsrModelCatalog.ResolveLanguage(modelId, Value(group, overrides, "asrLang")),
             UseVad: true,
             MaxCharsPerLine: AsrModelCatalog.AutoMaxCharsPerLine,
-            PunctuationWriteToText: string.Equals(Value(group, overrides, "punctWrite"), "true",
-                StringComparison.OrdinalIgnoreCase),
-            Proofread: string.Equals(Value(group, overrides, "proofread"), "true",
+            PunctuationWriteToText: writePunctuation,
+            EnhanceSpeech: string.Equals(Value(group, overrides, "asrEnhance"), "true",
                 StringComparison.OrdinalIgnoreCase));
     }
 

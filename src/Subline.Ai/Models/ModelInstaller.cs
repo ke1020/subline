@@ -13,8 +13,7 @@ public sealed class ModelInstaller : IModelInstaller
     private readonly NetworkOptions _network;
     private readonly ModelOptions _models;
 
-    public static string DefaultModelsRoot => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Subline", "models");
+    public static string DefaultModelsRoot => Path.Combine(AppContext.BaseDirectory, "models");
 
     public ModelInstaller(NetworkOptions network)
         : this(network, new ModelOptions())

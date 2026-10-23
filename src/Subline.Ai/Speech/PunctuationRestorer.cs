@@ -7,10 +7,17 @@ namespace Subline.Ai.Speech;
 public sealed class PunctuationRestorer : IDisposable
 {
 
-    private static readonly char[] SentenceEndChars = { '。', '？', '！' };
+    private static readonly char[] CjkSentenceEndChars = { '。', '？', '！', '…' };
+    private static readonly char[] LatinSentenceEndChars = { '.', '?', '!' };
+    private static readonly string[] LatinAbbreviations =
+    {
+        "mr", "mrs", "ms", "dr", "prof", "sr", "jr", "st", "vs", "etc"
+    };
+
     private static readonly char[] AllPunctuation =
     {
-        '，', '。', '？', '！', '、', '；', '：', ',', '.', '?', '!', ';', ':'
+        '，', '。', '？', '！', '、', '；', '：', '…',
+        ',', '.', '?', '!', ';', ':'
     };
 
     private readonly object _gate = new();
@@ -52,21 +59,22 @@ public sealed class PunctuationRestorer : IDisposable
             }
         }
 
-        var latin = SubtitleLineBreakers.Resolve(language, BuildSample(segments)) == SubtitleLineBreakMode.Latin;
+        var latin = IsLatin(segments, language);
         var write = writeToText ?? _options.WriteToText;
         var restored = new List<RecognizedSegment>(segments.Count);
 
         for (var i = 0; i < segments.Count; i++)
         {
             var segment = segments[i];
-            var punctuated = AddPunctuation(segment.Text);
+            var input = StripPunctuation(segment.Text, latin).Trim();
+            var punctuated = AddPunctuation(input);
             if (string.IsNullOrWhiteSpace(punctuated))
             {
                 restored.Add(segment);
                 continue;
             }
 
-            var chunks = SplitChunks(punctuated);
+            var chunks = SplitChunks(punctuated, latin);
             if (chunks.Count == 0)
             {
                 restored.Add(segment);
@@ -77,6 +85,42 @@ public sealed class PunctuationRestorer : IDisposable
         }
 
         return restored;
+    }
+
+    /// <summary>
+    /// ASR 模型自带标点时只做分句、断行和可选的标点剥离，不加载外部标点模型。
+    /// </summary>
+    public IReadOnlyList<RecognizedSegment> ProcessNative(IReadOnlyList<RecognizedSegment> segments,
+        string? language, bool? writeToText = null)
+    {
+        if (segments.Count == 0)
+        {
+            return segments;
+        }
+
+        var latin = IsLatin(segments, language);
+        var write = writeToText ?? _options.WriteToText;
+        var processed = new List<RecognizedSegment>(segments.Count);
+
+        foreach (var segment in segments)
+        {
+            if (string.IsNullOrWhiteSpace(segment.Text))
+            {
+                processed.Add(segment);
+                continue;
+            }
+
+            var chunks = SplitChunks(segment.Text, latin);
+            if (chunks.Count == 0)
+            {
+                processed.Add(segment);
+                continue;
+            }
+
+            AppendChunks(processed, segment, chunks, write, latin);
+        }
+
+        return processed;
     }
 
     public void Reset()
@@ -138,17 +182,19 @@ public sealed class PunctuationRestorer : IDisposable
         }
     }
 
-    private static List<(string Text, bool EndsSentence)> SplitChunks(string text)
+    private static List<(string Text, bool EndsSentence)> SplitChunks(string text, bool latin)
     {
         var chunks = new List<(string, bool)>();
         var start = 0;
         for (var i = 0; i < text.Length; i++)
         {
-            if (Array.IndexOf(SentenceEndChars, text[i]) >= 0)
+            if (!IsSentenceEnd(text, i, latin))
             {
-                chunks.Add((text[start..(i + 1)], true));
-                start = i + 1;
+                continue;
             }
+
+            chunks.Add((text[start..(i + 1)], true));
+            start = i + 1;
         }
 
         if (start < text.Length)
@@ -159,13 +205,78 @@ public sealed class PunctuationRestorer : IDisposable
         return chunks;
     }
 
+    private static bool IsSentenceEnd(string text, int index, bool latin)
+    {
+        var c = text[index];
+        if (Array.IndexOf(CjkSentenceEndChars, c) >= 0)
+        {
+            return true;
+        }
+
+        if (!latin || Array.IndexOf(LatinSentenceEndChars, c) < 0)
+        {
+            return false;
+        }
+
+        if (c != '.')
+        {
+            return true;
+        }
+
+        // 避免在 3.14、v1.2 这类小数/版本号处断句。
+        if (index > 0 && index + 1 < text.Length
+            && char.IsDigit(text[index - 1]) && char.IsDigit(text[index + 1]))
+        {
+            return false;
+        }
+
+        var next = index + 1;
+        while (next < text.Length && char.IsWhiteSpace(text[next]))
+        {
+            next++;
+        }
+
+        if (next < text.Length && !char.IsUpper(text[next])
+            && text[next] is not '"' and not '\'' and not '(' and not '“' and not '‘')
+        {
+            return false;
+        }
+
+        var wordStart = index - 1;
+        while (wordStart >= 0 && char.IsLetter(text[wordStart]))
+        {
+            wordStart--;
+        }
+
+        var word = text[(wordStart + 1)..index];
+        if (word.Length == 1 && char.IsUpper(word[0]))
+        {
+            // U.S.、A.M. 这类缩写不是句末。
+            return false;
+        }
+
+        return !LatinAbbreviations.Contains(word, StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static bool IsLatin(IReadOnlyList<RecognizedSegment> segments, string? language) =>
+        SubtitleLineBreakers.Resolve(language, BuildSample(segments)) == SubtitleLineBreakMode.Latin;
+
     private static string StripPunctuation(string text, bool latin)
     {
         var builder = new StringBuilder(text.Length);
-        foreach (var c in text)
+        for (var i = 0; i < text.Length; i++)
         {
+            var c = text[i];
             if (Array.IndexOf(AllPunctuation, c) >= 0)
             {
+                // 小数、版本号中的点不属于句末标点，保留原样。
+                if (latin && c == '.' && i > 0 && i + 1 < text.Length
+                    && char.IsDigit(text[i - 1]) && char.IsDigit(text[i + 1]))
+                {
+                    builder.Append(c);
+                    continue;
+                }
+
                 if (latin)
                 {
                     builder.Append(' ');

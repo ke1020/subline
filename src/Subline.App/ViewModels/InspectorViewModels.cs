@@ -32,6 +32,13 @@ public abstract partial class ParamFieldViewModel : ObservableObject
 
     public string Key { get; }
     public string Label { get; }
+
+    [ObservableProperty]
+    private string? _hint;
+
+    [ObservableProperty]
+    private bool _isVisible = true;
+
     public abstract string DisplayText { get; }
 
     [ObservableProperty]
@@ -74,9 +81,6 @@ public sealed partial class ToggleFieldViewModel : ParamFieldViewModel
 
 public sealed partial class NoteFieldViewModel : ParamFieldViewModel
 {
-    [ObservableProperty]
-    private bool _isVisible = true;
-
     public NoteFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden)
         : base(owner, key, label, isOverridden)
     {
@@ -87,20 +91,23 @@ public sealed partial class NoteFieldViewModel : ParamFieldViewModel
 
 public sealed partial class SelectFieldViewModel : ParamFieldViewModel
 {
+    private readonly Func<string, string?>? _hintFactory;
     private bool _syncing;
 
     [ObservableProperty]
     private ParamOptionViewModel? _selectedOption;
 
     public SelectFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden,
-        IReadOnlyList<ParamOption> options, string value)
+        IReadOnlyList<ParamOption> options, string value, Func<string, string?>? hintFactory = null)
         : base(owner, key, label, isOverridden)
     {
+        _hintFactory = hintFactory;
         Options = options
             .Select(option => new ParamOptionViewModel(option.Value, owner.Localize(option.LabelKey)))
             .ToList();
 
         _selectedOption = Options.FirstOrDefault(option => option.Value == value) ?? Options.FirstOrDefault();
+        Hint = _hintFactory?.Invoke(_selectedOption?.Value ?? value);
     }
 
     public IReadOnlyList<ParamOptionViewModel> Options { get; }
@@ -108,6 +115,8 @@ public sealed partial class SelectFieldViewModel : ParamFieldViewModel
 
     partial void OnSelectedOptionChanged(ParamOptionViewModel? value)
     {
+        Hint = value is null ? null : _hintFactory?.Invoke(value.Value);
+
         if (_syncing || value is null || string.IsNullOrEmpty(value.Value))
         {
             return;

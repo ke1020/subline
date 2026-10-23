@@ -48,6 +48,16 @@
                                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         </Grid>
                     </Button>
+                    <Button Classes="pref-tab" Classes.active="{Binding IsPromptTabActive}"
+                            Command="{Binding SelectTabCommand}" CommandParameter="prompts"
+                            AutomationProperties.Name="ModelsTabPrompts">
+                        <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                            <PathIcon Data="{StaticResource Icon.Logs}" Width="12" Height="12"
+                                      Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Column="1" Text="{Binding PromptTabText}" FontSize="12"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                    </Button>
                 </StackPanel>
             </Border>
 
@@ -201,6 +211,52 @@
                                                             Command="{Binding DeleteCommand}" />
                                                 </StackPanel>
                                             </Grid>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+
+                    <StackPanel Spacing="10" IsVisible="{Binding IsPromptTabActive}">
+                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                            <TextBlock Text="{Binding PromptHint}" FontSize="10.5" Classes="dim2"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="btn sm" Content="{Binding ReloadPromptText}"
+                                    Command="{Binding ReloadPromptsCommand}"
+                                    AutomationProperties.Name="ReloadPrompts" />
+                            <Button Grid.Column="2" Classes="btn sm" Content="{Binding AddPromptText}"
+                                    Command="{Binding AddPromptCommand}"
+                                    AutomationProperties.Name="AddPrompt" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{Binding Prompts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PromptTemplateViewModel">
+                                    <Border Classes="api-card" Margin="0,0,0,6">
+                                        <StackPanel Spacing="7">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                         PlaceholderText="{Binding NamePlaceholder}"
+                                                         AutomationProperties.Name="PromptName" />
+                                                <Button Grid.Column="1" Classes="btn sm"
+                                                        Content="{Binding DeleteText}"
+                                                        Command="{Binding DeleteCommand}"
+                                                        AutomationProperties.Name="DeletePrompt" />
+                                            </Grid>
+                                            <ComboBox ItemsSource="{Binding CategoryOptions}"
+                                                      SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                                                      Width="170" HorizontalAlignment="Left">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:PromptCategoryOption">
+                                                        <TextBlock Text="{Binding Label}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
+                                            </ComboBox>
+                                            <TextBox Text="{Binding Content, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     AcceptsReturn="True" TextWrapping="Wrap"
+                                                     MinHeight="90" MaxHeight="190"
+                                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                                     AutomationProperties.Name="PromptContent" />
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>

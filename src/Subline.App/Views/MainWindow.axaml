@@ -18,13 +18,15 @@
 
     <Window.DataTemplates>
         <DataTemplate DataType="{x:Type vm:SelectFieldViewModel}" x:DataType="vm:SelectFieldViewModel">
-            <StackPanel Margin="0,0,0,9">
+            <StackPanel Margin="0,0,0,9" IsVisible="{Binding IsVisible}">
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
-                    <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" />
+                    <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
+                               ToolTip.Tip="{Binding Hint}" />
                     <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
                 </StackPanel>
                 <ComboBox Classes="param" ItemsSource="{Binding Options}"
-                          SelectedItem="{Binding SelectedOption, Mode=TwoWay}">
+                          SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+                          ToolTip.Tip="{Binding Hint}">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="vm:ParamOptionViewModel">
                             <TextBlock Text="{Binding Display}" />
@@ -36,7 +38,7 @@
 
 
         <DataTemplate DataType="{x:Type vm:RangeFieldViewModel}" x:DataType="vm:RangeFieldViewModel">
-            <StackPanel Margin="0,0,0,9">
+            <StackPanel Margin="0,0,0,9" IsVisible="{Binding IsVisible}">
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
                     <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" />
                     <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
@@ -51,9 +53,10 @@
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:ToggleFieldViewModel}" x:DataType="vm:ToggleFieldViewModel">
-            <StackPanel Margin="0,0,0,6">
+            <StackPanel Margin="0,0,0,6" IsVisible="{Binding IsVisible}">
                 <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}"
                           Content="{Binding Label}" FontSize="11"
+                          ToolTip.Tip="{Binding Hint}"
                           AutomationProperties.Name="{Binding Key}" />
             </StackPanel>
         </DataTemplate>

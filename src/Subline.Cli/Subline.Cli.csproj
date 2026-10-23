@@ -13,6 +13,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Include="..\..\.res\gtcrn_simple.onnx" Link="res\gtcrn_simple.onnx"
+          CopyToOutputDirectory="Always" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\Subline.Core\Subline.Core.csproj" />
     <ProjectReference Include="..\Subline.Media\Subline.Media.csproj" />
     <ProjectReference Include="..\Subline.Ai\Subline.Ai.csproj" />

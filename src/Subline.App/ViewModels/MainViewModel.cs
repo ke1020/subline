@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.Input;
 using Subline.Ai;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
-using Subline.Ai.Text;
 using Subline.Core;
 using Subline.Localization;
 using Subline.Media;
@@ -33,12 +32,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly NetworkOptions _network;
     private readonly IModelInstaller _modelInstaller;
     private readonly ITranscriptionService _transcription;
-    private readonly ITextEditService _textEditor;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
     private readonly ILlmClient _llmClient;
     private readonly ISecretStore _secrets;
     private readonly ILlmProfileStore _llmProfiles;
+    private readonly IPromptLibraryStore _promptLibrary;
     private readonly LlmOptions _llmOptions;
     private readonly ModelOptions _modelOptions;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
@@ -161,8 +160,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
-        ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles, LlmOptions llmOptions,
-        ModelOptions modelOptions, ITextEditService textEditor)
+        ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
+        IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -181,9 +180,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _llmClient = llmClient;
         _secrets = secrets;
         _llmProfiles = llmProfiles;
+        _promptLibrary = promptLibrary;
         _llmOptions = llmOptions;
         _modelOptions = modelOptions;
-        _textEditor = textEditor;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
 
@@ -214,7 +213,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Localize, SelectPreferencesTab));
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
-            _llmProfiles, _secrets, _llmClient, _llmOptions, ShowToast,
+            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions, ShowToast,
             () => IsModelsOpen = false);
 
         SyncLanguageOptions();
@@ -289,7 +288,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public bool IsPunctuationAvailable => !string.IsNullOrWhiteSpace(_punctuationOptions.ModelPath);
+    public bool IsPunctuationAvailable => _punctuationRestorer.ModelFileExists;
 
     private static bool TryParseProxyUrl(string? text, out Uri? uri)
     {
@@ -749,6 +748,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public void ApplyParam(string key, string value)
     {
+        SetParamValue(key, value);
+        OnParamsEdited();
+
+        if (key is "asrModel" or "translateMode")
+        {
+            _dispatcher.Post(BuildInspector);
+        }
+    }
+
+    private void SetParamValue(string key, string value)
+    {
         if (IsFileMode && ActiveFile is not null)
         {
             ActiveFile.Overrides.Values[key] = value;
@@ -757,8 +767,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             _groupParams[_currentType].Values[key] = value;
         }
-
-        OnParamsEdited();
     }
 
     public void ApplySegments(string key, IReadOnlyList<SegmentRange> segments)
@@ -1395,10 +1403,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         Models.Reload();
-        if (SyncPunctuationModel())
-        {
-            BuildInspector();
-        }
+        SyncPunctuationModel();
+        SyncAsrModelSelection();
+        SyncTranslateModelSelection();
+        BuildInspector();
     }
 
     partial void OnIsModelsOpenChanged(bool value)
@@ -1408,10 +1416,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (SyncPunctuationModel())
-        {
-            BuildInspector();
-        }
+        SyncPunctuationModel();
+        SyncAsrModelSelection();
+        SyncTranslateModelSelection();
+        BuildInspector();
     }
 
     private bool SyncPunctuationModel()
@@ -1580,7 +1588,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 asr = MediaParameterResolver.ResolveAsr(_groupParams[file.Type], file.Overrides);
             }
 
-            var ttsPending = file?.SourcePath is { Length: > 0 }
+            var ttsPending = file is { Type: BatchFileType.Subtitle, SourcePath: { Length: > 0 } }
                 && MediaParameterResolver.IsEnabled(_groupParams[file.Type], file.Overrides, MediaParameterValues.OpTts);
 
             if (plan is null && asr is null)
@@ -1764,7 +1772,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var modelDirectory = Path.Combine(_modelInstaller.ModelsRoot, settings.ModelDirectoryName);
-        if (!_transcription.IsModelAvailable(modelDirectory))
+        if (!_transcription.IsModelAvailable(modelDirectory, settings.ModelId))
         {
             throw new InvalidOperationException(Localize("Toast.AsrModelMissing"));
         }
@@ -1776,12 +1784,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var sourcePath = Path.GetFullPath(file.SourcePath!);
-        var proofread = settings.Proofread;
-        if (proofread && !HasRemoteLlmCredentials())
-        {
-            throw new InvalidOperationException(Localize("Toast.ProofreadNoProvider"));
-        }
-
         var request = new TranscriptionRequest(
             sourcePath,
             modelDirectory,
@@ -1790,47 +1792,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             settings.UseVad,
             settings.MaxCharsPerLine,
             toolchain.FfmpegPath,
-            proofread ? false : settings.PunctuationWriteToText);
+            settings.PunctuationWriteToText,
+            settings.ModelId,
+            EnhanceSpeech: settings.EnhanceSpeech);
 
-        var transcriptionShare = proofread ? 85d : 100d;
-        var progress = new Progress<double>(value =>
-            ApplyAsrProgress(task, stepIndex, value * transcriptionShare / 100d));
+        var progress = new Progress<double>(value => ApplyAsrProgress(task, stepIndex, value));
         var transcription = await _transcription.TranscribeAsync(request, progress, cancellationToken)
             .ConfigureAwait(true);
-
-        if (proofread)
-        {
-            var editProgress = new Progress<TextEditProgress>(value =>
-                ApplyAsrProgress(task, stepIndex,
-                    transcriptionShare + value.Fraction * (100d - transcriptionShare)));
-            var editSettings = new TextEditSettings(Language: settings.Language);
-            var edited = await _textEditor
-                .EditAsync(transcription.Cues, editSettings, editProgress, cancellationToken)
-                .ConfigureAwait(true);
-
-            if (edited.TotalChunks > 0 && edited.FailedChunks == edited.TotalChunks)
-            {
-                ShowToast(Localize("Toast.ProofreadFailed"));
-            }
-            else
-            {
-                if (edited.HasChanges)
-                {
-                    await WriteSubtitleAsync(transcription.SubtitlePath, transcription.TextPath, edited.Cues,
-                        cancellationToken).ConfigureAwait(true);
-                }
-
-                if (edited.FailedChunks > 0)
-                {
-                    ShowToast(Localize("Toast.ProofreadPartial", edited.FailedChunks));
-                }
-            }
-        }
 
         if (stepIndex >= 0)
         {
             task.Steps[stepIndex].Status = QueueStepStatus.Done;
             task.Steps[stepIndex].Progress = 100;
+            task.Steps[stepIndex].DetailText = string.Empty;
         }
 
         task.Refresh();
@@ -1838,31 +1812,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NotifyMini();
     }
 
-    private bool HasRemoteLlmCredentials()
-    {
-        var profile = _llmProfiles.Active;
-        if (profile is null)
-        {
-            return false;
-        }
-
-        if (!string.IsNullOrWhiteSpace(_secrets.GetSecret(LlmSecrets.For(profile.Id))))
-        {
-            return true;
-        }
-
-        return !string.IsNullOrWhiteSpace(_secrets.GetSecret(_llmOptions.ApiKeyEnvironmentVariable));
-    }
-
-    private static Task WriteSubtitleAsync(string subtitlePath, string textPath,
-        IReadOnlyList<SubtitleCue> cues, CancellationToken cancellationToken)
-        => SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, cancellationToken);
-
-    private void ApplyAsrProgress(QueueTaskViewModel task, int stepIndex, double percent)
+    private void ApplyAsrProgress(QueueTaskViewModel task, int stepIndex, double percent, string? detail = null)
     {
         if (stepIndex >= 0 && stepIndex < task.Steps.Count)
         {
             task.Steps[stepIndex].Progress = Math.Clamp(percent, 0, 100);
+            task.Steps[stepIndex].DetailText = detail ?? string.Empty;
         }
 
         var total = task.Steps.Sum(step => step.Status == QueueStepStatus.Done ? 100 : step.Progress);
@@ -2113,7 +2068,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 "extractSegments" => "Step.Segments",
                 "extractAudio" => "Step.ExtractAudio",
                 "asr" => "Step.Asr",
-                "proofread" => "Step.Proofread",
                 "translate" => "Step.Translate",
                 "tts" => "Step.Tts",
                 _ => null
@@ -2153,23 +2107,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         RefreshInspectorMarks();
         RefreshSectionSummaries();
-        RefreshProofreadNote();
         UpdateQueueHint();
-    }
-
-    private void RefreshProofreadNote()
-    {
-        var visible = string.Equals(EffectiveValue("proofread"), "true", StringComparison.OrdinalIgnoreCase);
-        foreach (var section in Sections)
-        {
-            foreach (var field in section.Fields)
-            {
-                if (field is NoteFieldViewModel note && note.Key == "proofreadNote")
-                {
-                    note.IsVisible = visible;
-                }
-            }
-        }
     }
 
     private void RefreshSectionSummaries()
@@ -2269,6 +2207,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CanUseFileMode = file is not null;
         IsResetVisible = file is not null;
 
+        var asrModelChanged = _currentType != BatchFileType.Subtitle && SyncAsrModelSelection();
+        var translateModelChanged = _currentType == BatchFileType.Subtitle && SyncTranslateModelSelection();
+        var translateMode = _currentType == BatchFileType.Subtitle
+            ? EffectiveValue("translateMode")
+            : string.Empty;
+        var showTargetLanguage = string.Equals(translateMode,
+            MediaParameterValues.TranslateModeProofreadTranslate, StringComparison.Ordinal);
+        var translatePromptChanged = _currentType == BatchFileType.Subtitle
+                                     && SyncTranslatePromptSelection(translateMode);
+
         Sections.Clear();
 
         var definitions = ParamSchema.For(_currentType).ToDictionary(section => section.OpKey);
@@ -2286,47 +2234,258 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var section = new ParamSectionViewModel(this, definition, isOn,
                 _currentType != BatchFileType.Subtitle, IsSectionExpanded(definition.OpKey));
 
+            var nativePunctuation = AsrModelCatalog.SupportsNativePunctuation(EffectiveValue("asrModel"));
+            var punctuationWrite = EffectivePunctuationWrite(nativePunctuation);
+
             var fields = definition.Fields.AsEnumerable();
             if (definition.OpKey == MediaParameterValues.OpAsr)
             {
-                if (IsPunctuationAvailable)
+                fields = new[] { CreateAsrModelField() }.Concat(fields);
+
+                if (nativePunctuation)
+                {
+                    fields = fields.Concat(ParamSchema.NativePunctuationFields);
+                }
+                else if (IsPunctuationAvailable)
                 {
                     fields = fields.Concat(ParamSchema.PunctuationFields);
                 }
-
-                fields = fields.Concat(ParamSchema.ProofreadFields(HasRemoteLlmCredentials()));
+            }
+            else if (definition.OpKey == MediaParameterValues.OpTranslate)
+            {
+                fields = new[] { CreateTranslateModelField() }
+                    .Concat(fields.Select(field => field.Key == "translatePrompt"
+                        ? CreateTranslatePromptField(translateMode)
+                        : field));
             }
 
-            var proofreadOn = string.Equals(EffectiveValue("proofread"), "true", StringComparison.OrdinalIgnoreCase);
             foreach (var field in fields)
             {
                 var isOverridden = file is not null && file.Overrides.Has(field.Key);
+                var fieldValue = field.Key == "punctWrite" ? punctuationWrite : EffectiveValue(field.Key);
 
-                section.Fields.Add(field.Kind switch
+                ParamFieldViewModel fieldModel = field.Kind switch
                 {
                     ParamFieldKind.Select => new SelectFieldViewModel(this, field.Key, Localize(field.LabelKey),
-                        isOverridden, field.Options, EffectiveValue(field.Key)),
+                        isOverridden, field.Options, fieldValue,
+                        field.Key == "asrModel" ? GetAsrModelHint : null),
                     ParamFieldKind.Range => new RangeFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, field.Minimum, field.Maximum, EffectiveRange(field.Key)),
                     ParamFieldKind.Toggle => new ToggleFieldViewModel(this, field.Key, Localize(field.LabelKey),
-                        isOverridden,
-                        string.Equals(EffectiveValue(field.Key), "true", StringComparison.OrdinalIgnoreCase)),
-                    ParamFieldKind.Note => new NoteFieldViewModel(this, field.Key, Localize(field.LabelKey),
-                        isOverridden)
+                        isOverridden, string.Equals(fieldValue, "true", StringComparison.OrdinalIgnoreCase))
                     {
-                        IsVisible = field.Key != "proofreadNote" || proofreadOn
+                        Hint = field.HintKey is null ? null : Localize(field.HintKey)
                     },
+                    ParamFieldKind.Note => new NoteFieldViewModel(this, field.Key, Localize(field.LabelKey),
+                        isOverridden),
 
                     _ => new SegmentsFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, EffectiveSegments(file))
-                });
+                };
+
+                if (field.Key == "translateTarget" && !showTargetLanguage)
+                {
+                    fieldModel.IsVisible = false;
+                }
+
+                section.Fields.Add(fieldModel);
             }
 
             section.RefreshSummary();
             Sections.Add(section);
         }
 
-        UpdateQueueHint();
+        if (asrModelChanged || translateModelChanged || translatePromptChanged)
+        {
+            OnParamsEdited();
+        }
+        else
+        {
+            UpdateQueueHint();
+        }
+    }
+
+    private ParamFieldDef CreateAsrModelField()
+        => new("asrModel", "Param.AsrModel", ParamFieldKind.Select, GetInstalledAsrModelOptions());
+
+    private ParamFieldDef CreateTranslateModelField()
+    {
+        IReadOnlyList<ParamOption> options = GetConfiguredRemoteModelOptions();
+        if (options.Count == 0)
+        {
+            options = new[] { new ParamOption(string.Empty, "Param.ProcessingModelNone") };
+        }
+
+        return new("translateModel", "Param.ProcessingModel", ParamFieldKind.Select, options);
+    }
+
+    private ParamFieldDef CreateTranslatePromptField(string translateMode)
+    {
+        var category = TranslatePromptCategory(translateMode);
+        IReadOnlyList<ParamOption> options = GetTranslatePromptOptions(category);
+        if (options.Count == 0)
+        {
+            options = new[] { new ParamOption(string.Empty, "Param.TranslatePromptNone") };
+        }
+
+        return new("translatePrompt", "Param.TranslatePrompt", ParamFieldKind.Select, options);
+    }
+
+    private IReadOnlyList<ParamOption> GetTranslatePromptOptions(PromptCategory category)
+        => _promptLibrary.Prompts
+            .Where(prompt => prompt.Category == category
+                             && !string.IsNullOrWhiteSpace(prompt.Name))
+            .Select(prompt => new ParamOption(prompt.Id, prompt.Name))
+            .ToList();
+
+    private bool SyncTranslatePromptSelection(string translateMode)
+    {
+        if (_currentType != BatchFileType.Subtitle)
+        {
+            return false;
+        }
+
+        var options = GetTranslatePromptOptions(TranslatePromptCategory(translateMode));
+        if (options.Count == 0)
+        {
+            return false;
+        }
+
+        var current = EffectiveValue("translatePrompt");
+        var target = options.FirstOrDefault(option =>
+                         string.Equals(option.Value, current, StringComparison.Ordinal))
+                     ?? options[0];
+
+        if (string.Equals(current, target.Value, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (IsFileMode && ActiveFile is not null && ActiveFile.Overrides.Has("translatePrompt"))
+        {
+            ActiveFile.Overrides.Values["translatePrompt"] = target.Value;
+        }
+        else
+        {
+            _groupParams[_currentType].Values["translatePrompt"] = target.Value;
+        }
+
+        return true;
+    }
+
+    private static PromptCategory TranslatePromptCategory(string translateMode)
+        => string.Equals(translateMode, MediaParameterValues.TranslateModeProofreadTranslate,
+            StringComparison.Ordinal)
+            ? PromptCategory.ProofreadTranslate
+            : PromptCategory.Proofread;
+
+    private IReadOnlyList<ParamOption> GetConfiguredRemoteModelOptions()
+    {
+        var hasGlobalKey = _secrets.HasSecret(_llmOptions.ApiKeyEnvironmentVariable);
+
+        return _llmProfiles.Profiles
+            .Where(profile => !string.IsNullOrWhiteSpace(profile.Id)
+                              && !string.IsNullOrWhiteSpace(profile.Name)
+                              && !string.IsNullOrWhiteSpace(profile.Endpoint)
+                              && !string.IsNullOrWhiteSpace(profile.Model)
+                              && (hasGlobalKey || _secrets.HasSecret(LlmSecrets.For(profile.Id))))
+            .Select(profile => new ParamOption(profile.Id, $"{profile.Name} · {profile.Model}"))
+            .ToList();
+    }
+
+    private bool SyncTranslateModelSelection()
+    {
+        if (_currentType != BatchFileType.Subtitle)
+        {
+            return false;
+        }
+
+        var options = GetConfiguredRemoteModelOptions();
+        if (options.Count == 0)
+        {
+            return false;
+        }
+
+        var current = EffectiveValue("translateModel");
+        var target = options.FirstOrDefault(option =>
+                         string.Equals(option.Value, current, StringComparison.Ordinal))
+                     ?? options.FirstOrDefault(option =>
+                         string.Equals(option.Value, _llmProfiles.Active?.Id, StringComparison.Ordinal))
+                     ?? options[0];
+
+        if (string.Equals(current, target.Value, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (IsFileMode && ActiveFile is not null && ActiveFile.Overrides.Has("translateModel"))
+        {
+            ActiveFile.Overrides.Values["translateModel"] = target.Value;
+        }
+        else
+        {
+            _groupParams[_currentType].Values["translateModel"] = target.Value;
+        }
+
+        return true;
+    }
+
+    private string GetAsrModelHint(string modelId)
+    {
+        if (GetInstalledAsrModelOptions().Count == 0)
+        {
+            return Localize("Param.AsrModelHintNone");
+        }
+
+        return Localize(AsrModelCatalog.IsParakeet(modelId)
+            ? "Param.AsrModelHintParakeet"
+            : "Param.AsrModelHintSenseVoice");
+    }
+
+    private IReadOnlyList<ParamOption> GetInstalledAsrModelOptions()
+    {
+        var options = new List<ParamOption>();
+        foreach (var modelId in AsrModelCatalog.SupportedModelIds)
+        {
+            var model = ModelCatalog.Find(modelId);
+            if (model is null || model.Kind != ModelKind.Asr || !_modelInstaller.IsInstalled(model))
+            {
+                continue;
+            }
+
+            options.Add(new ParamOption(modelId,
+                AsrModelCatalog.IsParakeet(modelId) ? "Opt.AsrParakeet" : "SenseVoice-Small"));
+        }
+
+        return options;
+    }
+
+    private bool SyncAsrModelSelection()
+    {
+        if (_currentType == BatchFileType.Subtitle)
+        {
+            return false;
+        }
+
+        var options = GetInstalledAsrModelOptions();
+        if (options.Count == 0)
+        {
+            return false;
+        }
+
+        var current = EffectiveValue("asrModel");
+        var normalized = AsrModelCatalog.NormalizeModelId(current);
+        var target = options.FirstOrDefault(option =>
+                         string.Equals(option.Value, normalized, StringComparison.Ordinal))
+                     ?? options[0];
+
+        if (string.Equals(current, target.Value, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        SetParamValue("asrModel", target.Value);
+        return true;
     }
 
     private string EffectiveValue(string key)
@@ -2338,6 +2497,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         return _groupParams[_currentType].Values.GetValueOrDefault(key, string.Empty);
+    }
+
+    private string EffectivePunctuationWrite(bool nativePunctuation)
+    {
+        var value = EffectiveValue("punctWrite");
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            return value;
+        }
+
+        return nativePunctuation ? "true" : "false";
     }
 
     private double EffectiveRange(string key)

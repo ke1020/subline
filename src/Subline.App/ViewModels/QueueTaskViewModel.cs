@@ -21,6 +21,10 @@ public sealed partial class QueueStepViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ChipText))]
     private double _progress;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ChipText))]
+    private string _detailText = string.Empty;
+
     public QueueStepViewModel(MainViewModel owner, string labelKey, params object?[] labelArgs)
     {
         _owner = owner;
@@ -35,7 +39,9 @@ public sealed partial class QueueStepViewModel : ObservableObject
     public string ChipText => Status switch
     {
         QueueStepStatus.Done => $"✓ {Label}",
-        QueueStepStatus.Running => $"● {Label} {Math.Round(Progress)}%",
+        QueueStepStatus.Running => string.IsNullOrEmpty(DetailText)
+            ? $"● {Label} {Math.Round(Progress)}%"
+            : $"● {Label} · {DetailText} {Math.Round(Progress)}%",
         _ => $"○ {Label}"
     };
 

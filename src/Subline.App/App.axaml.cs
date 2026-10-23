@@ -47,6 +47,7 @@ public partial class App : Application
 
         services.AddSingleton<ISecretStore>(new DpapiSecretStore());
         services.AddSingleton<ILlmProfileStore, SettingsLlmProfileStore>();
+        services.AddSingleton<IPromptLibraryStore, PromptLibraryStore>();
 
         services.AddSingleton<Localizer>();
         services.AddSingleton<MainViewModel>();
