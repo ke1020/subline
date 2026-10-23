@@ -591,6 +591,7 @@ public interface IDialogService
 - 停留的 tab MUST 持久化（`AppSettings.PreferencesTab`，取值 `"general"` / `"video"`），下次打开恢复到上次位置。
 - 语言设置 MUST 位于「通用」页，**不再**单独提供设置弹窗；新增配置项时首选在对应 tab 内追加分组，而不是再加一级弹窗。
 - 「通用」页的**首项** MUST 是「模型存储目录」（`ModelsRootText` / `BrowseModelsRootCommand` / `ResetModelsRootCommand`），其后才是语言与网络代理；MUST NOT 再放回「视频处理」页。
+- 「通用」页的**第二项** MUST 是「全局输出目录」（`OutputDirectoryText` / `BrowseOutputDirectoryCommand` / `ResetOutputDirectoryCommand`，含只读的 `OutputDirectoryEffectiveText` 显示生效路径）；留空表示应用目录下的 `output`，保存时 MUST 规范化为绝对路径（相对路径以应用目录为基准），非法路径回落默认值。
 - 「视频处理」页只管理 `ffmpeg` / `ffprobe` 可执行文件路径与检测状态：留空即自动查找；路径输入框水位提示 MUST 用 `PlaceholderText`（Avalonia 12 已弃用 `Watermark`）。标点模型路径与写入开关**不得**再出现在首选项里（见 11.12）。
 - 检测状态 MUST 收敛为单一枚举状态机（`NotChecked` / `Detecting` / `Found` / `NotFound`）+ 派生的 `XxxStatusText` / `IsFfmpegStatusOk` / `IsFfmpegStatusWarn` 只读属性，状态变化统一走一个 `NotifyFfmpegStatus()` 广播；**禁止**分散多个布尔字段各自通知。
 
@@ -605,13 +606,21 @@ public interface IDialogService
 
 - 队列真正执行时 MUST 走 `IMediaJobPlanner`（`MediaJobPlan`）+ `IMediaProcessor`，**禁止**在 ViewModel 里拼 ffmpeg 参数或调 `Process`。
 - `IMediaJobPlanner.CreatePlan(type, sourcePath, group, overrides)` 只做参数解析与输出路径编排；`Subtitle` 或空 `SourcePath` 返回 `null`，此时 ViewModel 走 `RunSimulatedAsync` 保留演示数据的模拟进度。
-- 输出目录 MUST 为源文件同目录下的 `Subline/`（`MediaJobPlanner.ResolveOutputDirectory`），无目录时回落 `MyVideos`；命名 `{stem}_transcode.{ext}`、`{stem}_part{N}.{ext}`，抽音为 `{stem}.{audioExt}`。
+- 输出目录 MUST 由 `OutputDirectoryResolver` 统一解析（`MediaJobPlanner.ResolveOutputDirectory(sourcePath, outputRoot)`）：根为「全局输出目录」（默认应用目录下的 `output`），每个任务占一个以源文件主名命名的子目录（非法字符替换为 `_`，超长截断）。媒体、转写与字幕纠错产物 MUST 共用同一任务目录，MUST NOT 再写回源文件同目录。
+- 媒体产物命名：`{stem}_transcode.{ext}`、`{stem}_part{N}.{ext}`，抽音为 `{stem}.{audioExt}`。
 - **截取片段 MUST 重新编码**（携带 `Video`/`Audio` 设置时不得用 `-c copy`）：`-c copy` 会从最近关键帧起切导致时长漂移，且源/目标容器音频不兼容时直接报 `Invalid audio stream`。
 - **片段 MUST 保持源画面尺寸**：`MediaJobPlanner.ForSegment` 复制转码设置时必须清空 `TargetWidth`/`TargetHeight`/`ScaleFilter`/`CropFilter`/`FrameRate`，只沿用编码器、质量、容器、音频与字幕设置。片段是「先剪出来」的中间产物，不得套用转码节的输出规格（否则 1920×1080 源会被剪成 1280×720）。
 - `-ss` MUST 放在 `-i` 之前，配合 `-t`，`TargetDuration` 用于进度加权。
 - `FFmpegArgumentBuilder` 的 `CommonPrefix` MUST 含 `-progress pipe:1 -nostats`，否则 `FFmpegProgress` 收不到进度。
 - `FFmpegEncoderCatalog` 仅凭 `-encoders` 判断硬件可用并不可靠（无驱动的机器也会列出 `h264_nvenc`）：`MediaProcessor` MUST 在硬件编码失败时用软件编码器（`H264Software`/`HevcSoftware`）重试同一 `MediaJobStep`。
 - `MediaProcessor` 取消 MUST 返回 `MediaJobResult(Canceled: true)`（不抛异常），失败时 MUST 删除半成品文件。
+- 字幕纠错 / 翻译 MUST 走 `ISubtitleCorrectionService`（`Subline.Ai.Subtitles`）：`SubtitleDocumentReader` 读取 SRT / ASS(SSA) → 按「字符预算 4000 + 条数上限 120」切批（短字幕自然只有一批）→ 每批只提交纯文本行 → 接收模型返回的文本 → 沿用源时间轴另存 UTF-8 无 BOM 的 `{stem}.*.srt` 与 `.txt`。MUST NOT 要求模型返回行号 JSON 协议。
+- 每批返回 MUST 校验行数：与输入条数一致才采用；不一致时 MAY 追加一次「严格 N 行」要求重试；重试仍不一致 MUST 整批回退原文并计入 `RevertedCount`，MUST NOT 写出错位字幕，也 MUST NOT 因单批对不齐中断整个任务。网络 / HTTP 异常 MUST 直接抛出让任务失败，MUST NOT 静默回退。
+- system 提示词 MUST 原样使用 `translatePrompt` 对应的提示词库内容（缺失时回落 `CorrectionTranslationDefaults`），MUST NOT 追加 SRT / JSON 等格式约束文案；格式适配由代码完成。纠错+翻译时目标语言作为 user prompt 首行输入，MUST NOT 改写提示词。
+- 模型输出 MAY 带 Markdown 围栏或 `1.` 序号前缀，服务 MUST 清理；输出条数与原文不一致时 MUST 抛错提示用户，MUST NOT 静默写出错位字幕。
+- 调试模式（`AppSettings.DebugMode`，首选项「通用」页末尾的开关）开启时，纠错/翻译 MUST 把本次 system/user 提示词与大模型原始返回写入任务输出目录的 `{stem}.{suffix}.llm.txt`，并在任务日志中给出该路径；关闭时 MUST NOT 产生任何额外文件。调试写盘失败 MUST 静默忽略，MUST NOT 让主流程失败。
+- 纠错 / 翻译产物 MUST 为 `{stem}.corrected.srt/.txt`（仅纠错）或 `{stem}.{lang}.srt/.txt`（纠错+翻译），MUST NOT 覆盖 ASR 的原始 `{stem}.srt`。
+- 提示词 MUST 取 `translatePrompt` 参数对应的 `IPromptLibraryStore` 条目，缺失时回落 `CorrectionTranslationDefaults`；模型 MUST 取 `translateModel` 对应的远程档案，未配置时 MUST 抛出可读错误（`Toast.TranslateModelMissing`），MUST NOT 静默跳过。
 - 参数面板只暴露**常见需求**：视频为输出格式 / 编码器 / 质量 / 分辨率 / 帧率 / 裁剪 / 音频编码 / 音频码率 / 字幕轨，再加片段与抽音；音频为格式 / 采样率 / 声道 / 响度 / 码率，再加片段与转写。MUST NOT 在 `ParamSchema` 中加 profile、level、pixel format、GOP、B 帧、色彩/HDR、位深、真峰值、limiter 等专业项，也不暴露 faststart（MP4/MOV 默认开启）。
 - 专业能力保留在 `MediaJobPlan` + `MediaParameterResolver` 层（`profile`/`level`/`pixFmt`/`rateControl`/`bitrate`/`maxrate`/`bufsize`/`gop`/`bframes`/`scaleFilter`/`color*`/`bitDepth`/`channelLayout`/`sampleFmt`/`truePeak`/`lra`/`highpass`/`limiter` 仍可解析，未配置时全部走 auto）。UI 不暴露不等于参数失效，扩展时必须先改 Schema 再谈 UI。
 - 容器由编码器强制：ProRes → `mov`、DNxHR → `mxf`、FFV1 → `mkv`，忽略用户选择的容器；MXF 容器 MUST 带 `-sn`。
@@ -625,6 +634,9 @@ public interface IDialogService
 - `Border.q-row` 与手柄 MUST 有可命中背景（`Transparent` 也算），否则指针事件不触发；拖拽视觉用 `.dragging`（源行降透明）与 `.drop-target`（目标行高亮）类。
 - 运行中的任务 MUST NOT 可拖拽或删除（`CanDrag` / `CanRemove`）；删除任务后对应文件状态回退为 `Pending`，队列序号 MUST 连续。
 - 拖拽用 `PointerPressed` + `Pointer.Capture` + `PointerMoved` 实现，MUST NOT 依赖 `DragDrop.DoDragDrop`（与文件拖入的 OLE 拖放互相干扰）；UI 自动化无法模拟该拖拽，验证以 ViewModel 断言 + 截图为据。
+- 每个队列任务 MUST 记录执行日志（`QueueTaskViewModel.Logs`，元素为 `TaskLogEntryViewModel`）；行尾 `Icon.Logs` 按钮（`ShowLogCommand`）MUST 在成功、失败、取消、运行中都可打开「执行详情」浮层，MUST NOT 只有失败才可查看。
+- 日志 MUST 覆盖：任务开始、源文件与输出目录、每个步骤的起止、媒体产出一览、ffmpeg 错误输出末尾（完整 `ErrorTail`，不能只留 toast 摘要）、ASR / 纠错翻译的结果统计、最终耗时。日志写入点 MUST 收敛在 `BeginTask` / `BeginStep` / `CompleteStep` / `FinishTask` / `FailTask` / `ResetTask`，MUST NOT 在 View 层拼日志文本；`BeginTask` MUST 先 `ClearLogs()` 再重新计时。
+- 「运行日志」侧栏入口（`ShowLogs`）MUST 打开当前任务或最近一个带日志的任务，MUST NOT 只弹 toast。
 
 ### 11.7 片段时间输入（Subline 项目约定）
 

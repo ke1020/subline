@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using Subline.Ai;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
+using Subline.Ai.Subtitles;
 using Subline.Core;
 using Subline.Localization;
 using Subline.Media;
@@ -32,6 +33,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly NetworkOptions _network;
     private readonly IModelInstaller _modelInstaller;
     private readonly ITranscriptionService _transcription;
+    private readonly ISubtitleCorrectionService _subtitleCorrection;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
     private readonly ILlmClient _llmClient;
@@ -125,6 +127,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _isPreferencesOpen;
 
     [ObservableProperty]
+    private bool _isTaskLogOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TaskLogTitle))]
+    [NotifyPropertyChangedFor(nameof(TaskLogSubtitle))]
+    private QueueTaskViewModel? _logTask;
+
+    [ObservableProperty]
     private bool _isModelsOpen;
 
     [ObservableProperty]
@@ -142,6 +152,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _modelsRootText = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(OutputDirectoryEffectiveText))]
+    private string _outputDirectoryText = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProxyStatusText))]
     [NotifyPropertyChangedFor(nameof(IsProxyInvalid))]
     private bool _proxyEnabled;
@@ -151,6 +165,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsProxyInvalid))]
     private string _proxyUrlText = string.Empty;
 
+    [ObservableProperty]
+    private bool _debugMode;
+
 
     private FfmpegStatus _ffmpegStatus = FfmpegStatus.NotChecked;
     private string? _ffmpegVersion;
@@ -159,6 +176,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
+        ISubtitleCorrectionService subtitleCorrection,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions)
@@ -175,6 +193,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _network = network;
         _modelInstaller = modelInstaller;
         _transcription = transcription;
+        _subtitleCorrection = subtitleCorrection;
         _punctuationOptions = punctuationOptions;
         _punctuationRestorer = punctuationRestorer;
         _llmClient = llmClient;
@@ -195,8 +214,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ffmpegPathText = settings.Current.FfmpegPath ?? string.Empty;
         _ffprobePathText = settings.Current.FfprobePath ?? string.Empty;
         _modelsRootText = settings.Current.ModelsRoot ?? string.Empty;
+        _outputDirectoryText = settings.Current.OutputDirectory ?? string.Empty;
         _proxyEnabled = settings.Current.ProxyEnabled;
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
+        _debugMode = settings.Current.DebugMode;
 
         _activePreferencesTab = settings.Current.PreferencesTab == "video"
             ? PreferencesTab.Video
@@ -248,6 +269,38 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsGeneralTabActive => ActivePreferencesTab == PreferencesTab.General;
 
     public bool IsVideoTabActive => ActivePreferencesTab == PreferencesTab.Video;
+
+    /// <summary>当前实际生效的输出根目录（配置为空时为应用根目录下的 output）。</summary>
+    public string OutputDirectoryEffectiveText =>
+        OutputDirectoryResolver.ResolveRoot(_settings.Current.OutputDirectory);
+
+    public string TaskLogTitle => LogTask?.Name ?? string.Empty;
+
+    public string TaskLogSubtitle
+    {
+        get
+        {
+            if (LogTask is null)
+            {
+                return string.Empty;
+            }
+
+            return string.IsNullOrEmpty(LogTask.DurationText)
+                ? LogTask.StatusLabel
+                : Localize("TaskLog.Subtitle", LogTask.StatusLabel, LogTask.DurationText);
+        }
+    }
+
+    public void OpenTaskLog(QueueTaskViewModel task)
+    {
+        LogTask = task;
+        IsTaskLogOpen = true;
+        OnPropertyChanged(nameof(TaskLogTitle));
+        OnPropertyChanged(nameof(TaskLogSubtitle));
+    }
+
+    [RelayCommand]
+    private void CloseTaskLog() => IsTaskLogOpen = false;
 
     public string FfmpegStatusText => _ffmpegStatus switch
     {
@@ -1247,7 +1300,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    private void ShowLogs() => ShowToast(Localize("Toast.Logs"));
+    private void ShowLogs()
+    {
+        var task = NowTask ?? _queue.LastOrDefault(candidate => candidate.HasLogs);
+        if (task is null)
+        {
+            ShowToast(Localize("Toast.Logs"));
+            return;
+        }
+
+        OpenTaskLog(task);
+    }
 
     [RelayCommand]
     private void OpenPreferences()
@@ -1307,6 +1370,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     private void ResetModelsRoot() => ModelsRootText = string.Empty;
+
+    [RelayCommand]
+    private async Task BrowseOutputDirectoryAsync(CancellationToken cancellationToken)
+    {
+        var path = await _dialogs.PickFolderAsync(Localize("Pref.OutputDir.Title"), cancellationToken);
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        OutputDirectoryText = path;
+    }
+
+    [RelayCommand]
+    private void ResetOutputDirectory() => OutputDirectoryText = string.Empty;
 
     [RelayCommand]
 
@@ -1388,6 +1466,40 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private static string? NormalizePath(string? path) =>
         string.IsNullOrWhiteSpace(path) ? null : path.Trim();
 
+
+    partial void OnOutputDirectoryTextChanged(string value) => PersistOutputDirectory();
+
+    private void PersistOutputDirectory()
+    {
+        var directory = NormalizeOutputDirectory(OutputDirectoryText);
+        if (_settings.Current.OutputDirectory != directory)
+        {
+            _settings.Current.OutputDirectory = directory;
+            _settings.Save();
+        }
+
+        OnPropertyChanged(nameof(OutputDirectoryEffectiveText));
+    }
+
+    private static string? NormalizeOutputDirectory(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var trimmed = path.Trim();
+        try
+        {
+            return Path.IsPathRooted(trimmed)
+                ? Path.GetFullPath(trimmed)
+                : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, trimmed));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return null;
+        }
+    }
 
     partial void OnModelsRootTextChanged(string value) => PersistModelsRoot();
 
@@ -1471,6 +1583,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.Save();
     }
 
+    partial void OnDebugModeChanged(bool value)
+    {
+        if (_settings.Current.DebugMode == value)
+        {
+            return;
+        }
+
+        _settings.Current.DebugMode = value;
+        _settings.Save();
+    }
+
     private void NotifyFfmpegStatus()
     {
         OnPropertyChanged(nameof(FfmpegStatusText));
@@ -1517,6 +1640,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Models.NotifyLanguageChanged();
         OnPropertyChanged(nameof(ProxyStatusText));
         OnPropertyChanged(nameof(IsProxyInvalid));
+        OnPropertyChanged(nameof(TaskLogSubtitle));
 
         foreach (var file in _files)
         {
@@ -1578,8 +1702,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var file = FindFile(task.FileId);
             var plan = file?.SourcePath is { Length: > 0 } sourcePath
                 ? _jobPlanner.CreatePlan(file.Type, sourcePath, _groupParams[file.Type], file.Overrides,
-                    GetExecutionOrder(file.Type))
+                    GetExecutionOrder(file.Type), _settings.Current.OutputDirectory)
                 : null;
+
+            if (file?.SourcePath is { Length: > 0 } logSource)
+            {
+                task.AddLog(Localize("TaskLog.Source", logSource));
+                task.AddLog(Localize("TaskLog.Output",
+                    plan?.OutputDirectory
+                    ?? OutputDirectoryResolver.ResolveTaskDirectory(logSource, _settings.Current.OutputDirectory)));
+            }
 
             AsrSettings? asr = null;
             if (file?.SourcePath is { Length: > 0 }
@@ -1588,10 +1720,18 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 asr = MediaParameterResolver.ResolveAsr(_groupParams[file.Type], file.Overrides);
             }
 
+            TranslateSettings? translate = null;
+            if (file?.SourcePath is { Length: > 0 }
+                && MediaParameterResolver.IsEnabled(_groupParams[file.Type], file.Overrides,
+                    MediaParameterValues.OpTranslate))
+            {
+                translate = MediaParameterResolver.ResolveTranslate(_groupParams[file.Type], file.Overrides);
+            }
+
             var ttsPending = file is { Type: BatchFileType.Subtitle, SourcePath: { Length: > 0 } }
                 && MediaParameterResolver.IsEnabled(_groupParams[file.Type], file.Overrides, MediaParameterValues.OpTts);
 
-            if (plan is null && asr is null)
+            if (plan is null && asr is null && translate is null)
             {
                 await RunSimulatedAsync(task, cancellationToken).ConfigureAwait(true);
             }
@@ -1602,7 +1742,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     ShowToast(Localize("Toast.TtsNotAvailable"));
                 }
 
-                if (asr is null)
+                if (translate is not null && asr is null)
+                {
+                    await RunTranslateAsync(task, file!, translate, cancellationToken).ConfigureAwait(true);
+                }
+                else if (asr is null)
                 {
                     if (plan is not null)
                     {
@@ -1662,7 +1806,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private void BeginTask(QueueTaskViewModel task)
     {
+        task.ClearLogs();
         task.Status = BatchStatus.Running;
+        task.StartedAt = DateTime.Now;
+        task.AddLog(Localize("TaskLog.Started", task.Name), TaskLogLevel.Info);
+
         for (var i = 0; i < task.Steps.Count; i++)
         {
             task.Steps[i].Status = i == 0 ? QueueStepStatus.Running : QueueStepStatus.Pending;
@@ -1686,6 +1834,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private async Task RunSimulatedAsync(QueueTaskViewModel task, CancellationToken cancellationToken)
     {
+        task.AddLog(Localize("TaskLog.Simulated"), TaskLogLevel.Warn);
+
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -1741,35 +1891,31 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (!result.Succeeded)
         {
+            if (!string.IsNullOrWhiteSpace(result.ErrorTail))
+            {
+                task.AddLog(Localize("TaskLog.ProcessError"), TaskLogLevel.Error);
+                foreach (var line in result.ErrorTail
+                             .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                             .TakeLast(20))
+                {
+                    task.AddLog(line.Trim(), TaskLogLevel.Error);
+                }
+            }
+
             FailTask(task, SummarizeError(result.ErrorTail));
+            return;
+        }
+
+        foreach (var output in result.Outputs)
+        {
+            task.AddLog(Localize("TaskLog.OutputFile", output), TaskLogLevel.Success);
         }
     }
 
     private async Task RunAsrAsync(QueueTaskViewModel task, BatchFileItemViewModel file, AsrSettings settings,
         CancellationToken cancellationToken)
     {
-        var stepIndex = -1;
-        for (var i = 0; i < task.Steps.Count; i++)
-        {
-            if (task.Steps[i].LabelKey == "Step.Asr")
-            {
-                stepIndex = i;
-                break;
-            }
-        }
-
-        if (stepIndex >= 0)
-        {
-            for (var i = 0; i < stepIndex; i++)
-            {
-                task.Steps[i].Status = QueueStepStatus.Done;
-                task.Steps[i].Progress = 100;
-            }
-
-            task.Steps[stepIndex].Status = QueueStepStatus.Running;
-            task.Steps[stepIndex].Progress = 0;
-            task.Refresh();
-        }
+        var stepIndex = BeginStep(task, "Step.Asr");
 
         var modelDirectory = Path.Combine(_modelInstaller.ModelsRoot, settings.ModelDirectoryName);
         if (!_transcription.IsModelAvailable(modelDirectory, settings.ModelId))
@@ -1787,7 +1933,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var request = new TranscriptionRequest(
             sourcePath,
             modelDirectory,
-            MediaJobPlanner.ResolveOutputDirectory(sourcePath),
+            OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, _settings.Current.OutputDirectory),
             settings.Language,
             settings.UseVad,
             settings.MaxCharsPerLine,
@@ -1796,15 +1942,132 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             settings.ModelId,
             EnhanceSpeech: settings.EnhanceSpeech);
 
-        var progress = new Progress<double>(value => ApplyAsrProgress(task, stepIndex, value));
+        var progress = new Progress<double>(value => ApplyStepProgress(task, stepIndex, value));
         var transcription = await _transcription.TranscribeAsync(request, progress, cancellationToken)
             .ConfigureAwait(true);
 
+        task.AddLog(Localize("TaskLog.AsrDone", transcription.CueCount,
+            transcription.Duration.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture),
+            transcription.VadMode), TaskLogLevel.Success);
+        task.AddLog(Localize("TaskLog.OutputFile", transcription.SubtitlePath), TaskLogLevel.Success);
+
+        CompleteStep(task, stepIndex, Path.GetFileName(transcription.SubtitlePath));
+    }
+
+    private async Task RunTranslateAsync(QueueTaskViewModel task, BatchFileItemViewModel file,
+        TranslateSettings settings, CancellationToken cancellationToken)
+    {
+        var stepIndex = BeginStep(task, "Step.Translate");
+
+        var sourcePath = Path.GetFullPath(file.SourcePath!);
+        if (!SubtitleDocumentReader.Supports(sourcePath))
+        {
+            throw new NotSupportedException(Localize("Toast.SubtitleUnsupported"));
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.ProfileId)
+            && !_llmProfiles.Profiles.Any(profile => !string.IsNullOrWhiteSpace(profile.Id)))
+        {
+            throw new InvalidOperationException(Localize("Toast.TranslateModelMissing"));
+        }
+
+        var request = new SubtitleCorrectionRequest(
+            sourcePath,
+            OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, _settings.Current.OutputDirectory),
+            settings.Mode,
+            ResolveTranslatePrompt(settings),
+            settings.TargetLanguage,
+            settings.ProfileId,
+            DebugMode: DebugMode);
+
+        task.AddLog(Localize("TaskLog.TranslateRequest",
+            settings.Translate ? settings.TargetLanguage : Localize("Opt.ProofreadOnly"),
+            string.IsNullOrWhiteSpace(settings.ProfileId) ? Localize("TaskLog.DefaultModel") : settings.ProfileId));
+
+        var progress = new Progress<double>(value => ApplyStepProgress(task, stepIndex, value));
+        var result = await _subtitleCorrection.CorrectAsync(request, progress, cancellationToken)
+            .ConfigureAwait(true);
+
+        task.AddLog(Localize("TaskLog.TranslateDone", result.CueCount, result.ChangedCount, result.BatchCount),
+            result.RevertedCount > 0 ? TaskLogLevel.Warn : TaskLogLevel.Success);
+
+        if (result.RevertedCount > 0)
+        {
+            task.AddLog(Localize("TaskLog.TranslateReverted", result.RevertedCount), TaskLogLevel.Warn);
+        }
+
+        task.AddLog(Localize("TaskLog.OutputFile", result.SubtitlePath), TaskLogLevel.Success);
+
+        if (!string.IsNullOrEmpty(result.DebugPath))
+        {
+            task.AddLog(Localize("TaskLog.DebugOutput", result.DebugPath), TaskLogLevel.Warn);
+        }
+
+        CompleteStep(task, stepIndex, Path.GetFileName(result.SubtitlePath));
+        ShowToast(Localize("Toast.TranslateDone", Path.GetFileName(result.SubtitlePath)));
+    }
+
+    private string ResolveTranslatePrompt(TranslateSettings settings)
+    {
+        if (!string.IsNullOrWhiteSpace(settings.PromptId))
+        {
+            var prompt = _promptLibrary.Prompts.FirstOrDefault(candidate =>
+                string.Equals(candidate.Id, settings.PromptId, StringComparison.Ordinal));
+            if (prompt is not null && !string.IsNullOrWhiteSpace(prompt.Content))
+            {
+                return prompt.Content;
+            }
+        }
+
+        return settings.Translate
+            ? CorrectionTranslationDefaults.TranslatePrompt
+            : CorrectionTranslationDefaults.ProofreadPrompt;
+    }
+
+    private int BeginStep(QueueTaskViewModel task, string labelKey)
+    {
+        var stepIndex = -1;
+        for (var i = 0; i < task.Steps.Count; i++)
+        {
+            if (task.Steps[i].LabelKey == labelKey)
+            {
+                stepIndex = i;
+                break;
+            }
+        }
+
         if (stepIndex >= 0)
+        {
+            for (var i = 0; i < stepIndex; i++)
+            {
+                task.Steps[i].Status = QueueStepStatus.Done;
+                task.Steps[i].Progress = 100;
+            }
+
+            task.Steps[stepIndex].Status = QueueStepStatus.Running;
+            task.Steps[stepIndex].Progress = 0;
+            task.Steps[stepIndex].DetailText = string.Empty;
+            task.Refresh();
+            task.AddLog(Localize("TaskLog.StepStart", task.Steps[stepIndex].Label));
+        }
+
+        return stepIndex;
+    }
+
+    private void CompleteStep(QueueTaskViewModel task, int stepIndex, string? detail = null)
+    {
+        if (stepIndex >= 0 && stepIndex < task.Steps.Count)
         {
             task.Steps[stepIndex].Status = QueueStepStatus.Done;
             task.Steps[stepIndex].Progress = 100;
-            task.Steps[stepIndex].DetailText = string.Empty;
+            task.Steps[stepIndex].DetailText = detail ?? string.Empty;
+
+            var label = task.Steps[stepIndex].Label;
+            task.AddLog(
+                string.IsNullOrEmpty(detail)
+                    ? Localize("TaskLog.StepDone", label)
+                    : Localize("TaskLog.StepDoneWith", label, detail),
+                TaskLogLevel.Success);
         }
 
         task.Refresh();
@@ -1812,7 +2075,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NotifyMini();
     }
 
-    private void ApplyAsrProgress(QueueTaskViewModel task, int stepIndex, double percent, string? detail = null)
+    private void ApplyStepProgress(QueueTaskViewModel task, int stepIndex, double percent, string? detail = null)
     {
         if (stepIndex >= 0 && stepIndex < task.Steps.Count)
         {
@@ -1823,6 +2086,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var total = task.Steps.Sum(step => step.Status == QueueStepStatus.Done ? 100 : step.Progress);
         task.Progress = task.Steps.Count > 0 ? Math.Round(total / task.Steps.Count) : 0;
         task.Refresh();
+
+        if (IsTaskLogOpen && ReferenceEquals(LogTask, task))
+        {
+            OnPropertyChanged(nameof(TaskLogSubtitle));
+        }
 
         var file = FindFile(task.FileId);
         if (file is not null)
@@ -1922,6 +2190,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         task.Status = BatchStatus.Pending;
         task.Progress = 0;
+        task.FinishedAt = DateTime.Now;
+        task.AddLog(Localize("TaskLog.Canceled"), TaskLogLevel.Warn);
 
         foreach (var step in task.Steps)
         {
@@ -1942,6 +2212,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void FailTask(QueueTaskViewModel task, string detail)
     {
         task.Status = BatchStatus.Failed;
+        task.FinishedAt = DateTime.Now;
+        task.AddLog(Localize("TaskLog.Failed", detail), TaskLogLevel.Error);
 
         foreach (var step in task.Steps.Where(s => s.Status == QueueStepStatus.Running))
         {
@@ -1982,6 +2254,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         task.Status = BatchStatus.Done;
         task.Progress = 100;
+        task.FinishedAt = DateTime.Now;
+        task.AddLog(Localize("TaskLog.Finished", task.DurationText), TaskLogLevel.Success);
+
         foreach (var step in task.Steps)
         {
             step.Status = QueueStepStatus.Done;

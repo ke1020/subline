@@ -7,6 +7,34 @@ using Subline.Core;
 namespace Subline.ViewModels;
 
 
+public enum TaskLogLevel
+{
+    Info,
+    Success,
+    Warn,
+    Error
+}
+
+/// <summary>队列任务的一条执行日志。</summary>
+public sealed class TaskLogEntryViewModel
+{
+    public TaskLogEntryViewModel(DateTime timestamp, string message, TaskLogLevel level)
+    {
+        TimeText = timestamp.ToString("HH:mm:ss");
+        Message = message;
+        Level = level;
+    }
+
+    public string TimeText { get; }
+    public string Message { get; }
+    public TaskLogLevel Level { get; }
+
+    public bool IsError => Level == TaskLogLevel.Error;
+    public bool IsWarn => Level == TaskLogLevel.Warn;
+    public bool IsSuccess => Level == TaskLogLevel.Success;
+}
+
+
 public sealed partial class QueueStepViewModel : ObservableObject
 {
     private readonly MainViewModel _owner;
@@ -98,6 +126,61 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     public BatchFileType Type { get; }
     public ObservableCollection<QueueStepViewModel> Steps { get; }
 
+    public ObservableCollection<TaskLogEntryViewModel> Logs { get; } = new();
+
+    public DateTime? StartedAt { get; set; }
+
+    public DateTime? FinishedAt { get; set; }
+
+    public bool HasLogs => Logs.Count > 0;
+
+    public int LogCount => Logs.Count;
+
+    public string DurationText
+    {
+        get
+        {
+            if (StartedAt is not { } started)
+            {
+                return string.Empty;
+            }
+
+            var span = (FinishedAt ?? DateTime.Now) - started;
+            if (span < TimeSpan.Zero)
+            {
+                span = TimeSpan.Zero;
+            }
+
+            return span.TotalSeconds < 60
+                ? $"{span.TotalSeconds:0.0}s"
+                : $"{(int)span.TotalMinutes:00}:{span.Seconds:00}";
+        }
+    }
+
+    public void AddLog(string message, TaskLogLevel level = TaskLogLevel.Info)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return;
+        }
+
+        Logs.Add(new TaskLogEntryViewModel(DateTime.Now, message, level));
+        OnPropertyChanged(nameof(HasLogs));
+        OnPropertyChanged(nameof(LogCount));
+    }
+
+    public void ClearLogs()
+    {
+        Logs.Clear();
+        StartedAt = null;
+        FinishedAt = null;
+        OnPropertyChanged(nameof(HasLogs));
+        OnPropertyChanged(nameof(LogCount));
+        OnPropertyChanged(nameof(DurationText));
+    }
+
+    [RelayCommand]
+    private void ShowLog() => _owner.OpenTaskLog(this);
 
     public IBrush AccentBrush => FileVisuals.Accent(Type);
     public IBrush StatusBrush => FileVisuals.Status(Status);
@@ -150,6 +233,7 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     public void Refresh()
     {
         OnPropertyChanged(nameof(StepInfo));
+        OnPropertyChanged(nameof(DurationText));
         OnPropertyChanged(nameof(StatusLabel));
         OnPropertyChanged(nameof(StatusBrush));
         OnPropertyChanged(nameof(IsRunning));

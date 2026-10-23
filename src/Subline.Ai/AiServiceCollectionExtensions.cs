@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
+using Subline.Ai.Subtitles;
 using Subline.Core;
 
 namespace Subline.Ai;
@@ -35,6 +36,7 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton<IModelInstaller>(provider => new ModelInstaller(
             provider.GetRequiredService<NetworkOptions>(), provider.GetRequiredService<ModelOptions>()));
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
+        services.AddSingleton<ISubtitleCorrectionService, SubtitleCorrectionService>();
         services.AddHttpClient<ILlmClient, HttpLlmClient>(client =>
             {
                 client.Timeout = options.Timeout;

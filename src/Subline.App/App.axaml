@@ -996,6 +996,22 @@
             <Setter Property="FontSize" Value="10" />
         </Style>
 
+        <Style Selector="SelectableTextBlock.log-line">
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+        </Style>
+
+        <Style Selector="SelectableTextBlock.log-line.success">
+            <Setter Property="Foreground" Value="{DynamicResource GreenBrush}" />
+        </Style>
+
+        <Style Selector="SelectableTextBlock.log-line.warn">
+            <Setter Property="Foreground" Value="{DynamicResource AmberBrush}" />
+        </Style>
+
+        <Style Selector="SelectableTextBlock.log-line.error">
+            <Setter Property="Foreground" Value="{DynamicResource RedBrush}" />
+        </Style>
+
         <Style Selector="Button.rail-btn">
             <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />

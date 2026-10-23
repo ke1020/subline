@@ -5,13 +5,11 @@ namespace Subline.Media;
 public interface IMediaJobPlanner
 {
     MediaJobPlan? CreatePlan(BatchFileType type, string sourcePath, ParameterSet group, FileOverrides? overrides,
-        IReadOnlyList<string>? sectionOrder = null);
+        IReadOnlyList<string>? sectionOrder = null, string? outputRoot = null);
 }
 
 public sealed class MediaJobPlanner : IMediaJobPlanner
 {
-    public const string OutputFolderName = "Subline";
-
     private static readonly string[] VideoOrder =
     {
         MediaParameterValues.OpExtractAudio,
@@ -26,7 +24,7 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
     };
 
     public MediaJobPlan? CreatePlan(BatchFileType type, string sourcePath, ParameterSet group, FileOverrides? overrides,
-        IReadOnlyList<string>? sectionOrder = null)
+        IReadOnlyList<string>? sectionOrder = null, string? outputRoot = null)
     {
         if (type == BatchFileType.Subtitle || string.IsNullOrWhiteSpace(sourcePath))
         {
@@ -34,7 +32,7 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
         }
 
         var fullPath = Path.GetFullPath(sourcePath);
-        var outputDirectory = ResolveOutputDirectory(fullPath);
+        var outputDirectory = ResolveOutputDirectory(fullPath, outputRoot);
         var stem = Path.GetFileNameWithoutExtension(fullPath);
         var sourceExtension = Path.GetExtension(fullPath).TrimStart('.');
 
@@ -55,16 +53,11 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
         return steps.Count == 0 ? null : new MediaJobPlan(fullPath, outputDirectory, steps);
     }
 
-    public static string ResolveOutputDirectory(string sourcePath)
-    {
-        var directory = Path.GetDirectoryName(sourcePath);
-        if (string.IsNullOrEmpty(directory))
-        {
-            directory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-        }
-
-        return Path.Combine(directory, OutputFolderName);
-    }
+    /// <summary>
+    /// 解析源文件的输出目录：全局输出目录（默认应用根目录下的 <c>output</c>）下的任务子目录。
+    /// </summary>
+    public static string ResolveOutputDirectory(string sourcePath, string? outputRoot = null)
+        => OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, outputRoot);
 
     private static void AppendVideoSteps(List<MediaJobStep> steps, IReadOnlyList<string> order,
         ParameterSet group, FileOverrides? overrides,

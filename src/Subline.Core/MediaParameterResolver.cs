@@ -106,6 +106,21 @@ public static class MediaParameterResolver
                 StringComparison.OrdinalIgnoreCase));
     }
 
+    public static TranslateSettings ResolveTranslate(ParameterSet group, FileOverrides? overrides)
+    {
+        var mode = Value(group, overrides, "translateMode") == MediaParameterValues.TranslateModeProofreadTranslate
+            ? TranslateMode.ProofreadTranslate
+            : TranslateMode.Proofread;
+
+        var target = Value(group, overrides, "translateTarget");
+
+        return new TranslateSettings(
+            mode,
+            string.IsNullOrWhiteSpace(target) ? "English" : target.Trim(),
+            Value(group, overrides, "translatePrompt"),
+            Value(group, overrides, "translateModel"));
+    }
+
     public static VideoTranscodeSettings ResolveVideo(ParameterSet group, FileOverrides? overrides)
     {
         var encoder = Value(group, overrides, "vcodec") switch

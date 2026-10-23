@@ -748,7 +748,7 @@
                                        FontSize="12" Foreground="{DynamicResource Dim2Brush}" TextAlignment="Center"
                                        HorizontalAlignment="Center" Margin="0,16" LineHeight="20" />
 
-                            <Grid ColumnDefinitions="22,20,*,110,74,30" ColumnSpacing="9" Margin="10,0,10,8">
+                            <Grid ColumnDefinitions="22,20,*,110,74,26,30" ColumnSpacing="9" Margin="10,0,10,8">
                                 <TextBlock Text="" FontSize="10" Classes="dim2" LetterSpacing="0.6" />
                                 <TextBlock Grid.Column="1" Text="" />
                                 <TextBlock Grid.Column="2" Text="{DynamicResource L.Queue.Col.File}" FontSize="10"
@@ -766,7 +766,7 @@
                                         <Border Classes="q-row" Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
                                                 Classes.dragging="{Binding IsDragging}" Classes.drop-target="{Binding IsDropTarget}">
                                             <Panel>
-                                                <Grid ColumnDefinitions="22,20,*,110,74,30" ColumnSpacing="9">
+                                                <Grid ColumnDefinitions="22,20,*,110,74,26,30" ColumnSpacing="9">
                                                     <Border Classes="q-handle"
                                                             AutomationProperties.Name="{DynamicResource L.Queue.DragHandle}"
                                                             ToolTip.Tip="{DynamicResource L.Queue.DragHandle}"
@@ -802,6 +802,13 @@
                                                         </StackPanel>
                                                     </Border>
                                                     <Button Grid.Column="5" Classes="mini-btn"
+                                                            Command="{Binding ShowLogCommand}"
+                                                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                            AutomationProperties.Name="{DynamicResource L.Queue.Logs}"
+                                                            ToolTip.Tip="{DynamicResource L.Queue.Logs}">
+                                                        <PathIcon Data="{StaticResource Icon.Logs}" Width="10" Height="10" />
+                                                    </Button>
+                                                    <Button Grid.Column="6" Classes="mini-btn"
                                                             Command="{Binding RemoveTaskCommand}"
                                                             IsEnabled="{Binding CanRemove}"
                                                             HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -830,6 +837,60 @@
                             </ItemsControl>
                         </StackPanel>
                     </ScrollViewer>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ==================== 任务执行详情弹窗 ==================== -->
+        <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsTaskLogOpen}"
+              Background="#A606080C">
+            <Border Classes="modal" Classes.modal-visible="{Binding IsTaskLogOpen}"
+                    Width="720" MaxHeight="560"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
+                            CornerRadius="13,13,0,0">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                            <PathIcon Data="{StaticResource Icon.Logs}" Width="14" Height="14"
+                                      Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                                <TextBlock Text="{Binding TaskLogTitle}" FontSize="13.5" FontWeight="SemiBold"
+                                           LetterSpacing="0.2" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding TaskLogSubtitle}" FontSize="11" Classes="dim2" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Classes="mini-btn" Command="{Binding CloseTaskLogCommand}"
+                                    VerticalAlignment="Center" ToolTip.Tip="{DynamicResource L.Window.Close}">
+                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <ScrollViewer Grid.Row="1" Padding="16,12,16,14" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding LogTask.Logs}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TaskLogEntryViewModel">
+                                    <Grid ColumnDefinitions="58,*" ColumnSpacing="10" Margin="0,0,0,5">
+                                        <TextBlock Text="{Binding TimeText}" Classes="mono" FontSize="10.5"
+                                                   Foreground="{DynamicResource Dim2Brush}"
+                                                   VerticalAlignment="Top" />
+                                        <SelectableTextBlock Grid.Column="1" Text="{Binding Message}"
+                                                             FontSize="11.5" LineHeight="18" TextWrapping="Wrap"
+                                                             Classes="log-line"
+                                                             Classes.success="{Binding IsSuccess}"
+                                                             Classes.warn="{Binding IsWarn}"
+                                                             Classes.error="{Binding IsError}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                            Padding="16,12">
+                        <Button Classes="btn sm primary" Content="{DynamicResource L.Settings.Done}"
+                                Command="{Binding CloseTaskLogCommand}" HorizontalAlignment="Right" />
+                    </Border>
                 </Grid>
             </Border>
         </Grid>
@@ -903,6 +964,26 @@
                                         </Grid>
                                     </StackPanel>
 
+                                    <StackPanel Spacing="6" Margin="0,18,0,0">
+                                        <TextBlock Text="{DynamicResource L.Pref.OutputDir.Title}" FontSize="12"
+                                                   FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource L.Pref.OutputDir.Hint}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                            <TextBox Text="{Binding OutputDirectoryText, Mode=TwoWay}"
+                                                     PlaceholderText="{DynamicResource L.Pref.OutputDir.Placeholder}"
+                                                     AutomationProperties.Name="OutputDirectoryPath" />
+                                            <Button Grid.Column="1" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.Video.Browse}"
+                                                    Command="{Binding BrowseOutputDirectoryCommand}" />
+                                            <Button Grid.Column="2" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.OutputDir.Reset}"
+                                                    Command="{Binding ResetOutputDirectoryCommand}" />
+                                        </Grid>
+                                        <TextBlock Text="{Binding OutputDirectoryEffectiveText}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" />
+                                    </StackPanel>
+
                                     <TextBlock Text="{DynamicResource L.Settings.Language}" FontSize="12"
                                                FontWeight="Medium" Margin="0,18,0,0" />
                                     <TextBlock Text="{DynamicResource L.Settings.LanguageHint}" FontSize="10.5"
@@ -940,6 +1021,16 @@
                                                  AutomationProperties.Name="ProxyUrl" />
                                         <TextBlock Text="{Binding ProxyStatusText}" FontSize="10.5"
                                                    Classes="dim2" TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="6" Margin="0,18,0,0">
+                                        <TextBlock Text="{DynamicResource L.Pref.Debug.Title}" FontSize="12"
+                                                   FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource L.Pref.Debug.Hint}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        <CheckBox Content="{DynamicResource L.Pref.Debug.Enable}"
+                                                  IsChecked="{Binding DebugMode, Mode=TwoWay}"
+                                                  AutomationProperties.Name="DebugMode" />
                                     </StackPanel>
                                 </StackPanel>
 
