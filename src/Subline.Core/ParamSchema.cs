@@ -4,7 +4,9 @@ public enum ParamFieldKind
 {
     Select,
     Range,
-    Segments
+    Segments,
+    Toggle,
+    Note
 }
 
 public sealed class ParamOption
@@ -111,12 +113,7 @@ public static class ParamSchema
             ("阿里云 · 智能语音", "Opt.AliyunAsr")),
         Select("asrLang", "Param.Language",
             ("中文", "Opt.Chinese"), ("英文", "Opt.English"), ("自动检测", "Opt.AutoDetect")),
-        Select("proofreadModel", "Param.SmartProofread",
-            (MediaParameterValues.ProofreadOff, "Opt.Disabled"),
-            ("Qwen2.5-14B-Instruct", "Qwen2.5-14B-Instruct"),
-            ("Qwen2.5-7B-Instruct", "Qwen2.5-7B-Instruct"),
-            ("DeepSeek-V3", "DeepSeek-V3"),
-            ("GPT-4o mini", "GPT-4o mini")));
+        Toggle("proofread", "Param.SmartProofread"));
 
     private static readonly ParamSectionDef ProofreadSection = new("proofread", "Param.SmartProofread",
         Select("proofreadModel", "Param.ProofreadModel",
@@ -241,7 +238,22 @@ public static class ParamSchema
         TtsSection
     };
 
+    public static IReadOnlyList<ParamFieldDef> PunctuationFields { get; } = new[]
+    {
+        new ParamFieldDef("punctRestore", "Param.PunctuationRestore", ParamFieldKind.Note),
+        new ParamFieldDef("punctWrite", "Param.PunctuationWrite", ParamFieldKind.Toggle)
+    };
+
+    public static IReadOnlyList<ParamFieldDef> ProofreadFields(bool configured) => new[]
+    {
+        new ParamFieldDef("proofreadNote",
+            configured ? "Param.ProofreadHint" : "Param.ProofreadNoProvider", ParamFieldKind.Note)
+    };
+
     private static ParamFieldDef Select(string key, string labelKey, params (string Value, string LabelKey)[] options)
         => new(key, labelKey, ParamFieldKind.Select,
             options.Select(o => new ParamOption(o.Value, o.LabelKey)).ToArray());
+
+    private static ParamFieldDef Toggle(string key, string labelKey)
+        => new(key, labelKey, ParamFieldKind.Toggle);
 }

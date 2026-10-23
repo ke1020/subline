@@ -65,6 +65,14 @@ public static class SubtitleWriter
         return builder.ToString();
     }
 
+    public static async Task WriteAsync(string subtitlePath, string textPath, IReadOnlyList<SubtitleCue> cues,
+        CancellationToken cancellationToken)
+    {
+        var encoding = new UTF8Encoding(false);
+        await File.WriteAllTextAsync(subtitlePath, ToSrt(cues), encoding, cancellationToken).ConfigureAwait(false);
+        await File.WriteAllTextAsync(textPath, ToPlainText(cues), encoding, cancellationToken).ConfigureAwait(false);
+    }
+
     private static void AppendBlockCues(List<SubtitleCue> cues, SentenceBlock block, int maxChars,
         ISubtitleLineBreaker breaker, SubtitleLineBreakMode mode)
     {

@@ -89,7 +89,7 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
 
         progress?.Report(90);
 
-        var restored = _punctuation.Restore(recognized, request.Language);
+        var restored = _punctuation.Restore(recognized, request.Language, request.PunctuationWriteToText);
         var cues = SubtitleWriter.BuildCues(restored, request.MaxCharsPerLine, request.Language);
         Directory.CreateDirectory(request.OutputDirectory);
 
@@ -97,14 +97,11 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
         var subtitlePath = Path.Combine(request.OutputDirectory, stem + ".srt");
         var textPath = Path.Combine(request.OutputDirectory, stem + ".txt");
 
-        await File.WriteAllTextAsync(subtitlePath, SubtitleWriter.ToSrt(cues), new UTF8Encoding(false), cancellationToken)
-            .ConfigureAwait(false);
-        await File.WriteAllTextAsync(textPath, SubtitleWriter.ToPlainText(cues), new UTF8Encoding(false), cancellationToken)
-            .ConfigureAwait(false);
+        await SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, cancellationToken).ConfigureAwait(false);
 
         progress?.Report(100);
 
-        return new TranscriptionResult(subtitlePath, textPath, cues.Count, audio.Duration, vadMode);
+        return new TranscriptionResult(subtitlePath, textPath, cues.Count, audio.Duration, vadMode, cues);
     }
 
     private SenseVoiceEngine GetEngine(string modelDirectory, string language)

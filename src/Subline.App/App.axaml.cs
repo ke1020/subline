@@ -39,10 +39,7 @@ public partial class App : Application
         {
             options.ProxyEnabled = settings.Current.ProxyEnabled;
             options.ProxyUrl = settings.Current.ProxyUrl;
-        }, configurePunctuation: options =>
-        {
-            options.ModelPath = settings.Current.PunctuationModelPath;
-            options.WriteToText = settings.Current.PunctuationWriteToText;
+
         }, configureModels: options =>
         {
             options.ModelsRoot = settings.Current.ModelsRoot;

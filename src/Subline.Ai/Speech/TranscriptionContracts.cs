@@ -7,14 +7,16 @@ public sealed record TranscriptionRequest(
     string Language = "auto",
     bool UseVad = true,
     int MaxCharsPerLine = 0,
-    string? FfmpegPath = null);
+    string? FfmpegPath = null,
+    bool PunctuationWriteToText = false);
 
 public sealed record TranscriptionResult(
     string SubtitlePath,
     string TextPath,
     int CueCount,
     TimeSpan Duration,
-    string VadMode);
+    string VadMode,
+    IReadOnlyList<SubtitleCue> Cues);
 
 public interface ITranscriptionService
 {

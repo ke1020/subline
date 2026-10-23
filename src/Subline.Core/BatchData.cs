@@ -58,7 +58,7 @@ public static class BatchData
         Set(video, "subtitleMode", "copy");
         Set(video, "asrModel", "SenseVoice-Small");
         Set(video, "asrLang", "中文");
-        Set(video, "proofreadModel", MediaParameterValues.ProofreadOff);
+        Set(video, "proofread", "false");
         Set(video, "translateTarget", "English");
         Set(video, "translateModel", "Qwen2.5-14B-Instruct");
         Set(video, "ttsModel", "CosyVoice2-0.5B");
@@ -86,7 +86,7 @@ public static class BatchData
         Set(audio, "lra", "11");
         Set(audio, "highpass", "off");
         Set(audio, "limiter", "off");
-        Set(audio, "proofreadModel", MediaParameterValues.ProofreadOff);
+        Set(audio, "proofread", "false");
         Set(audio, "translateTarget", "English");
         Set(audio, "translateModel", "Qwen2.5-14B-Instruct");
         Set(audio, "ttsModel", "CosyVoice2-0.5B");

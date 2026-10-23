@@ -1,11 +1,13 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Text;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Subline.Ai;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
+using Subline.Ai.Text;
 using Subline.Core;
 using Subline.Localization;
 using Subline.Media;
@@ -31,6 +33,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly NetworkOptions _network;
     private readonly IModelInstaller _modelInstaller;
     private readonly ITranscriptionService _transcription;
+    private readonly ITextEditService _textEditor;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
     private readonly ILlmClient _llmClient;
@@ -149,15 +152,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsProxyInvalid))]
     private string _proxyUrlText = string.Empty;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PunctuationStatusText))]
-    [NotifyPropertyChangedFor(nameof(IsPunctuationStatusOk))]
-    [NotifyPropertyChangedFor(nameof(IsPunctuationStatusWarn))]
-    [NotifyPropertyChangedFor(nameof(IsPunctuationStatusIdle))]
-    private string _punctuationModelPathText = string.Empty;
-
-    [ObservableProperty]
-    private bool _punctuationWriteToText;
 
     private FfmpegStatus _ffmpegStatus = FfmpegStatus.NotChecked;
     private string? _ffmpegVersion;
@@ -168,7 +162,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles, LlmOptions llmOptions,
-        ModelOptions modelOptions)
+        ModelOptions modelOptions, ITextEditService textEditor)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -189,6 +183,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _llmProfiles = llmProfiles;
         _llmOptions = llmOptions;
         _modelOptions = modelOptions;
+        _textEditor = textEditor;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
 
@@ -203,8 +198,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _modelsRootText = settings.Current.ModelsRoot ?? string.Empty;
         _proxyEnabled = settings.Current.ProxyEnabled;
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
-        _punctuationModelPathText = settings.Current.PunctuationModelPath ?? string.Empty;
-        _punctuationWriteToText = settings.Current.PunctuationWriteToText;
+
         _activePreferencesTab = settings.Current.PreferencesTab == "video"
             ? PreferencesTab.Video
             : PreferencesTab.General;
@@ -235,6 +229,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         Filter = "all";
 
+        SyncPunctuationModel();
         RebuildGroups();
         BuildInspector();
         NotifyCounts();
@@ -294,20 +289,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public string PunctuationStatusText => IsPunctuationStatusIdle
-        ? Localize("Pref.Punctuation.Disabled")
-        : IsPunctuationStatusOk
-            ? Localize("Pref.Punctuation.Found")
-            : Localize("Pref.Punctuation.NotFound");
-
-    public bool IsPunctuationStatusOk =>
-        !string.IsNullOrWhiteSpace(PunctuationModelPathText)
-        && PunctuationRestorer.HasModelFile(PunctuationModelPathText);
-
-    public bool IsPunctuationStatusWarn =>
-        !string.IsNullOrWhiteSpace(PunctuationModelPathText) && !IsPunctuationStatusOk;
-
-    public bool IsPunctuationStatusIdle => string.IsNullOrWhiteSpace(PunctuationModelPathText);
+    public bool IsPunctuationAvailable => !string.IsNullOrWhiteSpace(_punctuationOptions.ModelPath);
 
     private static bool TryParseProxyUrl(string? text, out Uri? uri)
     {
@@ -1319,25 +1301,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void ResetModelsRoot() => ModelsRootText = string.Empty;
 
     [RelayCommand]
-    private async Task BrowsePunctuationModelAsync(CancellationToken cancellationToken)
-    {
-        var path = await _dialogs.PickFolderAsync(Localize("Pref.Punctuation.Title"), cancellationToken);
-        if (string.IsNullOrEmpty(path))
-        {
-            return;
-        }
 
-        PunctuationModelPathText = path;
-    }
-
-    [RelayCommand]
-    private void ResetPunctuation()
-    {
-        PunctuationModelPathText = string.Empty;
-        PunctuationWriteToText = false;
-    }
-
-    [RelayCommand]
     private async Task BrowseFfmpegAsync(CancellationToken cancellationToken)
     {
         var path = await _dialogs.PickExecutableAsync(Localize("Pref.Video.Ffmpeg"), cancellationToken);
@@ -1416,9 +1380,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private static string? NormalizePath(string? path) =>
         string.IsNullOrWhiteSpace(path) ? null : path.Trim();
 
-    partial void OnPunctuationModelPathTextChanged(string value) => PersistPunctuation();
-
-    partial void OnPunctuationWriteToTextChanged(bool value) => PersistPunctuation();
 
     partial void OnModelsRootTextChanged(string value) => PersistModelsRoot();
 
@@ -1434,32 +1395,46 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         Models.Reload();
+        if (SyncPunctuationModel())
+        {
+            BuildInspector();
+        }
     }
 
-    private void PersistPunctuation()
+    partial void OnIsModelsOpenChanged(bool value)
     {
-        var path = NormalizePath(PunctuationModelPathText);
-        _punctuationOptions.ModelPath = path;
-        _punctuationOptions.WriteToText = PunctuationWriteToText;
-
-        if (_settings.Current.PunctuationModelPath != path
-            || _settings.Current.PunctuationWriteToText != PunctuationWriteToText)
+        if (value)
         {
-            _settings.Current.PunctuationModelPath = path;
-            _settings.Current.PunctuationWriteToText = PunctuationWriteToText;
-            _settings.Save();
+            return;
         }
 
-        _punctuationRestorer.Reset();
-        NotifyPunctuationStatus();
+        if (SyncPunctuationModel())
+        {
+            BuildInspector();
+        }
     }
 
-    private void NotifyPunctuationStatus()
+    private bool SyncPunctuationModel()
     {
-        OnPropertyChanged(nameof(PunctuationStatusText));
-        OnPropertyChanged(nameof(IsPunctuationStatusOk));
-        OnPropertyChanged(nameof(IsPunctuationStatusWarn));
-        OnPropertyChanged(nameof(IsPunctuationStatusIdle));
+        var model = ModelCatalog.All.FirstOrDefault(candidate =>
+            candidate.Kind == ModelKind.Punctuation && _modelInstaller.IsInstalled(candidate));
+
+        var path = model is not null ? _modelInstaller.GetModelPath(model) : null;
+
+        if (!PunctuationRestorer.HasModelFile(path))
+        {
+            path = null;
+        }
+
+        if (string.Equals(path, _punctuationOptions.ModelPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        _punctuationOptions.ModelPath = path;
+        _punctuationRestorer.Reset();
+        OnPropertyChanged(nameof(IsPunctuationAvailable));
+        return true;
     }
 
     partial void OnProxyEnabledChanged(bool value) => ApplyProxySettings();
@@ -1558,7 +1533,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(QueuePauseText));
         NotifyMini();
         NotifyFfmpegStatus();
-        NotifyPunctuationStatus();
+        OnPropertyChanged(nameof(IsPunctuationAvailable));
     }
 
 
@@ -1801,6 +1776,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var sourcePath = Path.GetFullPath(file.SourcePath!);
+        var proofread = settings.Proofread;
+        if (proofread && !HasRemoteLlmCredentials())
+        {
+            throw new InvalidOperationException(Localize("Toast.ProofreadNoProvider"));
+        }
+
         var request = new TranscriptionRequest(
             sourcePath,
             modelDirectory,
@@ -1808,10 +1789,43 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             settings.Language,
             settings.UseVad,
             settings.MaxCharsPerLine,
-            toolchain.FfmpegPath);
+            toolchain.FfmpegPath,
+            proofread ? false : settings.PunctuationWriteToText);
 
-        var progress = new Progress<double>(value => ApplyAsrProgress(task, stepIndex, value));
-        await _transcription.TranscribeAsync(request, progress, cancellationToken).ConfigureAwait(true);
+        var transcriptionShare = proofread ? 85d : 100d;
+        var progress = new Progress<double>(value =>
+            ApplyAsrProgress(task, stepIndex, value * transcriptionShare / 100d));
+        var transcription = await _transcription.TranscribeAsync(request, progress, cancellationToken)
+            .ConfigureAwait(true);
+
+        if (proofread)
+        {
+            var editProgress = new Progress<TextEditProgress>(value =>
+                ApplyAsrProgress(task, stepIndex,
+                    transcriptionShare + value.Fraction * (100d - transcriptionShare)));
+            var editSettings = new TextEditSettings(Language: settings.Language);
+            var edited = await _textEditor
+                .EditAsync(transcription.Cues, editSettings, editProgress, cancellationToken)
+                .ConfigureAwait(true);
+
+            if (edited.TotalChunks > 0 && edited.FailedChunks == edited.TotalChunks)
+            {
+                ShowToast(Localize("Toast.ProofreadFailed"));
+            }
+            else
+            {
+                if (edited.HasChanges)
+                {
+                    await WriteSubtitleAsync(transcription.SubtitlePath, transcription.TextPath, edited.Cues,
+                        cancellationToken).ConfigureAwait(true);
+                }
+
+                if (edited.FailedChunks > 0)
+                {
+                    ShowToast(Localize("Toast.ProofreadPartial", edited.FailedChunks));
+                }
+            }
+        }
 
         if (stepIndex >= 0)
         {
@@ -1823,6 +1837,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         UpdateQueueHint();
         NotifyMini();
     }
+
+    private bool HasRemoteLlmCredentials()
+    {
+        var profile = _llmProfiles.Active;
+        if (profile is null)
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_secrets.GetSecret(LlmSecrets.For(profile.Id))))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrWhiteSpace(_secrets.GetSecret(_llmOptions.ApiKeyEnvironmentVariable));
+    }
+
+    private static Task WriteSubtitleAsync(string subtitlePath, string textPath,
+        IReadOnlyList<SubtitleCue> cues, CancellationToken cancellationToken)
+        => SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, cancellationToken);
 
     private void ApplyAsrProgress(QueueTaskViewModel task, int stepIndex, double percent)
     {
@@ -2119,7 +2153,23 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         RefreshInspectorMarks();
         RefreshSectionSummaries();
+        RefreshProofreadNote();
         UpdateQueueHint();
+    }
+
+    private void RefreshProofreadNote()
+    {
+        var visible = string.Equals(EffectiveValue("proofread"), "true", StringComparison.OrdinalIgnoreCase);
+        foreach (var section in Sections)
+        {
+            foreach (var field in section.Fields)
+            {
+                if (field is NoteFieldViewModel note && note.Key == "proofreadNote")
+                {
+                    note.IsVisible = visible;
+                }
+            }
+        }
     }
 
     private void RefreshSectionSummaries()
@@ -2236,7 +2286,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var section = new ParamSectionViewModel(this, definition, isOn,
                 _currentType != BatchFileType.Subtitle, IsSectionExpanded(definition.OpKey));
 
-            foreach (var field in definition.Fields)
+            var fields = definition.Fields.AsEnumerable();
+            if (definition.OpKey == MediaParameterValues.OpAsr)
+            {
+                if (IsPunctuationAvailable)
+                {
+                    fields = fields.Concat(ParamSchema.PunctuationFields);
+                }
+
+                fields = fields.Concat(ParamSchema.ProofreadFields(HasRemoteLlmCredentials()));
+            }
+
+            var proofreadOn = string.Equals(EffectiveValue("proofread"), "true", StringComparison.OrdinalIgnoreCase);
+            foreach (var field in fields)
             {
                 var isOverridden = file is not null && file.Overrides.Has(field.Key);
 
@@ -2246,6 +2308,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                         isOverridden, field.Options, EffectiveValue(field.Key)),
                     ParamFieldKind.Range => new RangeFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, field.Minimum, field.Maximum, EffectiveRange(field.Key)),
+                    ParamFieldKind.Toggle => new ToggleFieldViewModel(this, field.Key, Localize(field.LabelKey),
+                        isOverridden,
+                        string.Equals(EffectiveValue(field.Key), "true", StringComparison.OrdinalIgnoreCase)),
+                    ParamFieldKind.Note => new NoteFieldViewModel(this, field.Key, Localize(field.LabelKey),
+                        isOverridden)
+                    {
+                        IsVisible = field.Key != "proofreadNote" || proofreadOn
+                    },
 
                     _ => new SegmentsFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, EffectiveSegments(file))

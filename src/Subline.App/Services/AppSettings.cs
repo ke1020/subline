@@ -18,9 +18,6 @@ public sealed class AppSettings
 
     public string? ProxyUrl { get; set; }
 
-    public string? PunctuationModelPath { get; set; }
-
-    public bool PunctuationWriteToText { get; set; }
 
     public Dictionary<string, List<string>> SectionOrder { get; set; } = new();
 

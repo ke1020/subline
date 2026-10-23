@@ -5,7 +5,9 @@ public sealed record AsrSettings(
     string ModelDirectoryName,
     string Language,
     bool UseVad,
-    int MaxCharsPerLine);
+    int MaxCharsPerLine,
+    bool PunctuationWriteToText = false,
+    bool Proofread = false);
 
 public static class AsrModelCatalog
 {

@@ -36,7 +36,8 @@ public sealed class PunctuationRestorer : IDisposable
         set => _options.WriteToText = value;
     }
 
-    public IReadOnlyList<RecognizedSegment> Restore(IReadOnlyList<RecognizedSegment> segments, string? language)
+    public IReadOnlyList<RecognizedSegment> Restore(IReadOnlyList<RecognizedSegment> segments, string? language,
+        bool? writeToText = null)
     {
         if (segments.Count == 0 || !IsConfigured)
         {
@@ -52,7 +53,7 @@ public sealed class PunctuationRestorer : IDisposable
         }
 
         var latin = SubtitleLineBreakers.Resolve(language, BuildSample(segments)) == SubtitleLineBreakMode.Latin;
-        var write = _options.WriteToText;
+        var write = writeToText ?? _options.WriteToText;
         var restored = new List<RecognizedSegment>(segments.Count);
 
         for (var i = 0; i < segments.Count; i++)

@@ -45,16 +45,22 @@ public sealed class HttpLlmClient : ILlmClient
         var body = new Dictionary<string, object?>
         {
             ["model"] = string.IsNullOrWhiteSpace(profile.Model) ? _options.Model : profile.Model,
-            ["temperature"] = _options.Temperature,
+            ["temperature"] = request.Temperature ?? _options.Temperature,
             ["messages"] = messages
         };
 
-        var payload = JsonSerializer.Serialize(body);
+        if (request.JsonMode)
+        {
+            body["response_format"] = new Dictionary<string, string> { ["type"] = "json_object" };
+        }
+
+        var jsonMode = request.JsonMode;
         var url = BuildUri(profile);
         var attempts = Math.Max(1, _options.MaxRetries + 1);
 
         for (var attempt = 1; attempt <= attempts; attempt++)
         {
+            var payload = JsonSerializer.Serialize(body);
             using var message = new HttpRequestMessage(HttpMethod.Post, url)
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json")
@@ -67,6 +73,13 @@ public sealed class HttpLlmClient : ILlmClient
 
                 if (!response.IsSuccessStatusCode)
                 {
+                    if (response.StatusCode == HttpStatusCode.BadRequest && jsonMode
+                        && body.Remove("response_format"))
+                    {
+                        jsonMode = false;
+                        continue;
+                    }
+
                     if (IsRetryable(response.StatusCode) && attempt < attempts)
                     {
                         await DelayAsync(attempt, cancellationToken).ConfigureAwait(false);

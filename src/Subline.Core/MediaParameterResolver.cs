@@ -95,7 +95,11 @@ public static class MediaParameterResolver
             AsrModelCatalog.ResolveDirectoryName(modelId),
             AsrModelCatalog.ResolveLanguage(Value(group, overrides, "asrLang")),
             UseVad: true,
-            MaxCharsPerLine: AsrModelCatalog.AutoMaxCharsPerLine);
+            MaxCharsPerLine: AsrModelCatalog.AutoMaxCharsPerLine,
+            PunctuationWriteToText: string.Equals(Value(group, overrides, "punctWrite"), "true",
+                StringComparison.OrdinalIgnoreCase),
+            Proofread: string.Equals(Value(group, overrides, "proofread"), "true",
+                StringComparison.OrdinalIgnoreCase));
     }
 
     public static VideoTranscodeSettings ResolveVideo(ParameterSet group, FileOverrides? overrides)

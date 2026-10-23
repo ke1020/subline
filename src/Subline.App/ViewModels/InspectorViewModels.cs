@@ -38,6 +38,53 @@ public abstract partial class ParamFieldViewModel : ObservableObject
     private bool _isOverridden;
 }
 
+public sealed partial class ToggleFieldViewModel : ParamFieldViewModel
+{
+    private bool _syncing;
+
+    [ObservableProperty]
+    private bool _isChecked;
+
+    public ToggleFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden, bool value)
+        : base(owner, key, label, isOverridden)
+    {
+        _isChecked = value;
+    }
+
+    public override string DisplayText => Owner.Localize(IsChecked ? "Opt.On" : "Opt.Off");
+
+    partial void OnIsCheckedChanged(bool value)
+    {
+        if (_syncing)
+        {
+            return;
+        }
+
+        _syncing = true;
+        try
+        {
+            Owner.ApplyParam(Key, value ? "true" : "false");
+        }
+        finally
+        {
+            _syncing = false;
+        }
+    }
+}
+
+public sealed partial class NoteFieldViewModel : ParamFieldViewModel
+{
+    [ObservableProperty]
+    private bool _isVisible = true;
+
+    public NoteFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden)
+        : base(owner, key, label, isOverridden)
+    {
+    }
+
+    public override string DisplayText => Label;
+}
+
 public sealed partial class SelectFieldViewModel : ParamFieldViewModel
 {
     private bool _syncing;

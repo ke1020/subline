@@ -1,6 +1,10 @@
 namespace Subline.Ai;
 
-public sealed record LlmRequest(string UserPrompt, string? SystemPrompt = null);
+public sealed record LlmRequest(
+    string UserPrompt,
+    string? SystemPrompt = null,
+    double? Temperature = null,
+    bool JsonMode = false);
 
 public sealed record LlmResponse(string Content, string? Model);
 
