@@ -1,4 +1,5 @@
 using Subline.Core;
+using Subline.Core.Diagnostics;
 
 namespace Subline.Media;
 
@@ -10,7 +11,7 @@ public sealed record MediaJobResult(bool Succeeded, bool Canceled, string ErrorT
 public interface IMediaProcessor
 {
     Task<MediaJobResult> ProcessAsync(MediaJobPlan plan, IProgress<MediaJobProgress>? progress = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default, IDebugTrace? trace = null);
 }
 
 public sealed class MediaProcessor : IMediaProcessor
@@ -30,7 +31,7 @@ public sealed class MediaProcessor : IMediaProcessor
     }
 
     public async Task<MediaJobResult> ProcessAsync(MediaJobPlan plan, IProgress<MediaJobProgress>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default, IDebugTrace? trace = null)
     {
         if (plan.Steps.Count == 0)
         {
@@ -42,13 +43,22 @@ public sealed class MediaProcessor : IMediaProcessor
             return new MediaJobResult(false, true, string.Empty, Array.Empty<string>());
         }
 
+        trace?.Section("媒体处理");
+        trace?.Write($"源文件：{plan.SourcePath}");
+        trace?.Write($"输出目录：{plan.OutputDirectory}");
+        trace?.Write($"步骤数：{plan.Steps.Count}");
+
         var toolchain = await _locator.ResolveAsync(cancellationToken).ConfigureAwait(false);
         if (toolchain is null)
         {
+            trace?.Write("未找到 ffmpeg 可执行文件");
             return new MediaJobResult(false, false, "未找到 ffmpeg 可执行文件", Array.Empty<string>());
         }
 
+        trace?.Write($"ffmpeg：{toolchain.FfmpegPath}");
+
         var sourceDuration = await TryProbeDurationAsync(plan.SourcePath, cancellationToken).ConfigureAwait(false);
+        trace?.Write($"探测时长：{sourceDuration?.ToString() ?? "(未知)"}");
         var weights = plan.Steps
             .Select(step => (step.TargetDuration ?? sourceDuration ?? TimeSpan.FromSeconds(1)).TotalSeconds)
             .ToArray();
@@ -70,6 +80,7 @@ public sealed class MediaProcessor : IMediaProcessor
         }
         catch (Exception exception)
         {
+            trace?.Write($"创建输出目录失败：{exception.Message}");
             return new MediaJobResult(false, false, exception.Message, Array.Empty<string>());
         }
 
@@ -88,6 +99,8 @@ public sealed class MediaProcessor : IMediaProcessor
             var weight = weights[index];
             var expectedMicroseconds = (long)(weight * 1_000_000);
 
+            TraceStep(trace, index + 1, plan.Steps.Count, step);
+
             IReadOnlyList<string> arguments;
             try
             {
@@ -95,6 +108,7 @@ public sealed class MediaProcessor : IMediaProcessor
             }
             catch (ArgumentException exception)
             {
+                trace?.Write($"构建 ffmpeg 参数失败：{exception.Message}");
                 return new MediaJobResult(false, false, exception.Message, outputs);
             }
 
@@ -104,7 +118,7 @@ public sealed class MediaProcessor : IMediaProcessor
                     expectedMicroseconds, progress);
 
             var result = await _runner
-                .RunAsync(new FFmpegRequest(toolchain.FfmpegPath, arguments), relay, cancellationToken)
+                .RunAsync(new FFmpegRequest(toolchain.FfmpegPath, arguments, Trace: trace), relay, cancellationToken)
                 .ConfigureAwait(false);
 
             if (!result.Succeeded && !result.Canceled && step.Video is { IsHardware: true } hardware)
@@ -112,6 +126,8 @@ public sealed class MediaProcessor : IMediaProcessor
                 TryDelete(step.OutputPath);
 
                 var fallback = step with { Video = hardware with { Encoder = HardwareFallback(hardware.Encoder) } };
+                trace?.Write($"硬件编码 {hardware.Encoder} 失败，改用 {fallback.Video?.Encoder} 重试");
+
                 IReadOnlyList<string> retryArguments;
                 try
                 {
@@ -119,26 +135,31 @@ public sealed class MediaProcessor : IMediaProcessor
                 }
                 catch (ArgumentException exception)
                 {
+                    trace?.Write($"构建回退参数失败：{exception.Message}");
                     return new MediaJobResult(false, false, exception.Message, outputs);
                 }
 
                 result = await _runner
-                    .RunAsync(new FFmpegRequest(toolchain.FfmpegPath, retryArguments), relay, cancellationToken)
+                    .RunAsync(new FFmpegRequest(toolchain.FfmpegPath, retryArguments, Trace: trace), relay,
+                        cancellationToken)
                     .ConfigureAwait(false);
             }
 
             if (result.Canceled)
             {
+                trace?.Write("任务已取消，删除未完成的产物");
                 TryDelete(step.OutputPath);
                 return new MediaJobResult(false, true, string.Empty, outputs);
             }
 
             if (!result.Succeeded)
             {
+                trace?.Write($"步骤失败，退出码 {result.ExitCode}");
                 TryDelete(step.OutputPath);
                 return new MediaJobResult(false, false, result.ErrorTail, outputs);
             }
 
+            trace?.Write($"步骤完成，产物：{step.OutputPath}");
             outputs.Add(step.OutputPath);
             completedWeight += weight;
             progress?.Report(new MediaJobProgress(stepIndex, plan.Steps.Count, 100,
@@ -146,6 +167,33 @@ public sealed class MediaProcessor : IMediaProcessor
         }
 
         return new MediaJobResult(true, false, string.Empty, outputs);
+    }
+
+    /// <summary>调试模式：把当前步骤的完整参数写进日志，便于对照 ffmpeg 命令行复现。</summary>
+    private static void TraceStep(IDebugTrace? trace, int number, int count, MediaJobStep step)
+    {
+        if (trace is null)
+        {
+            return;
+        }
+
+        trace.Section($"媒体步骤 {number}/{count}：{step.Kind}");
+        trace.Write($"输出：{step.OutputPath}");
+
+        if (step.Start is not null || step.End is not null)
+        {
+            trace.Write($"取片段：{step.Start?.ToString() ?? "起点"} → {step.End?.ToString() ?? "结尾"}");
+        }
+
+        if (step.Video is { } video)
+        {
+            trace.Write($"视频参数：{video}");
+        }
+
+        if (step.Audio is { } audio)
+        {
+            trace.Write($"音频参数：{audio}");
+        }
     }
 
     private static VideoEncoderKind HardwareFallback(VideoEncoderKind encoder) => encoder switch

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using Subline.Core.Diagnostics;
 
 namespace Subline.Ai.Speech;
 
@@ -14,7 +15,7 @@ public static class FfmpegPcmDecoder
     public const int TargetSampleRate = 16000;
 
     public static async Task<DecodedAudio> DecodeAsync(string sourcePath, string ffmpegPath,
-        IProgress<double>? progress, CancellationToken cancellationToken)
+        IProgress<double>? progress, CancellationToken cancellationToken, IDebugTrace? trace = null)
     {
         var startInfo = new ProcessStartInfo(ffmpegPath)
         {
@@ -24,15 +25,25 @@ public static class FfmpegPcmDecoder
             CreateNoWindow = true
         };
 
-        foreach (var argument in new[]
-                 {
-                     "-hide_banner", "-nostdin", "-progress", "pipe:2", "-nostats",
-                     "-i", sourcePath, "-vn", "-ac", "1", "-ar", TargetSampleRate.ToString(CultureInfo.InvariantCulture),
-                     "-f", "f32le", "-"
-                 })
+        var arguments = new[]
+        {
+            "-hide_banner", "-nostdin", "-progress", "pipe:2", "-nostats",
+            "-i", sourcePath, "-vn", "-ac", "1", "-ar", TargetSampleRate.ToString(CultureInfo.InvariantCulture),
+            "-f", "f32le", "-"
+        };
+
+        foreach (var argument in arguments)
         {
             startInfo.ArgumentList.Add(argument);
         }
+
+        if (trace is not null)
+        {
+            trace.Section("音频解码");
+            trace.Write($"command: {ffmpegPath} {string.Join(' ', arguments.Select(QuoteArgument))}");
+        }
+
+        var stopwatch = Stopwatch.StartNew();
 
         using var process = new Process { StartInfo = startInfo };
         if (!process.Start())
@@ -71,6 +82,17 @@ public static class FfmpegPcmDecoder
                 {
                     errorTail.Add(line);
                 }
+
+                if (line.StartsWith("out_time", StringComparison.Ordinal)
+                    || line.StartsWith("progress=", StringComparison.Ordinal)
+                    || line.StartsWith("speed=", StringComparison.Ordinal)
+                    || line.StartsWith("bitrate=", StringComparison.Ordinal)
+                    || line.StartsWith("total_size=", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                trace?.Write("[ffmpeg] " + line);
             }
         }, cancellationToken);
 
@@ -78,6 +100,9 @@ public static class FfmpegPcmDecoder
         await process.StandardOutput.BaseStream.CopyToAsync(buffer, cancellationToken).ConfigureAwait(false);
         await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
         await errorPump.ConfigureAwait(false);
+
+        stopwatch.Stop();
+        trace?.Write($"exit={process.ExitCode} elapsed={stopwatch.Elapsed.TotalSeconds:0.00}s");
 
         if (process.ExitCode != 0)
         {
@@ -93,6 +118,14 @@ public static class FfmpegPcmDecoder
         var bytes = buffer.GetBuffer().AsSpan(0, (int)buffer.Length);
         var samples = MemoryMarshal.Cast<byte, float>(bytes).ToArray();
         progress?.Report(1d);
-        return new DecodedAudio(samples, TargetSampleRate);
+
+        var decoded = new DecodedAudio(samples, TargetSampleRate);
+        trace?.Write($"解码结果：{decoded.Duration} / {TargetSampleRate} Hz");
+        return decoded;
     }
+
+    private static string QuoteArgument(string value)
+        => value.Length == 0 || value.IndexOfAny(new[] { ' ', '\t', '"' }) >= 0
+            ? "\"" + value.Replace("\"", "\\\"", StringComparison.Ordinal) + "\""
+            : value;
 }

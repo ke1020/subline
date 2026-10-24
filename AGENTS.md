@@ -618,7 +618,9 @@ public interface IDialogService
 - 每批返回 MUST 校验行数：与输入条数一致才采用；不一致时 MAY 追加一次「严格 N 行」要求重试；重试仍不一致 MUST 整批回退原文并计入 `RevertedCount`，MUST NOT 写出错位字幕，也 MUST NOT 因单批对不齐中断整个任务。网络 / HTTP 异常 MUST 直接抛出让任务失败，MUST NOT 静默回退。
 - system 提示词 MUST 原样使用 `translatePrompt` 对应的提示词库内容（缺失时回落 `CorrectionTranslationDefaults`），MUST NOT 追加 SRT / JSON 等格式约束文案；格式适配由代码完成。纠错+翻译时目标语言作为 user prompt 首行输入，MUST NOT 改写提示词。
 - 模型输出 MAY 带 Markdown 围栏或 `1.` 序号前缀，服务 MUST 清理；输出条数与原文不一致时 MUST 抛错提示用户，MUST NOT 静默写出错位字幕。
-- 调试模式（`AppSettings.DebugMode`，首选项「通用」页末尾的开关）开启时，纠错/翻译 MUST 把本次 system/user 提示词与大模型原始返回写入任务输出目录的 `{stem}.{suffix}.llm.txt`，并在任务日志中给出该路径；关闭时 MUST NOT 产生任何额外文件。调试写盘失败 MUST 静默忽略，MUST NOT 让主流程失败。
+- 调试模式（`AppSettings.DebugMode`，首选项「通用」页末尾的开关）开启时，任务执行 MUST 统一采集调试信息并写入任务输出目录的 `{stem}.debug.log`：任务元信息与运行环境、生效参数（参数组 + 文件覆盖）、媒体步骤参数与完整 ffmpeg 命令行 / stderr / 退出码 / 耗时、ASR 分段与逐段识别结果、大模型请求与原始返回。字幕纠错/翻译 MAY 额外写 `{stem}.{suffix}.llm.txt`。任务日志 MUST 给出 `{stem}.debug.log` 路径。
+- 调试采集 MUST 通过 `Subline.Core.Diagnostics.IDebugTrace` 抽象完成：Core / Media / Ai 层 MUST NOT 直接写盘，MUST NOT 依赖 `AppSettings`；关闭调试模式时调用方 MUST 传 `null`，各层 MUST NOT 因此产生额外文件或改变主流程。落盘统一由 App 层的 `TaskDebugLog` 负责。
+- 调试日志写盘失败 MUST 静默忽略并只在任务日志中提示，MUST NOT 让任务失败；调试日志 MUST 与任务产物同目录，MUST NOT 写入 `.tmp/`、安装目录或用户主目录等其他位置。
 - 纠错 / 翻译产物 MUST 为 `{stem}.corrected.srt/.txt`（仅纠错）或 `{stem}.{lang}.srt/.txt`（纠错+翻译），MUST NOT 覆盖 ASR 的原始 `{stem}.srt`。
 - 提示词 MUST 取 `translatePrompt` 参数对应的 `IPromptLibraryStore` 条目，缺失时回落 `CorrectionTranslationDefaults`；模型 MUST 取 `translateModel` 对应的远程档案，未配置时 MUST 抛出可读错误（`Toast.TranslateModelMissing`），MUST NOT 静默跳过。
 - 参数面板只暴露**常见需求**：视频为输出格式 / 编码器 / 质量 / 分辨率 / 帧率 / 裁剪 / 音频编码 / 音频码率 / 字幕轨，再加片段与抽音；音频为格式 / 采样率 / 声道 / 响度 / 码率，再加片段与转写。MUST NOT 在 `ParamSchema` 中加 profile、level、pixel format、GOP、B 帧、色彩/HDR、位深、真峰值、limiter 等专业项，也不暴露 faststart（MP4/MOV 默认开启）。
@@ -1053,6 +1055,39 @@ AI 在生成或修改代码时 MUST 遵守：
 - [ ] 代码可编译，依赖包已在 `csproj` 声明
 - [ ] 未引入模板外的 MVVM 框架
 - [ ] Avalonia 12 中如有不确定的 API 已核对官方文档，无编造
+
+---
+
+## 19. TTS 配音（crispasr）
+
+### 19.1 依赖与模型
+
+- TTS MUST 通过外部可执行文件 `crispasr` 调用，MUST NOT 在进程内链接 TTS 推理库。
+- 可执行文件解析顺序 MUST 为：`AppSettings.TtsExecutablePath` → `AppContext.BaseDirectory/tools/crispasr/crispasr.exe` → `PATH`。
+- 模型 MUST 从模型根目录下的子目录扫描（`models/<目录>/*.gguf`），按文件名推断后端：含 `indextts` 或存在 `*bigvgan*.gguf` → `indextts`；`voxcpm2*.gguf` → `voxcpm2-tts`。MUST NOT 把本地 gguf 模型登记成需要下载的 `models.json` 条目。
+
+### 19.2 调用方式
+
+- MUST 使用常驻 server 模式（`--server --host 127.0.0.1 --port <空闲端口>`），通过 `POST /v1/audio/speech` 逐条合成；MUST NOT 为每条字幕启动一次进程（模型加载成本过高）。
+- 参考音色 MUST 通过启动参数 `--voice <参考音频>` 指定，请求体 MUST NOT 携带 `voice` 字段——实测 voice profile 模式会生成异常长音频（17 字 → 18 s），导致时间轴完全失真。
+- 切换模型或参考音色 MUST 重启 server（会话 key = 可执行文件 + 模型 + 音色）；启动超时或进程退出 MUST 释放子进程。
+- 合成请求 MUST 携带 `consent_attestation`，启动参数 MUST 包含 `--i-have-rights`。
+- 默认去掉可听声明前缀：MUST 追加 `--no-spoken-disclaimer --accept-marking-responsibility`；MUST NOT 追加 `--no-watermark`（保留水印与 C2PA 溯源）。
+- 进度 MUST 按已合成条数上报；取消 MUST 通过 `CancellationToken` 中断请求，server 进程 MAY 保留以便后续任务复用。
+
+### 19.3 时间轴与产物
+
+- 每条字幕独立合成，MUST 裁掉首尾静音后再参与对齐。
+- 对齐策略 MUST 支持三种：`Hybrid`（漂移 ≤15% 变速，超出回写）、`Subtitle`（强制变速贴合槽位）、`Audio`（自然语速并回写）。
+- 变速 MUST 用 ffmpeg `atempo`（`indextts` / `voxcpm2` 不支持 `--tts-speed`）；ffmpeg 不可用时 MUST 退化为音频驱动并回写时间轴。
+- 产物 MUST 为 `{stem}.dub.wav`（24 kHz mono）；时间轴被回写时 MUST 另存 `{stem}.dub.srt`；中间片段 MUST 写入输出目录 `.tts/` 并在任务结束清理。
+- 配音输入 SHOULD 使用上游纠错/翻译产物，但产物目录 MUST 仍按原始任务源文件计算。
+- 译文与配音串联时，执行顺序 MUST 为「纠错/翻译 → 配音」。
+
+### 19.4 合规与提示
+
+- UI MUST 提示参考音频要求（3–10 秒、单人、无背景音乐）；缺失音色、模型或可执行文件时 MUST 给出可读错误，MUST NOT 静默跳过步骤。
+- 任务日志 MUST 记录所用模型、音色与产物路径；调试模式 MUST 把启动命令、请求文本、逐条耗时与对齐结果写入 `{stem}.debug.log`。
 
 ---
 

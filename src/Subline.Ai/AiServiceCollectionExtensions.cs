@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
 using Subline.Ai.Subtitles;
+using Subline.Ai.Tts;
 using Subline.Core;
 
 namespace Subline.Ai;
@@ -37,11 +38,16 @@ public static class AiServiceCollectionExtensions
             provider.GetRequiredService<NetworkOptions>(), provider.GetRequiredService<ModelOptions>()));
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
         services.AddSingleton<ISubtitleCorrectionService, SubtitleCorrectionService>();
+        services.AddSingleton<ICrispAsrTtsHost, CrispAsrTtsHost>();
+        services.AddSingleton<ITtsService, TtsSynthesisService>();
         services.AddHttpClient<ILlmClient, HttpLlmClient>(client =>
             {
                 client.Timeout = options.Timeout;
             })
             .ConfigurePrimaryHttpMessageHandler(() => ProxyFactory.CreateHandler(network));
+
+        // TTS server 是本地进程，合成可能持续数分钟，超时交给 CancellationToken 控制。
+        services.AddHttpClient(nameof(CrispAsrTtsHost), client => client.Timeout = Timeout.InfiniteTimeSpan);
 
         return services;
     }

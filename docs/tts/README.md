@@ -1,0 +1,131 @@
+# TTS 配音接入任务书
+
+> 状态：P0 / P1 已落地（T1–T4 完成，T5 已验证 IndexTTS 主链路）
+> 更新：2026-10-24
+> 适用模块：`Subline.Core` / `Subline.Ai` / `Subline.App`
+
+## 1. 目标与范围
+
+把 `models/IndexTTS1.5` 与 `models/VoxCPM2` 两个本地 TTS 模型接入现有队列流程，用 `crispasr.exe` 合成配音。
+
+**本期范围（P0 + P1）**
+
+- 字幕文件任务（`.srt` / `.ass` / `.ssa`）输出**配音音频** `{stem}.dub.wav`。
+- 支持两种本地模型：IndexTTS1.5（`indextts`）、VoxCPM2（`voxcpm2-tts`）。
+- 支持参考音色（参考 WAV / voice pack）、语速、三种时间轴对齐策略。
+- 复用现有队列步骤（`Step.Tts`）、任务日志与调试日志（`IDebugTrace`）。
+
+**不在本期范围**
+
+- 视频换配音、混流回视频、BGM 混合（需要扩展 `VideoExecution` 与 FFmpeg 混流步骤）。
+- 模型下载/安装 UI（模型由用户手工放入 `models/`，程序扫描识别）。
+- 云端 TTS。
+
+## 2. 已实测事实（crispasr 0.8.43, CPU 版, 2026-10-24）
+
+| 项 | 结论 |
+|---|---|
+| 模型加载 | `--backend indextts -m indextts-gpt-q8_0.gguf --codec-model indextts-bigvgan.gguf`；`--backend voxcpm2-tts -m voxcpm2-f16.gguf` |
+| 后端能力 | 两者均为 `tts + voice-cloning`，**不支持 `--tts-speed`**，必须提供参考音色 |
+| 常驻服务 | `--server --host 127.0.0.1 --port N`，就绪 **26–64 s**（IndexTTS q8_0，实测波动） |
+| 合成接口 | `POST /v1/audio/speech`，返回 `200 audio/wav`，**24 kHz / mono / pcm_s16le** |
+| 音色 | `--voice <参考.wav>` 于启动参数指定，请求体**不带** `voice`。`--voice-dir` + 请求 `voice` 的 profile 模式实测会生成异常长音频（17 字 → 18 s），已弃用 |
+| 授权 | 请求带 `voice` 时**必须**带 `consent_attestation`，否则 `400 consent_required` |
+| 生成性能 | CPU 版约 **5 倍实时**（3.5 s 音频 ≈ 19 s；18.3 s 音频 ≈ 91 s） |
+| 未带 voice | 使用启动参数 `--voice` 的参考音频 |
+
+实测命令（IndexTTS）：
+
+```text
+crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
+         --codec-model <models>\IndexTTS1.5\indextts-bigvgan.gguf
+         --voice-dir <voices> --server --host 127.0.0.1 --port 8132 --threads 4
+         --i-have-rights --no-spoken-disclaimer --accept-marking-responsibility
+```
+
+请求体（已实测通过）：
+
+```json
+{
+  "input": "待合成文本",
+  "voice": "xiangke",
+  "response_format": "wav",
+  "consent_attestation": "I have the speaker consent for this voice reference"
+}
+```
+
+## 3. 设计决策
+
+1. **默认去掉可听的 AI 声明前缀**：固定追加 `--no-spoken-disclaimer` + `--accept-marking-responsibility`；**保留水印与 C2PA**（不加 `--no-watermark`），标记责任由使用方承担。
+2. **server 常驻优先**：一个（后端 + 模型 + 音色）组合启动一个进程，按端口复用；音色由启动参数 `--voice` 固定，切换音色才重启（同一任务只用一个音色，重启成本可接受）。
+3. **逐条合成**：每条字幕一次请求，得到独立时长，便于对齐与失败重试；进度按条上报。
+4. **对齐用后处理实现**：`indextts` / `voxcpm2` 不支持语速参数，统一用 ffmpeg `atempo` 变速。
+5. **模型扫描而非下载清单**：直接扫描 `models/<目录>/*.gguf` 推断后端，避免给模型管理引入"无下载源"条目。
+6. **可执行文件外置**：与 ffmpeg 一致，`crispasr.exe` 路径进首选项，`TtsLocator` 依次尝试 配置 → PATH → 应用目录 `tools/crispasr`。
+
+## 4. 任务分解与验收
+
+### T1 Core 契约（已完成）
+
+- [x] 新增 `Subline.Core/TtsSettings.cs`：`TtsAlignMode`（`Hybrid` / `Subtitle` / `Audio`）+ `TtsSettings`。
+- [x] `MediaParameterResolver.ResolveTts` 解析 `ttsModel` / `ttsVoice` / `speed` / `alignMode`。
+- [x] `ParamSchema.TtsSection` 改为真实字段：模型、音色路径、语速、对齐策略；移除 `bgm`。
+
+### T2 Ai TTS 服务（已完成）
+
+- [x] `Subline.Ai/Tts/TtsContracts.cs`：`ITtsService` / `TtsRequest` / `TtsResult`。
+- [x] `TtsModelLocator`：扫描模型目录，识别 `indextts` / `voxcpm2-tts` 及配套 codec 文件。
+- [x] `CrispAsrTtsHost`：进程启动、空闲端口、`/health` 等待、请求、异常日志、`Dispose` 杀进程。
+- [x] `TtsSynthesisService`：逐条合成 → 测时长 → 对齐 → 拼接 → 写 `{stem}.dub.wav`（音频驱动时另写 `{stem}.dub.srt`）。
+- [x] `WavFile`：24 kHz mono PCM 读写、静音填充、按时间轴拼接。
+- [x] DI 注册；调试日志经 `IDebugTrace` 记录启动命令、请求、每句耗时、对齐结果。
+
+### T3 App 集成（已完成）
+
+- [x] `AppSettings.TtsExecutablePath`；首选项「通用」页增加路径输入与浏览。
+- [x] `RunTtsAsync` 替代 `Toast.TtsNotAvailable`；步骤进度、日志、调试日志、`FinishedAt` 正常。
+- [x] 参数面板动态字段：`ttsModel` 取已扫描模型、`ttsVoice` 支持选择文件。
+- [x] 缺失可执行文件 / 模型 / 音色时给出可读错误，不启动任务。
+
+### T4 文案与规范（已完成）
+
+- [x] 三语文案：TTS 参数、失败提示、任务日志。
+- [x] `AGENTS.md` 补充 TTS 章节（合规开关、产物命名、对齐策略）。
+
+### T5 验证（部分完成）
+
+实测环境：`crispasr` CPU 版 + IndexTTS1.5（q8_0），参考音色 5.7 s，3 条中文字幕。
+
+- [x] 调试日志产出完整（启动命令、逐句耗时、对齐结果）。
+- [x] `Hybrid`：2 条变速贴合、1 条回写，总时长 11.40 s，生成 `test.dub.srt`。
+- [x] `Subtitle`：3 条全部变速贴合，总时长 10.50 s（与最后一条字幕结束一致），不产出 srt。
+- [x] `atempo` 调用成功，单条合成 2.9–3.8 s 音频耗时 14–19 s（CPU）。
+- [ ] 长句（> 60 字）与语速 80 / 120 待人工试听确认。
+- [ ] `Audio` 模式与 VoxCPM2 待实测（5 GB f16，预期更慢）。
+- [ ] 取消中断仅覆盖代码路径，未做运行态验证。
+
+### T6 后续（不做）
+
+- VoxCPM2 CPU 性能实测（5 GB f16，预期明显慢于 IndexTTS）。
+- server 跨任务复用与空闲超时回收。
+- 视频换配音 / BGM 混流。
+- 音色库管理 UI（当前直接选参考音频文件）。
+
+## 5. 产物与命名
+
+| 产物 | 说明 |
+|---|---|
+| `{stem}.dub.wav` | 配音音频，24 kHz mono |
+| `{stem}.dub.srt` | 音频驱动 / 混合模式回写时间轴后的字幕 |
+| `{stem}.debug.log` | 调试模式下的完整执行日志 |
+| `{out}/.tts/` | 逐句中间产物，任务结束清理 |
+
+## 6. 已知风险
+
+1. CPU 版合成慢（约 5 倍实时），长字幕任务耗时长，需要进度与取消可用。
+2. 逐条独立合成可能出现音色轻微漂移；若明显，改为按段落合并合成。
+3. 水印 / C2PA 会写入音频元数据，部分播放器可能提示 AI 生成；已按需求保留。
+4. 参考音频质量直接决定音色，需在 UI 提示 3–10 秒、单人、无背景音乐。
+5. 首次启动 server 含模型加载（实测 IndexTTS 26–64 s，VoxCPM2 更大），任务开始会有等待；切换音色会重新加载一次。
+6. `--voice-dir` + 请求 `voice` 的 profile 模式实测会生成异常长音频（17 字 → 18 s），已改为启动参数 `--voice`，MUST NOT 回退到 profile 模式。
+7. 单条短句合成约 2.9–3.8 s 音频耗时 14–19 s（CPU），长字幕任务需要数分钟到数十分钟。

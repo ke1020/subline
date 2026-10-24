@@ -151,6 +151,75 @@ public sealed partial class SelectFieldViewModel : ParamFieldViewModel
     }
 }
 
+/// <summary>路径 / 自由文本字段：可直接编辑，右侧带「浏览」按钮。</summary>
+public sealed partial class PathFieldViewModel : ParamFieldViewModel
+{
+    private readonly Func<CancellationToken, Task<string?>>? _picker;
+    private bool _syncing;
+
+    [ObservableProperty]
+    private string _text;
+
+    public PathFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden, string value,
+        Func<CancellationToken, Task<string?>>? picker = null)
+        : base(owner, key, label, isOverridden)
+    {
+        _picker = picker;
+        _text = value;
+    }
+
+    public bool CanBrowse => _picker is not null;
+
+    public override string DisplayText
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(Text))
+            {
+                return "—";
+            }
+
+            var name = Path.GetFileName(Text);
+            return string.IsNullOrEmpty(name) ? Text : name;
+        }
+    }
+
+    [RelayCommand]
+    private async Task BrowseAsync(CancellationToken cancellationToken)
+    {
+        if (_picker is null)
+        {
+            return;
+        }
+
+        var path = await _picker(cancellationToken);
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            Text = path;
+        }
+    }
+
+    partial void OnTextChanged(string value)
+    {
+        if (_syncing)
+        {
+            return;
+        }
+
+        _syncing = true;
+        try
+        {
+            Owner.ApplyParam(Key, value ?? string.Empty);
+        }
+        finally
+        {
+            _syncing = false;
+        }
+
+        OnPropertyChanged(nameof(DisplayText));
+    }
+}
+
 public sealed partial class RangeFieldViewModel : ParamFieldViewModel
 {
     [ObservableProperty]

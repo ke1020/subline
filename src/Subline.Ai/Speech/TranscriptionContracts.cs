@@ -1,3 +1,5 @@
+using Subline.Core.Diagnostics;
+
 namespace Subline.Ai.Speech;
 
 public enum PunctuationSource
@@ -18,7 +20,8 @@ public sealed record TranscriptionRequest(
     bool PunctuationWriteToText = false,
     string ModelId = "",
     PunctuationSource? Punctuation = null,
-    bool EnhanceSpeech = false);
+    bool EnhanceSpeech = false,
+    IDebugTrace? Trace = null);
 
 public sealed record TranscriptionResult(
     string SubtitlePath,

@@ -6,7 +6,10 @@ public enum ParamFieldKind
     Range,
     Segments,
     Toggle,
-    Note
+    Note,
+
+    /// <summary>自由文本 / 文件路径输入，右侧带浏览按钮（如 TTS 参考音色）。</summary>
+    Text
 }
 
 public sealed class ParamOption
@@ -124,22 +127,16 @@ public static class ParamSchema
             ("Español", "Español"), ("Français", "Français"), ("Deutsch", "Deutsch")));
 
     private static readonly ParamSectionDef TtsSection = new("tts", "Param.Tts",
-        Select("ttsModel", "Param.TtsModel",
-            ("CosyVoice2-0.5B", "CosyVoice2-0.5B"),
-            ("GPT-SoVITS", "GPT-SoVITS"),
-            ("MiniMax speech-02", "MiniMax speech-02"),
-            ("Azure Neural TTS", "Azure Neural TTS")),
-        Select("voice", "Param.Voice",
-            ("女声 · 温柔叙述", "Opt.VoiceSoft"),
-            ("男声 · 沉稳磁性", "Opt.VoiceDeep"),
-            ("男声 · 青年活力", "Opt.VoiceYoung")),
+        new ParamFieldDef("ttsVoice", "Param.Voice", ParamFieldKind.Text, hintKey: "Param.VoiceHint"),
         new ParamFieldDef("speed", "Param.Speed", ParamFieldKind.Range, minimum: 50, maximum: 150),
-        Select("alignMode", "Param.AlignMode",
-            ("混合模式（音频驱动 + 漂移 ≤15%）", "Opt.AlignHybrid"),
-            ("字幕驱动（变速压缩/拉伸）", "Opt.AlignSubtitle"),
-            ("音频驱动（回写字幕时间轴）", "Opt.AlignAudio")),
-        Select("bgm", "Param.Bgm",
-            ("开启（-12 dB）", "Opt.BgmOn"), ("关闭", "Opt.Off")));
+        new ParamFieldDef("alignMode", "Param.AlignMode", ParamFieldKind.Select,
+            new[]
+            {
+                new ParamOption(MediaParameterValues.TtsAlignHybrid, "Opt.AlignHybrid"),
+                new ParamOption(MediaParameterValues.TtsAlignSubtitle, "Opt.AlignSubtitle"),
+                new ParamOption(MediaParameterValues.TtsAlignAudio, "Opt.AlignAudio")
+            },
+            hintKey: "Param.AlignModeHint"));
 
     private static readonly ParamSectionDef VideoTranscodeSection = new("transcode", "Param.Transcode",
         Select("container", "Param.OutputFormat",

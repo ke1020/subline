@@ -1,4 +1,5 @@
 using Subline.Core;
+using Subline.Core.Diagnostics;
 
 namespace Subline.Ai.Subtitles;
 
@@ -10,7 +11,8 @@ public sealed record SubtitleCorrectionRequest(
     string Prompt = "",
     string TargetLanguage = "",
     string ProfileId = "",
-    bool DebugMode = false);
+    bool DebugMode = false,
+    IDebugTrace? Trace = null);
 
 /// <summary>
 /// 字幕纠错 / 翻译的产物：SRT 与纯文本各一份；调试模式下另有大模型原始返回。

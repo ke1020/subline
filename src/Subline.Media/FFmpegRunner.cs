@@ -1,10 +1,15 @@
 using System.Diagnostics;
 using System.Text;
 using Subline.Core;
+using Subline.Core.Diagnostics;
 
 namespace Subline.Media;
 
-public sealed record FFmpegRequest(string ExecutablePath, IReadOnlyList<string> Arguments, long TotalMicroseconds = 0);
+public sealed record FFmpegRequest(
+    string ExecutablePath,
+    IReadOnlyList<string> Arguments,
+    long TotalMicroseconds = 0,
+    IDebugTrace? Trace = null);
 
 public sealed record FFmpegRunResult(int ExitCode, bool Canceled, string ErrorTail, TimeSpan Elapsed)
 {
@@ -51,6 +56,9 @@ public sealed class FFmpegRunner : IFFmpegRunner
         var stopwatch = Stopwatch.StartNew();
         var canceled = false;
 
+        var trace = request.Trace;
+        trace?.Write("command: " + FormatCommandLine(request.ExecutablePath, request.Arguments));
+
         using var process = new Process { StartInfo = startInfo };
         process.Start();
         process.StandardInput.Close();
@@ -65,6 +73,7 @@ public sealed class FFmpegRunner : IFFmpegRunner
                 }
 
                 errorTail.Enqueue(line);
+                trace?.Write("[stderr] " + line);
             }
         }, CancellationToken.None);
 
@@ -109,7 +118,19 @@ public sealed class FFmpegRunner : IFFmpegRunner
         await Task.WhenAll(errorTask, outputTask).ConfigureAwait(false);
         stopwatch.Stop();
 
-        return new FFmpegRunResult(process.HasExited ? process.ExitCode : -1, canceled,
+        var exitCode = process.HasExited ? process.ExitCode : -1;
+        trace?.Write($"exit={exitCode} canceled={canceled} elapsed={stopwatch.Elapsed.TotalSeconds:0.00}s");
+
+        return new FFmpegRunResult(exitCode, canceled,
             string.Join(Environment.NewLine, errorTail), stopwatch.Elapsed);
     }
+
+    /// <summary>把参数拼成可直接复制到终端复现的命令行。</summary>
+    private static string FormatCommandLine(string executablePath, IReadOnlyList<string> arguments)
+        => Quote(executablePath) + " " + string.Join(' ', arguments.Select(Quote));
+
+    private static string Quote(string value)
+        => value.Length == 0 || value.IndexOfAny(new[] { ' ', '\t', '"' }) >= 0
+            ? "\"" + value.Replace("\"", "\\\"", StringComparison.Ordinal) + "\""
+            : value;
 }

@@ -65,6 +65,10 @@ public static class MediaParameterValues
 
     public const string TranslateModeProofread = "proofread";
     public const string TranslateModeProofreadTranslate = "proofreadTranslate";
+
+    public const string TtsAlignHybrid = "hybrid";
+    public const string TtsAlignSubtitle = "subtitle";
+    public const string TtsAlignAudio = "audio";
 }
 
 public static class MediaParameterResolver
@@ -119,6 +123,27 @@ public static class MediaParameterResolver
             string.IsNullOrWhiteSpace(target) ? "English" : target.Trim(),
             Value(group, overrides, "translatePrompt"),
             Value(group, overrides, "translateModel"));
+    }
+
+    public static TtsSettings ResolveTts(ParameterSet group, FileOverrides? overrides)
+    {
+        var alignMode = Value(group, overrides, "alignMode") switch
+        {
+            MediaParameterValues.TtsAlignSubtitle => TtsAlignMode.Subtitle,
+            MediaParameterValues.TtsAlignAudio => TtsAlignMode.Audio,
+            _ => TtsAlignMode.Hybrid
+        };
+
+        var speed = int.TryParse(Value(group, overrides, "speed"), NumberStyles.Integer,
+            CultureInfo.InvariantCulture, out var parsed)
+            ? Math.Clamp(parsed, 50, 150)
+            : 100;
+
+        return new TtsSettings(
+            Value(group, overrides, "ttsModel").Trim(),
+            Value(group, overrides, "ttsVoice").Trim(),
+            speed,
+            alignMode);
     }
 
     public static VideoTranscodeSettings ResolveVideo(ParameterSet group, FileOverrides? overrides)

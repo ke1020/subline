@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -8,7 +9,9 @@ using Subline.Ai;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
 using Subline.Ai.Subtitles;
+using Subline.Ai.Tts;
 using Subline.Core;
+using Subline.Core.Diagnostics;
 using Subline.Localization;
 using Subline.Media;
 using Subline.Services;
@@ -20,6 +23,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private static readonly IBrush AccentDotBrush = new SolidColorBrush(Color.Parse("#5B8CFF"));
     private static readonly IBrush AmberDotBrush = new SolidColorBrush(Color.Parse("#F5B942"));
     private static readonly IBrush GreenDotBrush = new SolidColorBrush(Color.Parse("#3DDC97"));
+    private static readonly IBrush StoppedDotBrush = new SolidColorBrush(Color.Parse("#5C6370"));
 
     private readonly IUiDispatcher _dispatcher;
     private readonly IDialogService _dialogs;
@@ -34,6 +38,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IModelInstaller _modelInstaller;
     private readonly ITranscriptionService _transcription;
     private readonly ISubtitleCorrectionService _subtitleCorrection;
+    private readonly ITtsService _tts;
+    private readonly ICrispAsrTtsHost _ttsHost;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
     private readonly ILlmClient _llmClient;
@@ -56,6 +62,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private BatchFileType _currentType = BatchFileType.Video;
     private bool _syncingSelection;
     private bool _syncingCheckAll;
+    private bool _ttsServiceBusy;
+    private bool _disposed;
 
     [ObservableProperty]
     private string _filter = "all";
@@ -152,6 +160,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _modelsRootText = string.Empty;
 
     [ObservableProperty]
+    private string _ttsExecutablePathText = string.Empty;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OutputDirectoryEffectiveText))]
     private string _outputDirectoryText = string.Empty;
 
@@ -176,7 +187,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
-        ISubtitleCorrectionService subtitleCorrection,
+        ISubtitleCorrectionService subtitleCorrection, ITtsService ttsService, ICrispAsrTtsHost ttsHost,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions)
@@ -194,6 +205,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _modelInstaller = modelInstaller;
         _transcription = transcription;
         _subtitleCorrection = subtitleCorrection;
+        _tts = ttsService;
+        _ttsHost = ttsHost;
         _punctuationOptions = punctuationOptions;
         _punctuationRestorer = punctuationRestorer;
         _llmClient = llmClient;
@@ -214,6 +227,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ffmpegPathText = settings.Current.FfmpegPath ?? string.Empty;
         _ffprobePathText = settings.Current.FfprobePath ?? string.Empty;
         _modelsRootText = settings.Current.ModelsRoot ?? string.Empty;
+        _ttsExecutablePathText = settings.Current.TtsExecutablePath ?? string.Empty;
         _outputDirectoryText = settings.Current.OutputDirectory ?? string.Empty;
         _proxyEnabled = settings.Current.ProxyEnabled;
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
@@ -256,6 +270,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         RefreshQueue();
 
         _localizer.LanguageChanged += OnLanguageChanged;
+        _ttsHost.StatusChanged += OnTtsServiceStatusChanged;
 
         _timer = new Timer(_ => _dispatcher.Post(Tick), null, 220, 220);
     }
@@ -1387,6 +1402,74 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void ResetOutputDirectory() => OutputDirectoryText = string.Empty;
 
     [RelayCommand]
+    private async Task BrowseTtsExecutableAsync(CancellationToken cancellationToken)
+    {
+        var path = await _dialogs.PickExecutableAsync(Localize("Pref.Tts.Title"), cancellationToken);
+        if (string.IsNullOrEmpty(path))
+        {
+            return;
+        }
+
+        TtsExecutablePathText = path;
+    }
+
+    [RelayCommand]
+    private void ResetTtsExecutable() => TtsExecutablePathText = string.Empty;
+
+    partial void OnTtsExecutablePathTextChanged(string value) => PersistTtsExecutable();
+
+    private void PersistTtsExecutable()
+    {
+        var path = NormalizePath(TtsExecutablePathText);
+        if (_settings.Current.TtsExecutablePath == path)
+        {
+            return;
+        }
+
+        _settings.Current.TtsExecutablePath = path;
+        _settings.Save();
+    }
+
+    /// <summary>按「配置 → 应用目录 tools/crispasr → PATH」解析 crispasr 可执行文件。</summary>
+    private string? ResolveTtsExecutable()
+    {
+        var configured = NormalizePath(_settings.Current.TtsExecutablePath);
+        if (configured is not null && File.Exists(configured))
+        {
+            return configured;
+        }
+
+        var local = Path.Combine(AppContext.BaseDirectory, "tools", "crispasr", "crispasr.exe");
+        if (File.Exists(local))
+        {
+            return local;
+        }
+
+        var path = Environment.GetEnvironmentVariable("PATH");
+        if (string.IsNullOrEmpty(path))
+        {
+            return null;
+        }
+
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        {
+            try
+            {
+                var candidate = Path.Combine(directory.Trim().Trim('"'), "crispasr.exe");
+                if (File.Exists(candidate))
+                {
+                    return candidate;
+                }
+            }
+            catch (ArgumentException)
+            {
+            }
+        }
+
+        return null;
+    }
+
+    [RelayCommand]
 
     private async Task BrowseFfmpegAsync(CancellationToken cancellationToken)
     {
@@ -1603,6 +1686,145 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsFfmpegDetecting));
     }
 
+    /// <summary>常驻 TTS 服务的当前状态快照。</summary>
+    public TtsServiceStatus TtsService => _ttsHost.Status;
+
+    public bool IsTtsServiceRunning => _ttsHost.Status.IsRunning;
+
+    public bool IsTtsServiceStarting => _ttsServiceBusy;
+
+    public bool CanStartTtsService => !_ttsServiceBusy && !_ttsHost.Status.IsRunning;
+
+    public bool CanStopTtsService => !_ttsServiceBusy && _ttsHost.Status.IsRunning;
+
+    public IBrush TtsServiceDotBrush => _ttsHost.Status.IsRunning
+        ? GreenDotBrush
+        : _ttsServiceBusy ? AmberDotBrush : StoppedDotBrush;
+
+    public string TtsServiceStatusText
+    {
+        get
+        {
+            if (_ttsServiceBusy)
+            {
+                return Localize("Tts.Status.Busy");
+            }
+
+            var status = _ttsHost.Status;
+            if (!status.IsRunning)
+            {
+                return Localize("Tts.Status.Stopped");
+            }
+
+            var host = Uri.TryCreate(status.BaseUrl, UriKind.Absolute, out var uri)
+                ? uri.Authority
+                : status.BaseUrl ?? string.Empty;
+            return Localize("Tts.Status.Running", status.ModelFileName ?? status.ModelDisplayName ?? string.Empty, host);
+        }
+    }
+
+    /// <summary>手动拉起常驻配音服务（模型常驻内存，之后配音任务不再付出冷启动时间）。</summary>
+    [RelayCommand]
+    private async Task StartTtsServiceAsync(CancellationToken cancellationToken)
+    {
+        if (_ttsServiceBusy || _ttsHost.Status.IsRunning)
+        {
+            return;
+        }
+
+        var executable = ResolveTtsExecutable();
+        if (executable is null)
+        {
+            ShowToast(Localize("Toast.TtsExeMissing"));
+            return;
+        }
+
+        var model = TtsModelLocator.Find(_modelInstaller.ModelsRoot, EffectiveValue("ttsModel"));
+        if (model is null)
+        {
+            ShowToast(Localize("Toast.TtsModelMissing"));
+            return;
+        }
+
+        var voice = EffectiveValue("ttsVoice").Trim();
+        if (voice.Length == 0 || !File.Exists(voice))
+        {
+            ShowToast(Localize("Toast.TtsVoiceMissing"));
+            return;
+        }
+
+        _ttsServiceBusy = true;
+        NotifyTtsService();
+
+        try
+        {
+            await _ttsHost
+                .EnsureAsync(executable, model, Path.GetFullPath(voice), trace: null, cancellationToken)
+                .ConfigureAwait(true);
+            ShowToast(Localize("Toast.TtsServiceStarted", model.DisplayName));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            ShowToast(Localize("Toast.TtsServiceFailed", ex.Message));
+        }
+        finally
+        {
+            _ttsServiceBusy = false;
+            NotifyTtsService();
+        }
+    }
+
+    [RelayCommand]
+    private async Task StopTtsServiceAsync(CancellationToken cancellationToken)
+    {
+        if (_ttsServiceBusy || !_ttsHost.Status.IsRunning)
+        {
+            return;
+        }
+
+        _ttsServiceBusy = true;
+        NotifyTtsService();
+
+        try
+        {
+            await _ttsHost.StopAsync(trace: null).ConfigureAwait(true);
+            ShowToast(Localize("Toast.TtsServiceStopped"));
+        }
+        catch (Exception ex)
+        {
+            ShowToast(Localize("Toast.TtsServiceFailed", ex.Message));
+        }
+        finally
+        {
+            _ttsServiceBusy = false;
+            NotifyTtsService();
+        }
+    }
+
+    private void OnTtsServiceStatusChanged(object? sender, EventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _dispatcher.Post(NotifyTtsService);
+    }
+
+    private void NotifyTtsService()
+    {
+        OnPropertyChanged(nameof(TtsService));
+        OnPropertyChanged(nameof(TtsServiceStatusText));
+        OnPropertyChanged(nameof(TtsServiceDotBrush));
+        OnPropertyChanged(nameof(IsTtsServiceRunning));
+        OnPropertyChanged(nameof(IsTtsServiceStarting));
+        OnPropertyChanged(nameof(CanStartTtsService));
+        OnPropertyChanged(nameof(CanStopTtsService));
+    }
+
     [RelayCommand]
     private void SelectLanguage(string? culture)
     {
@@ -1638,6 +1860,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         Models.NotifyLanguageChanged();
+        NotifyTtsService();
         OnPropertyChanged(nameof(ProxyStatusText));
         OnPropertyChanged(nameof(IsProxyInvalid));
         OnPropertyChanged(nameof(TaskLogSubtitle));
@@ -1697,6 +1920,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         BeginTask(task);
 
+        var trace = DebugTrace.Create(DebugMode);
+        string? debugPath = null;
+
         try
         {
             var file = FindFile(task.FileId);
@@ -1704,6 +1930,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 ? _jobPlanner.CreatePlan(file.Type, sourcePath, _groupParams[file.Type], file.Overrides,
                     GetExecutionOrder(file.Type), _settings.Current.OutputDirectory)
                 : null;
+
+            if (trace is not null)
+            {
+                debugPath = InitializeTaskTrace(trace, task, file, plan);
+            }
 
             if (file?.SourcePath is { Length: > 0 } logSource)
             {
@@ -1728,29 +1959,32 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 translate = MediaParameterResolver.ResolveTranslate(_groupParams[file.Type], file.Overrides);
             }
 
-            var ttsPending = file is { Type: BatchFileType.Subtitle, SourcePath: { Length: > 0 } }
-                && MediaParameterResolver.IsEnabled(_groupParams[file.Type], file.Overrides, MediaParameterValues.OpTts);
+            TtsSettings? tts = null;
+            if (file is { Type: BatchFileType.Subtitle, SourcePath: { Length: > 0 } }
+                && MediaParameterResolver.IsEnabled(_groupParams[file.Type], file.Overrides, MediaParameterValues.OpTts))
+            {
+                tts = MediaParameterResolver.ResolveTts(_groupParams[file.Type], file.Overrides);
+            }
 
-            if (plan is null && asr is null && translate is null)
+            if (plan is null && asr is null && translate is null && tts is null)
             {
                 await RunSimulatedAsync(task, cancellationToken).ConfigureAwait(true);
             }
             else
             {
-                if (ttsPending)
-                {
-                    ShowToast(Localize("Toast.TtsNotAvailable"));
-                }
+                var subtitleSource = file?.SourcePath;
 
                 if (translate is not null && asr is null)
                 {
-                    await RunTranslateAsync(task, file!, translate, cancellationToken).ConfigureAwait(true);
+                    var translation = await RunTranslateAsync(task, file!, translate, trace, cancellationToken)
+                        .ConfigureAwait(true);
+                    subtitleSource = translation.SubtitlePath;
                 }
                 else if (asr is null)
                 {
                     if (plan is not null)
                     {
-                        await RunMediaAsync(task, plan, cancellationToken).ConfigureAwait(true);
+                        await RunMediaAsync(task, plan, trace, cancellationToken).ConfigureAwait(true);
                     }
                 }
                 else
@@ -1765,20 +1999,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
                     if (plan is not null && leadingSteps.Count > 0)
                     {
-                        await RunMediaAsync(task, plan with { Steps = leadingSteps }, cancellationToken)
+                        await RunMediaAsync(task, plan with { Steps = leadingSteps }, trace, cancellationToken)
                             .ConfigureAwait(true);
                     }
 
                     if (file is not null && task.Status == BatchStatus.Running)
                     {
-                        await RunAsrAsync(task, file, asr, cancellationToken).ConfigureAwait(true);
+                        await RunAsrAsync(task, file, asr, trace, cancellationToken).ConfigureAwait(true);
                     }
 
                     if (plan is not null && trailingSteps.Count > 0 && task.Status == BatchStatus.Running)
                     {
-                        await RunMediaAsync(task, plan with { Steps = trailingSteps }, cancellationToken)
+                        await RunMediaAsync(task, plan with { Steps = trailingSteps }, trace, cancellationToken)
                             .ConfigureAwait(true);
                     }
+                }
+
+                if (tts is not null && file is not null && task.Status == BatchStatus.Running)
+                {
+                    await RunTtsAsync(task, file, subtitleSource ?? file.SourcePath!, tts, trace, cancellationToken)
+                        .ConfigureAwait(true);
                 }
             }
 
@@ -1797,11 +2037,125 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
         finally
         {
+            if (trace is not null)
+            {
+                await SaveTaskTraceAsync(task, trace, debugPath).ConfigureAwait(true);
+            }
+
             _runLoop = null;
             RefreshQueueRows();
             UpdateQueueHint();
             NotifyMini();
         }
+    }
+
+    /// <summary>
+    /// 调试模式：把任务元信息、运行环境与参数写入日志，并返回日志落盘路径。
+    /// 源文件缺失时返回 null，此时只有任务日志面板可见本次采集内容。
+    /// </summary>
+    private string? InitializeTaskTrace(DebugTrace trace, QueueTaskViewModel task, BatchFileItemViewModel? file,
+        MediaJobPlan? plan)
+    {
+        trace.Section("任务");
+        trace.Write($"名称：{task.Name}");
+        trace.Write($"类型：{task.Type}");
+
+        trace.Section("环境");
+        trace.Write($"应用版本：{typeof(App).Assembly.GetName().Version}");
+        trace.Write($"运行时：{RuntimeInformation.FrameworkDescription}");
+        trace.Write($"系统：{RuntimeInformation.OSDescription}（{RuntimeInformation.ProcessArchitecture}）");
+        trace.Write($"处理器数：{Environment.ProcessorCount}");
+        trace.Write($"程序目录：{AppContext.BaseDirectory}");
+
+        if (file?.SourcePath is not { Length: > 0 } sourcePath)
+        {
+            return null;
+        }
+
+        trace.Section("文件");
+        trace.Write($"源文件：{sourcePath}");
+
+        var outputDirectory = plan?.OutputDirectory
+            ?? OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, _settings.Current.OutputDirectory);
+        trace.Write($"输出目录：{outputDirectory}");
+
+        TraceParameters(trace, file);
+        return TaskDebugLog.ResolvePath(outputDirectory, sourcePath);
+    }
+
+    /// <summary>记录该文件生效的参数（参数组 + 文件覆盖），便于对照产物排查。</summary>
+    private void TraceParameters(DebugTrace trace, BatchFileItemViewModel file)
+    {
+        var group = _groupParams[file.Type];
+
+        trace.Section("参数");
+        trace.Write($"参数组：{file.Type}");
+
+        var enabled = group.Ops.Where(pair => pair.Value).Select(pair => pair.Key).ToArray();
+        trace.Write("启用项：" + (enabled.Length == 0 ? "(无)" : string.Join(", ", enabled)));
+
+        foreach (var (key, value) in group.Values)
+        {
+            trace.Write($"  {key} = {value}");
+        }
+
+        foreach (var segment in group.Segments)
+        {
+            trace.Write($"  片段：{segment.Start} → {segment.End}");
+        }
+
+        if (file.Overrides.Count == 0)
+        {
+            return;
+        }
+
+        trace.Section("文件覆盖参数");
+        foreach (var (key, value) in file.Overrides.Ops)
+        {
+            trace.Write($"  {key} = {value}");
+        }
+
+        foreach (var (key, value) in file.Overrides.Values)
+        {
+            trace.Write($"  {key} = {value}");
+        }
+
+        if (file.Overrides.Segments is { } segments)
+        {
+            foreach (var segment in segments)
+            {
+                trace.Write($"  片段：{segment.Start} → {segment.End}");
+            }
+        }
+    }
+
+    /// <summary>调试模式：任务结束后把采集内容写入输出目录，并在任务日志中给出路径。</summary>
+    private async Task SaveTaskTraceAsync(QueueTaskViewModel task, DebugTrace trace, string? path)
+    {
+        trace.Section("结果");
+        trace.Write($"状态：{task.Status}");
+
+        if (!string.IsNullOrEmpty(task.DurationText))
+        {
+            trace.Write($"耗时：{task.DurationText}");
+        }
+
+        if (path is null)
+        {
+            task.AddLog(Localize("TaskLog.DebugLogFailed"), TaskLogLevel.Warn);
+            task.Refresh();
+            return;
+        }
+
+        var header = "# Subline 调试日志\n"
+            + $"# 生成时间：{DateTime.Now:yyyy-MM-dd HH:mm:ss}\n"
+            + $"# 任务：{task.Name}\n";
+
+        var saved = await TaskDebugLog.SaveAsync(path, header + trace.ToText()).ConfigureAwait(true);
+        task.AddLog(saved is null
+            ? Localize("TaskLog.DebugLogFailed")
+            : Localize("TaskLog.DebugLog", saved), saved is null ? TaskLogLevel.Warn : TaskLogLevel.Info);
+        task.Refresh();
     }
 
     private void BeginTask(QueueTaskViewModel task)
@@ -1876,13 +2230,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    private async Task RunMediaAsync(QueueTaskViewModel task, MediaJobPlan plan,
+    private async Task RunMediaAsync(QueueTaskViewModel task, MediaJobPlan plan, DebugTrace? trace,
         CancellationToken cancellationToken)
     {
         var map = BuildPlanStepMap(task, plan);
         var progress = new Progress<MediaJobProgress>(value => ApplyJobProgress(task, map, value));
 
-        var result = await _mediaProcessor.ProcessAsync(plan, progress, cancellationToken).ConfigureAwait(true);
+        var result = await _mediaProcessor.ProcessAsync(plan, progress, cancellationToken, trace)
+            .ConfigureAwait(true);
 
         if (result.Canceled)
         {
@@ -1913,7 +2268,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     private async Task RunAsrAsync(QueueTaskViewModel task, BatchFileItemViewModel file, AsrSettings settings,
-        CancellationToken cancellationToken)
+        DebugTrace? trace, CancellationToken cancellationToken)
     {
         var stepIndex = BeginStep(task, "Step.Asr");
 
@@ -1940,7 +2295,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             toolchain.FfmpegPath,
             settings.PunctuationWriteToText,
             settings.ModelId,
-            EnhanceSpeech: settings.EnhanceSpeech);
+            EnhanceSpeech: settings.EnhanceSpeech,
+            Trace: trace);
 
         var progress = new Progress<double>(value => ApplyStepProgress(task, stepIndex, value));
         var transcription = await _transcription.TranscribeAsync(request, progress, cancellationToken)
@@ -1954,8 +2310,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CompleteStep(task, stepIndex, Path.GetFileName(transcription.SubtitlePath));
     }
 
-    private async Task RunTranslateAsync(QueueTaskViewModel task, BatchFileItemViewModel file,
-        TranslateSettings settings, CancellationToken cancellationToken)
+    private async Task<SubtitleCorrectionResult> RunTranslateAsync(QueueTaskViewModel task,
+        BatchFileItemViewModel file, TranslateSettings settings, DebugTrace? trace,
+        CancellationToken cancellationToken)
     {
         var stepIndex = BeginStep(task, "Step.Translate");
 
@@ -1978,7 +2335,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             ResolveTranslatePrompt(settings),
             settings.TargetLanguage,
             settings.ProfileId,
-            DebugMode: DebugMode);
+            DebugMode: DebugMode,
+            Trace: trace);
 
         task.AddLog(Localize("TaskLog.TranslateRequest",
             settings.Translate ? settings.TargetLanguage : Localize("Opt.ProofreadOnly"),
@@ -2005,6 +2363,79 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         CompleteStep(task, stepIndex, Path.GetFileName(result.SubtitlePath));
         ShowToast(Localize("Toast.TranslateDone", Path.GetFileName(result.SubtitlePath)));
+        return result;
+    }
+
+    /// <summary>配音：逐条合成字幕文本，按对齐策略贴合或回写时间轴，产出 <c>{stem}.dub.wav</c>。</summary>
+    private async Task RunTtsAsync(QueueTaskViewModel task, BatchFileItemViewModel file, string sourcePath,
+        TtsSettings settings, DebugTrace? trace, CancellationToken cancellationToken)
+    {
+        var stepIndex = BeginStep(task, "Step.Tts");
+
+        if (!File.Exists(sourcePath))
+        {
+            throw new FileNotFoundException(Localize("Toast.TtsSourceMissing"), sourcePath);
+        }
+
+        var executable = ResolveTtsExecutable();
+        if (executable is null)
+        {
+            throw new InvalidOperationException(Localize("Toast.TtsExeMissing"));
+        }
+
+        var model = TtsModelLocator.Find(_modelInstaller.ModelsRoot, settings.ModelId);
+        if (model is null)
+        {
+            throw new InvalidOperationException(Localize("Toast.TtsModelMissing"));
+        }
+
+        if (!settings.HasVoice)
+        {
+            throw new InvalidOperationException(Localize("Toast.TtsVoiceMissing"));
+        }
+
+        if (!File.Exists(settings.VoicePath))
+        {
+            throw new FileNotFoundException(Localize("Toast.TtsVoiceMissing"), settings.VoicePath);
+        }
+
+        // 输出目录跟任务源文件走；当配音输入是翻译产物时，避免为翻译副本再建一个目录。
+        var taskSource = Path.GetFullPath(file.SourcePath!);
+        var outputDirectory = OutputDirectoryResolver.ResolveTaskDirectory(taskSource,
+            _settings.Current.OutputDirectory);
+
+        var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken).ConfigureAwait(true);
+
+        var request = new TtsRequest(
+            Path.GetFullPath(sourcePath),
+            outputDirectory,
+            executable,
+            model,
+            Path.GetFullPath(settings.VoicePath),
+            settings.SpeedRatio,
+            settings.AlignMode,
+            toolchain?.FfmpegPath,
+            trace);
+
+        task.AddLog(Localize("TaskLog.TtsRequest", model.DisplayName,
+            Path.GetFileName(settings.VoicePath)));
+
+        var progress = new Progress<double>(value => ApplyStepProgress(task, stepIndex, value));
+        var result = await _tts.SynthesizeAsync(request, progress, cancellationToken).ConfigureAwait(true);
+
+        task.AddLog(Localize("TaskLog.TtsDone", result.CueCount,
+                result.Duration.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture),
+                result.StretchedCount, result.ReflowedCount),
+            result.ReflowedCount > 0 ? TaskLogLevel.Warn : TaskLogLevel.Success);
+        task.AddLog(Localize("TaskLog.OutputFile", result.AudioPath), TaskLogLevel.Success);
+
+        if (!string.IsNullOrEmpty(result.SubtitlePath))
+        {
+            task.AddLog(Localize("TaskLog.TtsSubtitle", result.SubtitlePath), TaskLogLevel.Warn);
+        }
+
+        CompleteStep(task, stepIndex, Path.GetFileName(result.AudioPath));
+        ShowToast(Localize("Toast.TtsDone", Path.GetFileName(result.AudioPath)));
     }
 
     private string ResolveTranslatePrompt(TranslateSettings settings)
@@ -2491,6 +2922,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             MediaParameterValues.TranslateModeProofreadTranslate, StringComparison.Ordinal);
         var translatePromptChanged = _currentType == BatchFileType.Subtitle
                                      && SyncTranslatePromptSelection(translateMode);
+        var ttsModelChanged = _currentType == BatchFileType.Subtitle && SyncTtsModelSelection();
 
         Sections.Clear();
 
@@ -2533,6 +2965,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                         ? CreateTranslatePromptField(translateMode)
                         : field));
             }
+            else if (definition.OpKey == MediaParameterValues.OpTts)
+            {
+                fields = new[] { CreateTtsModelField() }.Concat(fields);
+            }
 
             foreach (var field in fields)
             {
@@ -2541,9 +2977,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
                 ParamFieldViewModel fieldModel = field.Kind switch
                 {
-                    ParamFieldKind.Select => new SelectFieldViewModel(this, field.Key, Localize(field.LabelKey),
-                        isOverridden, field.Options, fieldValue,
-                        field.Key == "asrModel" ? GetAsrModelHint : null),
+                    ParamFieldKind.Select => CreateSelectField(field, isOverridden, fieldValue),
                     ParamFieldKind.Range => new RangeFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, field.Minimum, field.Maximum, EffectiveRange(field.Key)),
                     ParamFieldKind.Toggle => new ToggleFieldViewModel(this, field.Key, Localize(field.LabelKey),
@@ -2553,6 +2987,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     },
                     ParamFieldKind.Note => new NoteFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden),
+                    ParamFieldKind.Text => new PathFieldViewModel(this, field.Key, Localize(field.LabelKey),
+                        isOverridden, fieldValue, field.Key == "ttsVoice" ? PickTtsVoiceAsync : null)
+                    {
+                        Hint = field.HintKey is null ? null : Localize(field.HintKey)
+                    },
 
                     _ => new SegmentsFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, EffectiveSegments(file))
@@ -2570,7 +3009,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Sections.Add(section);
         }
 
-        if (asrModelChanged || translateModelChanged || translatePromptChanged)
+        if (asrModelChanged || translateModelChanged || translatePromptChanged || ttsModelChanged)
         {
             OnParamsEdited();
         }
@@ -2578,6 +3017,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             UpdateQueueHint();
         }
+    }
+
+    /// <summary>下拉字段：模型下拉用动态提示，其余字段优先用 schema 声明的静态提示文案。</summary>
+    private SelectFieldViewModel CreateSelectField(ParamFieldDef field, bool isOverridden, string value)
+    {
+        var model = new SelectFieldViewModel(this, field.Key, Localize(field.LabelKey), isOverridden,
+            field.Options, value, field.Key == "asrModel" ? GetAsrModelHint : null);
+
+        if (field.HintKey is not null && field.Key != "asrModel")
+        {
+            model.Hint = Localize(field.HintKey);
+        }
+
+        return model;
     }
 
     private ParamFieldDef CreateAsrModelField()
@@ -2592,6 +3045,63 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         return new("translateModel", "Param.ProcessingModel", ParamFieldKind.Select, options);
+    }
+
+    private ParamFieldDef CreateTtsModelField()
+    {
+        var options = GetInstalledTtsModelOptions();
+        if (options.Count == 0)
+        {
+            options = new[] { new ParamOption(string.Empty, "Param.TtsModelNone") };
+        }
+
+        return new ParamFieldDef("ttsModel", "Param.TtsModel", ParamFieldKind.Select, options);
+    }
+
+    private IReadOnlyList<ParamOption> GetInstalledTtsModelOptions()
+        => TtsModelLocator.Scan(_modelInstaller.ModelsRoot)
+            .Select(model => new ParamOption(model.Id, model.DisplayName))
+            .ToList();
+
+    private bool SyncTtsModelSelection()
+    {
+        if (_currentType != BatchFileType.Subtitle)
+        {
+            return false;
+        }
+
+        var options = GetInstalledTtsModelOptions();
+        if (options.Count == 0)
+        {
+            return false;
+        }
+
+        var current = EffectiveValue("ttsModel");
+        var target = options.FirstOrDefault(option =>
+                         string.Equals(option.Value, current, StringComparison.Ordinal))
+                     ?? options[0];
+
+        if (string.Equals(current, target.Value, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (IsFileMode && ActiveFile is not null && ActiveFile.Overrides.Has("ttsModel"))
+        {
+            ActiveFile.Overrides.Values["ttsModel"] = target.Value;
+        }
+        else
+        {
+            _groupParams[_currentType].Values["ttsModel"] = target.Value;
+        }
+
+        return true;
+    }
+
+    private async Task<string?> PickTtsVoiceAsync(CancellationToken cancellationToken)
+    {
+        var files = await _dialogs.PickOpenFilesAsync(Localize("Param.VoicePick"), cancellationToken);
+        return files.FirstOrDefault();
     }
 
     private ParamFieldDef CreateTranslatePromptField(string translateMode)
@@ -3062,7 +3572,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
         _localizer.LanguageChanged -= OnLanguageChanged;
+        _ttsHost.StatusChanged -= OnTtsServiceStatusChanged;
         _timer.Dispose();
         _toastCts?.Cancel();
         _toastCts?.Dispose();

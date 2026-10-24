@@ -63,6 +63,9 @@ public partial class App : Application
             window.DataContext = _provider.GetRequiredService<MainViewModel>();
 
             desktop.MainWindow = window;
+
+            // 释放单例资源（含常驻的 TTS server 进程），避免退出后残留子进程。
+            desktop.Exit += (_, _) => _provider?.Dispose();
         }
 
         base.OnFrameworkInitializationCompleted();

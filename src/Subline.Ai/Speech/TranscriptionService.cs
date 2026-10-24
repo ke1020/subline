@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Text;
 using Subline.Core;
+using Subline.Core.Diagnostics;
 
 namespace Subline.Ai.Speech;
 
@@ -51,12 +53,22 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
             throw new FileNotFoundException("未找到 ffmpeg，无法解码音频。", request.FfmpegPath ?? string.Empty);
         }
 
+        var trace = request.Trace;
+        var stopwatch = Stopwatch.StartNew();
+
+        trace?.Section("语音识别");
+        trace?.Write($"源文件：{request.SourcePath}");
+        trace?.Write($"模型：{request.ModelId} · 目录：{request.ModelDirectory}");
+        trace?.Write($"语言：{request.Language} · VAD：{request.UseVad} · 语音增强：{request.EnhanceSpeech}"
+            + $" · 每行字数上限：{request.MaxCharsPerLine} · 标点写入正文：{request.PunctuationWriteToText}");
+
         var decodeProgress = new Progress<double>(value => progress?.Report(value * 28));
         var audio = await FfmpegPcmDecoder.DecodeAsync(request.SourcePath, request.FfmpegPath,
-            decodeProgress, cancellationToken).ConfigureAwait(false);
+            decodeProgress, cancellationToken, trace).ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(30);
+        trace?.Write($"音频就绪：{audio.Duration}（解码累计 {stopwatch.Elapsed.TotalSeconds:0.00}s）");
 
         if (request.EnhanceSpeech)
         {
@@ -67,6 +79,7 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
                 .ConfigureAwait(false);
             audio = new DecodedAudio(enhanced.Samples, enhanced.SampleRate);
             progress?.Report(38);
+            trace?.Write($"语音增强完成（累计 {stopwatch.Elapsed.TotalSeconds:0.00}s）");
         }
 
         var (segmenter, vadMode) = SpeechSegmenterFactory.Create(request.UseVad);
@@ -87,9 +100,11 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
         }
 
         progress?.Report(40);
+        trace?.Write($"分段：{vadMode} · {ranges.Count} 段（累计 {stopwatch.Elapsed.TotalSeconds:0.00}s）");
 
         var engine = GetEngine(request.ModelDirectory, request.ModelId, request.Language);
         var recognized = new List<RecognizedSegment>(ranges.Count);
+        var recognizeStarted = stopwatch.Elapsed;
 
         for (var i = 0; i < ranges.Count; i++)
         {
@@ -106,7 +121,11 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
             var slice = new float[length];
             Array.Copy(audio.Samples, offset, slice, 0, length);
 
+            var segmentStarted = stopwatch.Elapsed;
             var text = engine.Recognize(slice, audio.SampleRate);
+            trace?.Write($"[{i + 1}/{ranges.Count}] {range.StartSeconds:0.00}-{range.EndSeconds:0.00}s"
+                + $" ({(stopwatch.Elapsed - segmentStarted).TotalMilliseconds:0}ms) {text}");
+
             if (!string.IsNullOrWhiteSpace(text))
             {
                 recognized.Add(new RecognizedSegment(range.StartSeconds, range.EndSeconds, text));
@@ -116,6 +135,8 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
         }
 
         progress?.Report(90);
+        trace?.Write($"识别完成：{recognized.Count} 条有效片段"
+            + $"（识别耗时 {(stopwatch.Elapsed - recognizeStarted).TotalSeconds:0.00}s）");
 
         var punctuation = request.Punctuation ?? ResolvePunctuationSource(request.ModelId);
         var restored = punctuation switch
@@ -127,6 +148,8 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
             _ => recognized
         };
 
+        trace?.Write($"标点来源：{punctuation}");
+
         var cues = SubtitleWriter.BuildCues(restored, request.MaxCharsPerLine, request.Language);
         Directory.CreateDirectory(request.OutputDirectory);
 
@@ -137,6 +160,7 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
         await SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, cancellationToken).ConfigureAwait(false);
 
         progress?.Report(100);
+        trace?.Write($"字幕已写出：{subtitlePath}（{cues.Count} 条，总计 {stopwatch.Elapsed.TotalSeconds:0.00}s）");
 
         return new TranscriptionResult(subtitlePath, textPath, cues.Count, audio.Duration, vadMode, cues);
     }

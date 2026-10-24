@@ -17,6 +17,23 @@
         WindowStartupLocation="CenterScreen">
 
     <Window.DataTemplates>
+        <DataTemplate DataType="{x:Type vm:PathFieldViewModel}" x:DataType="vm:PathFieldViewModel">
+            <StackPanel Margin="0,0,0,9" IsVisible="{Binding IsVisible}">
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
+                    <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
+                               ToolTip.Tip="{Binding Hint}" />
+                    <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
+                </StackPanel>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                    <TextBox Classes="param" Text="{Binding Text, Mode=TwoWay}" FontSize="10.5"
+                             ToolTip.Tip="{Binding Hint}" />
+                    <Button Grid.Column="1" Classes="btn sm" IsVisible="{Binding CanBrowse}"
+                            Content="{DynamicResource L.Pref.Video.Browse}"
+                            Command="{Binding BrowseCommand}" />
+                </Grid>
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate DataType="{x:Type vm:SelectFieldViewModel}" x:DataType="vm:SelectFieldViewModel">
             <StackPanel Margin="0,0,0,9" IsVisible="{Binding IsVisible}">
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
@@ -669,8 +686,13 @@
                     </Button>
                 </StackPanel>
 
-                <TextBlock Grid.Column="2" Classes="mono" Text="GPU 6.2 / 8.0 GB" FontSize="10.5"
-                           Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                            ToolTip.Tip="{Binding TtsServiceStatusText}">
+                    <Ellipse Width="6" Height="6" Fill="{Binding TtsServiceDotBrush}" VerticalAlignment="Center" />
+                    <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="10.5"
+                               MaxWidth="280" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                </StackPanel>
                 <Border Grid.Column="3" Width="1" Height="16" Background="{DynamicResource BorderBrush}" Margin="14,0" />
                 <TextBlock Grid.Column="4" Classes="mono" Text="ffmpeg 6.1 · CUDA 12.4" FontSize="10.5"
                            Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
@@ -982,6 +1004,44 @@
                                         </Grid>
                                         <TextBlock Text="{Binding OutputDirectoryEffectiveText}" FontSize="10.5"
                                                    Classes="dim2" TextWrapping="Wrap" />
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="6" Margin="0,18,0,0">
+                                        <TextBlock Text="{DynamicResource L.Pref.Tts.Title}" FontSize="12"
+                                                   FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource L.Pref.Tts.Hint}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                            <TextBox Text="{Binding TtsExecutablePathText, Mode=TwoWay}"
+                                                     PlaceholderText="{DynamicResource L.Pref.Tts.Placeholder}"
+                                                     AutomationProperties.Name="TtsExecutablePath" />
+                                            <Button Grid.Column="1" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.Video.Browse}"
+                                                    Command="{Binding BrowseTtsExecutableCommand}" />
+                                            <Button Grid.Column="2" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.Tts.Reset}"
+                                                    Command="{Binding ResetTtsExecutableCommand}" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,6,0,0">
+                                            <StackPanel Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <Ellipse Width="6" Height="6" Fill="{Binding TtsServiceDotBrush}"
+                                                         VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding TtsServiceStatusText}" FontSize="10.5"
+                                                           Classes="dim2" TextTrimming="CharacterEllipsis"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                                                <Button Classes="btn sm"
+                                                        Content="{DynamicResource L.Pref.Tts.Start}"
+                                                        Command="{Binding StartTtsServiceCommand}"
+                                                        IsEnabled="{Binding CanStartTtsService}" />
+                                                <Button Classes="btn sm"
+                                                        Content="{DynamicResource L.Pref.Tts.Stop}"
+                                                        Command="{Binding StopTtsServiceCommand}"
+                                                        IsEnabled="{Binding CanStopTtsService}" />
+                                            </StackPanel>
+                                        </Grid>
                                     </StackPanel>
 
                                     <TextBlock Text="{DynamicResource L.Settings.Language}" FontSize="12"

@@ -1,7 +1,9 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Subline.Ai.Speech;
 using Subline.Core;
+using Subline.Core.Diagnostics;
 
 namespace Subline.Ai.Subtitles;
 
@@ -55,11 +57,22 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
         cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(5);
 
+        var trace = request.Trace;
+        var stopwatch = Stopwatch.StartNew();
+
+        trace?.Section("字幕纠错 / 翻译");
+        trace?.Write($"源文件：{request.SourcePath}");
+        trace?.Write($"模式：{request.Mode} · 目标语言：{request.TargetLanguage} · 模型："
+            + (string.IsNullOrWhiteSpace(request.ProfileId) ? "(默认)" : request.ProfileId));
+        trace?.Write($"字幕条数：{sourceCues.Count} · system 提示词：{ResolvePrompt(request).Length} 字符");
+
         var batches = BuildBatches(sourceCues);
         var debug = request.DebugMode ? new StringBuilder() : null;
         var texts = new string[sourceCues.Count];
         var changed = 0;
         var reverted = 0;
+
+        trace?.Write($"分批：{batches.Count} 批（单批上限 {BatchCharBudget} 字符 / {BatchCueBudget} 条）");
 
         for (var index = 0; index < batches.Count; index++)
         {
@@ -73,6 +86,7 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
             {
                 reverted += lines.Length;
                 Array.Copy(lines, 0, texts, start, lines.Length);
+                trace?.Write($"第 {index + 1} 批行数对不齐，整批回退原文（{lines.Length} 条）");
             }
             else
             {
@@ -100,6 +114,15 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
 
         var result = await WriteAsync(request, outputCues, changed, debugPath, cancellationToken)
             .ConfigureAwait(false);
+
+        trace?.Write($"完成：{outputCues.Length} 条 · 改写 {changed} 条 · 回退 {reverted} 条"
+            + $" · 耗时 {stopwatch.Elapsed.TotalSeconds:0.00}s");
+        trace?.Write($"字幕已写出：{result.SubtitlePath}");
+
+        if (debugPath is not null)
+        {
+            trace?.Write($"提示词与原始返回：{debugPath}");
+        }
 
         progress?.Report(100);
         return result with { RevertedCount = reverted, BatchCount = batches.Count };
@@ -143,27 +166,39 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
     private async Task<string[]?> CorrectBatchAsync(SubtitleCorrectionRequest request, string[] lines,
         StringBuilder? debug, int batchNumber, int batchCount, CancellationToken cancellationToken)
     {
+        var trace = request.Trace;
+
         for (var attempt = 0; attempt <= MaxAlignRetries; attempt++)
         {
             var llmRequest = new LlmRequest(
                 BuildUserPrompt(request, lines, strict: attempt > 0),
                 ResolvePrompt(request));
 
+            var stopwatch = Stopwatch.StartNew();
             var response = string.IsNullOrWhiteSpace(request.ProfileId)
                 ? await _llm.CompleteAsync(llmRequest, cancellationToken).ConfigureAwait(false)
                 : await _llm.CompleteAsync(llmRequest, request.ProfileId, cancellationToken)
                     .ConfigureAwait(false);
+            stopwatch.Stop();
 
             debug?.Append("\n===== batch ").Append(batchNumber).Append('/').Append(batchCount)
                 .Append(" · attempt ").Append(attempt + 1).Append(" =====\n");
             debug?.Append("--- user prompt ---\n").Append(llmRequest.UserPrompt).Append('\n');
             debug?.Append("--- raw response ---\n").Append(response.Content).Append('\n');
 
+            trace?.Write($"batch {batchNumber}/{batchCount} · attempt {attempt + 1} · {lines.Length} 行"
+                + $" · 请求 {llmRequest.UserPrompt.Length} 字符 · 返回 {response.Content.Length} 字符"
+                + $" · {stopwatch.Elapsed.TotalSeconds:0.00}s");
+            trace?.Write("--- user prompt ---\n" + llmRequest.UserPrompt);
+            trace?.Write("--- raw response ---\n" + response.Content);
+
             var parsed = TryParseTexts(response.Content, lines.Length);
             if (parsed is not null)
             {
                 return parsed;
             }
+
+            trace?.Write($"batch {batchNumber}/{batchCount} 解析结果与输入行数（{lines.Length}）不一致");
         }
 
         return null;
@@ -193,8 +228,13 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
 
         if (strict)
         {
-            builder.Append("请严格输出 ").Append(lines.Count)
-                .Append(" 行，每行对应一条字幕，不要增删行、不要合并或拆分行。\n\n");
+            builder.Append("上一次输出的行数与输入不一致。请严格输出 ").Append(lines.Count)
+                .Append(" 行：一行对应一条字幕，不要合并、拆分，不要输出序号、空行或任何说明。\n\n");
+        }
+        else
+        {
+            builder.Append("输入共 ").Append(lines.Count).Append(" 行，输出必须为 ")
+                .Append(lines.Count).Append(" 行。\n\n");
         }
 
         foreach (var line in lines)
