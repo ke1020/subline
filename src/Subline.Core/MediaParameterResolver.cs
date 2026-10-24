@@ -139,11 +139,7 @@ public static class MediaParameterResolver
             ? Math.Clamp(parsed, 50, 150)
             : 100;
 
-        return new TtsSettings(
-            Value(group, overrides, "ttsModel").Trim(),
-            Value(group, overrides, "ttsVoice").Trim(),
-            speed,
-            alignMode);
+        return new TtsSettings(speed, alignMode);
     }
 
     public static VideoTranscodeSettings ResolveVideo(ParameterSet group, FileOverrides? overrides)

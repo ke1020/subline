@@ -16,7 +16,6 @@ public sealed record TtsModelInfo(
 public sealed record TtsRequest(
     string SourcePath,
     string OutputDirectory,
-    string ExecutablePath,
     TtsModelInfo Model,
     string VoicePath,
     double SpeedRatio,

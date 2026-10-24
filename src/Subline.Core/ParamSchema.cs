@@ -127,7 +127,8 @@ public static class ParamSchema
             ("Español", "Español"), ("Français", "Français"), ("Deutsch", "Deutsch")));
 
     private static readonly ParamSectionDef TtsSection = new("tts", "Param.Tts",
-        new ParamFieldDef("ttsVoice", "Param.Voice", ParamFieldKind.Text, hintKey: "Param.VoiceHint"),
+        // 模型、参考音色与引擎路径属于全局配置，统一在首选项 → 通用 → 配音引擎中维护。
+        new ParamFieldDef("ttsEngineNote", "Param.TtsEngineNote", ParamFieldKind.Note),
         new ParamFieldDef("speed", "Param.Speed", ParamFieldKind.Range, minimum: 50, maximum: 150),
         new ParamFieldDef("alignMode", "Param.AlignMode", ParamFieldKind.Select,
             new[]

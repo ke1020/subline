@@ -62,6 +62,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private BatchFileType _currentType = BatchFileType.Video;
     private bool _syncingSelection;
     private bool _syncingCheckAll;
+    private bool _syncingTtsModel;
     private bool _ttsServiceBusy;
     private bool _disposed;
 
@@ -163,6 +164,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _ttsExecutablePathText = string.Empty;
 
     [ObservableProperty]
+    private string _ttsVoicePathText = string.Empty;
+
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedTtsModelOption;
+
+    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OutputDirectoryEffectiveText))]
     private string _outputDirectoryText = string.Empty;
 
@@ -228,6 +235,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ffprobePathText = settings.Current.FfprobePath ?? string.Empty;
         _modelsRootText = settings.Current.ModelsRoot ?? string.Empty;
         _ttsExecutablePathText = settings.Current.TtsExecutablePath ?? string.Empty;
+        _ttsVoicePathText = settings.Current.TtsVoicePath ?? string.Empty;
         _outputDirectoryText = settings.Current.OutputDirectory ?? string.Empty;
         _proxyEnabled = settings.Current.ProxyEnabled;
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
@@ -264,6 +272,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Filter = "all";
 
         SyncPunctuationModel();
+        SyncTtsModelOptions();
         RebuildGroups();
         BuildInspector();
         NotifyCounts();
@@ -278,6 +287,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<LanguageOptionViewModel> LanguageOptions { get; } = new();
 
     public ObservableCollection<PreferencesTabViewModel> PreferencesTabs { get; } = new();
+
+    /// <summary>首选项中可选的配音模型（models 目录扫描结果）。</summary>
+    public ObservableCollection<ParamOptionViewModel> TtsModelOptions { get; } = new();
 
     public ModelsViewModel Models { get; }
 
@@ -1334,6 +1346,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ApplyProxySettings();
         SyncLanguageOptions();
         SyncPreferencesTabs();
+        SyncTtsModelOptions();
         IsPreferencesOpen = true;
     }
 
@@ -1599,6 +1612,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         Models.Reload();
         SyncPunctuationModel();
+        SyncTtsModelOptions();
         SyncAsrModelSelection();
         SyncTranslateModelSelection();
         BuildInspector();
@@ -1612,6 +1626,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         SyncPunctuationModel();
+        SyncTtsModelOptions();
         SyncAsrModelSelection();
         SyncTranslateModelSelection();
         BuildInspector();
@@ -1693,7 +1708,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsTtsServiceStarting => _ttsServiceBusy;
 
-    public bool CanStartTtsService => !_ttsServiceBusy && !_ttsHost.Status.IsRunning;
+    /// <summary>运行中的服务是否已经是当前配置（模型 + 参考音色）；不一致时需要重启。</summary>
+    private bool IsTtsServiceCurrent
+    {
+        get
+        {
+            var status = _ttsHost.Status;
+            if (!status.IsRunning)
+            {
+                return false;
+            }
+
+            var model = ResolveTtsModel();
+            var voice = ResolveTtsVoice();
+            return model is not null && voice is not null
+                   && string.Equals(status.ModelPath, model.ModelPath, StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(status.VoicePath, voice, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public bool CanStartTtsService => !_ttsServiceBusy && !IsTtsServiceCurrent;
 
     public bool CanStopTtsService => !_ttsServiceBusy && _ttsHost.Status.IsRunning;
 
@@ -1719,7 +1753,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var host = Uri.TryCreate(status.BaseUrl, UriKind.Absolute, out var uri)
                 ? uri.Authority
                 : status.BaseUrl ?? string.Empty;
-            return Localize("Tts.Status.Running", status.ModelFileName ?? status.ModelDisplayName ?? string.Empty, host);
+            var text = Localize("Tts.Status.Running",
+                status.ModelFileName ?? status.ModelDisplayName ?? string.Empty, host);
+            return IsTtsServiceCurrent ? text : text + Localize("Tts.Status.Stale");
         }
     }
 
@@ -1727,7 +1763,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [RelayCommand]
     private async Task StartTtsServiceAsync(CancellationToken cancellationToken)
     {
-        if (_ttsServiceBusy || _ttsHost.Status.IsRunning)
+        if (_ttsServiceBusy || IsTtsServiceCurrent)
         {
             return;
         }
@@ -1739,15 +1775,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var model = TtsModelLocator.Find(_modelInstaller.ModelsRoot, EffectiveValue("ttsModel"));
+        var model = ResolveTtsModel();
         if (model is null)
         {
             ShowToast(Localize("Toast.TtsModelMissing"));
             return;
         }
 
-        var voice = EffectiveValue("ttsVoice").Trim();
-        if (voice.Length == 0 || !File.Exists(voice))
+        var voice = ResolveTtsVoice();
+        if (voice is null)
         {
             ShowToast(Localize("Toast.TtsVoiceMissing"));
             return;
@@ -1759,7 +1795,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         try
         {
             await _ttsHost
-                .EnsureAsync(executable, model, Path.GetFullPath(voice), trace: null, cancellationToken)
+                .EnsureAsync(executable, model, voice, trace: null, cancellationToken)
                 .ConfigureAwait(true);
             ShowToast(Localize("Toast.TtsServiceStarted", model.DisplayName));
         }
@@ -1812,6 +1848,98 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         _dispatcher.Post(NotifyTtsService);
+    }
+
+    /// <summary>重新扫描 models 目录，刷新首选项里的配音模型下拉项。</summary>
+    private void SyncTtsModelOptions()
+    {
+        var models = TtsModelLocator.Scan(_modelInstaller.ModelsRoot);
+        var previous = _settings.Current.TtsModelId;
+
+        TtsModelOptions.Clear();
+        foreach (var model in models)
+        {
+            TtsModelOptions.Add(new ParamOptionViewModel(model.Id, model.DisplayName));
+        }
+
+        if (TtsModelOptions.Count == 0)
+        {
+            TtsModelOptions.Add(new ParamOptionViewModel(string.Empty, Localize("Param.TtsModelNone")));
+        }
+
+        var target = TtsModelOptions.FirstOrDefault(option =>
+                         option.Value.Length > 0 && string.Equals(option.Value, previous, StringComparison.Ordinal))
+                     ?? TtsModelOptions[0];
+
+        _syncingTtsModel = true;
+        SelectedTtsModelOption = target;
+        _syncingTtsModel = false;
+
+        if (!string.Equals(_settings.Current.TtsModelId, target.Value, StringComparison.Ordinal))
+        {
+            _settings.Current.TtsModelId = target.Value;
+            _settings.Save();
+        }
+
+        NotifyTtsService();
+    }
+
+    partial void OnSelectedTtsModelOptionChanged(ParamOptionViewModel? value)
+    {
+        if (_syncingTtsModel || value is null)
+        {
+            return;
+        }
+
+        if (string.Equals(_settings.Current.TtsModelId, value.Value, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _settings.Current.TtsModelId = value.Value;
+        _settings.Save();
+        NotifyTtsService();
+    }
+
+    [RelayCommand]
+    private async Task BrowseTtsVoiceAsync(CancellationToken cancellationToken)
+    {
+        var files = await _dialogs.PickOpenFilesAsync(Localize("Param.VoicePick"), cancellationToken);
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        TtsVoicePathText = files[0];
+    }
+
+    [RelayCommand]
+    private void ResetTtsVoice() => TtsVoicePathText = string.Empty;
+
+    partial void OnTtsVoicePathTextChanged(string value) => PersistTtsVoice();
+
+    private void PersistTtsVoice()
+    {
+        var path = NormalizePath(TtsVoicePathText);
+        if (string.Equals(_settings.Current.TtsVoicePath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _settings.Current.TtsVoicePath = path;
+        _settings.Save();
+        NotifyTtsService();
+    }
+
+    /// <summary>首选项中配置的配音模型；未配置时回退到扫描到的第一个。</summary>
+    private TtsModelInfo? ResolveTtsModel()
+        => TtsModelLocator.Find(_modelInstaller.ModelsRoot, _settings.Current.TtsModelId);
+
+    /// <summary>首选项中配置的参考音色；文件不存在时返回 null。</summary>
+    private string? ResolveTtsVoice()
+    {
+        var voice = NormalizePath(_settings.Current.TtsVoicePath);
+        return voice is not null && File.Exists(voice) ? voice : null;
     }
 
     private void NotifyTtsService()
@@ -2377,26 +2505,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             throw new FileNotFoundException(Localize("Toast.TtsSourceMissing"), sourcePath);
         }
 
-        var executable = ResolveTtsExecutable();
-        if (executable is null)
-        {
-            throw new InvalidOperationException(Localize("Toast.TtsExeMissing"));
-        }
-
-        var model = TtsModelLocator.Find(_modelInstaller.ModelsRoot, settings.ModelId);
+        var model = ResolveTtsModel();
         if (model is null)
         {
             throw new InvalidOperationException(Localize("Toast.TtsModelMissing"));
         }
 
-        if (!settings.HasVoice)
+        var voicePath = ResolveTtsVoice();
+        if (voicePath is null)
         {
             throw new InvalidOperationException(Localize("Toast.TtsVoiceMissing"));
         }
 
-        if (!File.Exists(settings.VoicePath))
+        // 服务生命周期由用户在首选项手动管理：未启动或配置已变更时直接失败，不自动拉起。
+        if (!IsTtsServiceCurrent)
         {
-            throw new FileNotFoundException(Localize("Toast.TtsVoiceMissing"), settings.VoicePath);
+            throw new InvalidOperationException(_ttsHost.Status.IsRunning
+                ? Localize("Toast.TtsServiceStale")
+                : Localize("Toast.TtsServiceNotRunning"));
         }
 
         // 输出目录跟任务源文件走；当配音输入是翻译产物时，避免为翻译副本再建一个目录。
@@ -2409,16 +2535,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var request = new TtsRequest(
             Path.GetFullPath(sourcePath),
             outputDirectory,
-            executable,
             model,
-            Path.GetFullPath(settings.VoicePath),
+            voicePath,
             settings.SpeedRatio,
             settings.AlignMode,
             toolchain?.FfmpegPath,
             trace);
 
         task.AddLog(Localize("TaskLog.TtsRequest", model.DisplayName,
-            Path.GetFileName(settings.VoicePath)));
+            Path.GetFileName(voicePath)));
 
         var progress = new Progress<double>(value => ApplyStepProgress(task, stepIndex, value));
         var result = await _tts.SynthesizeAsync(request, progress, cancellationToken).ConfigureAwait(true);
@@ -2922,7 +3047,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             MediaParameterValues.TranslateModeProofreadTranslate, StringComparison.Ordinal);
         var translatePromptChanged = _currentType == BatchFileType.Subtitle
                                      && SyncTranslatePromptSelection(translateMode);
-        var ttsModelChanged = _currentType == BatchFileType.Subtitle && SyncTtsModelSelection();
 
         Sections.Clear();
 
@@ -2967,7 +3091,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
             else if (definition.OpKey == MediaParameterValues.OpTts)
             {
-                fields = new[] { CreateTtsModelField() }.Concat(fields);
+                // 模型与参考音色属全局引擎配置，已移至首选项，配音面板只保留语速与对齐策略。
             }
 
             foreach (var field in fields)
@@ -2988,7 +3112,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     ParamFieldKind.Note => new NoteFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden),
                     ParamFieldKind.Text => new PathFieldViewModel(this, field.Key, Localize(field.LabelKey),
-                        isOverridden, fieldValue, field.Key == "ttsVoice" ? PickTtsVoiceAsync : null)
+                        isOverridden, fieldValue)
                     {
                         Hint = field.HintKey is null ? null : Localize(field.HintKey)
                     },
@@ -3009,7 +3133,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Sections.Add(section);
         }
 
-        if (asrModelChanged || translateModelChanged || translatePromptChanged || ttsModelChanged)
+        if (asrModelChanged || translateModelChanged || translatePromptChanged)
         {
             OnParamsEdited();
         }
@@ -3045,63 +3169,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         return new("translateModel", "Param.ProcessingModel", ParamFieldKind.Select, options);
-    }
-
-    private ParamFieldDef CreateTtsModelField()
-    {
-        var options = GetInstalledTtsModelOptions();
-        if (options.Count == 0)
-        {
-            options = new[] { new ParamOption(string.Empty, "Param.TtsModelNone") };
-        }
-
-        return new ParamFieldDef("ttsModel", "Param.TtsModel", ParamFieldKind.Select, options);
-    }
-
-    private IReadOnlyList<ParamOption> GetInstalledTtsModelOptions()
-        => TtsModelLocator.Scan(_modelInstaller.ModelsRoot)
-            .Select(model => new ParamOption(model.Id, model.DisplayName))
-            .ToList();
-
-    private bool SyncTtsModelSelection()
-    {
-        if (_currentType != BatchFileType.Subtitle)
-        {
-            return false;
-        }
-
-        var options = GetInstalledTtsModelOptions();
-        if (options.Count == 0)
-        {
-            return false;
-        }
-
-        var current = EffectiveValue("ttsModel");
-        var target = options.FirstOrDefault(option =>
-                         string.Equals(option.Value, current, StringComparison.Ordinal))
-                     ?? options[0];
-
-        if (string.Equals(current, target.Value, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (IsFileMode && ActiveFile is not null && ActiveFile.Overrides.Has("ttsModel"))
-        {
-            ActiveFile.Overrides.Values["ttsModel"] = target.Value;
-        }
-        else
-        {
-            _groupParams[_currentType].Values["ttsModel"] = target.Value;
-        }
-
-        return true;
-    }
-
-    private async Task<string?> PickTtsVoiceAsync(CancellationToken cancellationToken)
-    {
-        var files = await _dialogs.PickOpenFilesAsync(Localize("Param.VoicePick"), cancellationToken);
-        return files.FirstOrDefault();
     }
 
     private ParamFieldDef CreateTranslatePromptField(string translateMode)

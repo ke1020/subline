@@ -13,15 +13,13 @@ public enum TtsAlignMode
     Audio
 }
 
-/// <summary>「配音」参数节的解析结果。</summary>
+/// <summary>
+/// 「配音」参数节的解析结果。模型与参考音色属于引擎配置，统一在首选项 → 通用 → 配音引擎中设置。
+/// </summary>
 public sealed record TtsSettings(
-    string ModelId,
-    string VoicePath,
     int SpeedPercent,
     TtsAlignMode AlignMode)
 {
     /// <summary>语速倍率，用于 ffmpeg atempo。</summary>
     public double SpeedRatio => Math.Clamp(SpeedPercent / 100d, 0.5, 1.5);
-
-    public bool HasVoice => !string.IsNullOrWhiteSpace(VoicePath);
 }

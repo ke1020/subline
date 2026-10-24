@@ -15,6 +15,12 @@ public sealed class AppSettings
     /// <summary>crispasr 可执行文件路径；留空时按应用目录 tools/crispasr 与 PATH 查找。</summary>
     public string? TtsExecutablePath { get; set; }
 
+    /// <summary>配音模型目录名（<c>models/</c> 下的子目录）；留空时取扫描到的第一个模型。</summary>
+    public string? TtsModelId { get; set; }
+
+    /// <summary>参考音色文件路径（.wav 或 .gguf 音色包）；配音服务启动时加载。</summary>
+    public string? TtsVoicePath { get; set; }
+
     /// <summary>全局输出目录根；留空表示应用根目录下的 <c>output</c>。</summary>
     public string? OutputDirectory { get; set; }
 

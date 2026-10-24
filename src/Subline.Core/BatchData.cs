@@ -86,8 +86,6 @@ public static class BatchData
 
         Set(subtitle, "translateMode", MediaParameterValues.TranslateModeProofread);
         Set(subtitle, "translateTarget", "English");
-        Set(subtitle, "ttsModel", "CosyVoice2-0.5B");
-        Set(subtitle, "voice", "女声 · 温柔叙述");
         Set(subtitle, "speed", "100");
         Set(subtitle, "alignMode", "混合模式（音频驱动 + 漂移 ≤15%）");
         Set(subtitle, "bgm", "开启（-12 dB）");

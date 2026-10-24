@@ -57,7 +57,7 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 ## 3. 设计决策
 
 1. **默认去掉可听的 AI 声明前缀**：固定追加 `--no-spoken-disclaimer` + `--accept-marking-responsibility`；**保留水印与 C2PA**（不加 `--no-watermark`），标记责任由使用方承担。
-2. **server 常驻优先**：一个（后端 + 模型 + 音色）组合启动一个进程，按端口复用；音色由启动参数 `--voice` 固定，切换音色才重启（同一任务只用一个音色，重启成本可接受）。
+2. **server 常驻 + 手动启停**：一个（后端 + 模型 + 音色）组合启动一个进程；服务由用户在首选项手动启动/停止，配音任务只复用已就绪的会话。音色由启动参数 `--voice` 固定，切换音色后需手动停止并重启。
 3. **逐条合成**：每条字幕一次请求，得到独立时长，便于对齐与失败重试；进度按条上报。
 4. **对齐用后处理实现**：`indextts` / `voxcpm2` 不支持语速参数，统一用 ffmpeg `atempo` 变速。
 5. **模型扫描而非下载清单**：直接扫描 `models/<目录>/*.gguf` 推断后端，避免给模型管理引入"无下载源"条目。
@@ -68,8 +68,8 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 ### T1 Core 契约（已完成）
 
 - [x] 新增 `Subline.Core/TtsSettings.cs`：`TtsAlignMode`（`Hybrid` / `Subtitle` / `Audio`）+ `TtsSettings`。
-- [x] `MediaParameterResolver.ResolveTts` 解析 `ttsModel` / `ttsVoice` / `speed` / `alignMode`。
-- [x] `ParamSchema.TtsSection` 改为真实字段：模型、音色路径、语速、对齐策略；移除 `bgm`。
+- [x] `MediaParameterResolver.ResolveTts` 只解析任务级参数 `speed` / `alignMode`；模型与参考音色属全局引擎配置。
+- [x] `ParamSchema.TtsSection` 保留语速、对齐策略与一行「音色与模型见首选项」的说明；移除 `bgm`。
 
 ### T2 Ai TTS 服务（已完成）
 
@@ -82,10 +82,10 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 
 ### T3 App 集成（已完成）
 
-- [x] `AppSettings.TtsExecutablePath`；首选项「通用」页增加路径输入与浏览。
+- [x] `AppSettings.TtsExecutablePath` / `TtsModelId` / `TtsVoicePath`；首选项「通用」页统一配置引擎路径、模型下拉与参考音色选择。
 - [x] `RunTtsAsync` 替代 `Toast.TtsNotAvailable`；步骤进度、日志、调试日志、`FinishedAt` 正常。
-- [x] 参数面板动态字段：`ttsModel` 取已扫描模型、`ttsVoice` 支持选择文件。
-- [x] 缺失可执行文件 / 模型 / 音色时给出可读错误，不启动任务。
+- [x] 服务生命周期手动管理：首选项内「启动服务 / 停止」+ 状态点（未启动 / 启动中 / 运行中 / 配置已变更需重启）。
+- [x] 配音任务不再自动拉起或重启服务：未运行或配置与运行中会话不一致时报错，并提示去首选项启动。
 
 ### T4 文案与规范（已完成）
 

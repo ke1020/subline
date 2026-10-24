@@ -79,9 +79,23 @@ public sealed class TtsSynthesisService : ITtsService
         trace?.Write($"变速工具：{(canTempo ? ffmpeg! : "不可用（全部按音频驱动回写时间轴）")}");
 
         var stopwatch = Stopwatch.StartNew();
-        var session = await _host
-            .EnsureAsync(request.ExecutablePath, request.Model, request.VoicePath, trace, cancellationToken)
-            .ConfigureAwait(false);
+
+        // 服务生命周期由用户在首选项手动管理：配置与运行中的会话不一致时报错，而不是悄悄重启。
+        var status = _host.Status;
+        var session = _host.Session;
+        if (!status.IsRunning || session is null)
+        {
+            throw new InvalidOperationException(
+                "配音服务未运行：请先在首选项 → 通用 → 配音引擎中点击「启动服务」。");
+        }
+
+        if (!string.Equals(status.ModelPath, request.Model.ModelPath, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(status.VoicePath, request.VoicePath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "参考音色或配音模型已变更：请先在首选项停止并重新启动配音服务。");
+        }
+
         var voiceName = Path.GetFileNameWithoutExtension(request.VoicePath);
 
         var bases = new List<string?>(cues.Count);

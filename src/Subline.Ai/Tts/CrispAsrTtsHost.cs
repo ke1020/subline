@@ -17,11 +17,12 @@ public sealed record TtsServiceStatus(
     string? BaseUrl,
     string? ModelDisplayName,
     string? ModelFileName,
+    string? ModelPath,
     string? VoicePath,
     DateTimeOffset StartedAt)
 {
     public static TtsServiceStatus Stopped { get; } =
-        new(false, null, null, null, null, DateTimeOffset.MinValue);
+        new(false, null, null, null, null, null, DateTimeOffset.MinValue);
 }
 
 public interface ICrispAsrTtsHost : IDisposable
@@ -35,6 +36,9 @@ public interface ICrispAsrTtsHost : IDisposable
 
     /// <summary>当前常驻服务的状态；未启动时为 <see cref="TtsServiceStatus.Stopped"/>。</summary>
     TtsServiceStatus Status { get; }
+
+    /// <summary>已就绪的会话；服务未运行时为 null。合成前必须自行确认服务已启动。</summary>
+    TtsSession? Session { get; }
 
     /// <summary>状态变化（启动完成、停止、进程退出）时触发，可能在后台线程。</summary>
     event EventHandler? StatusChanged;
@@ -70,6 +74,8 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
     }
 
     public TtsServiceStatus Status => _status;
+
+    public TtsSession? Session => _session;
 
     public event EventHandler? StatusChanged;
 
@@ -194,7 +200,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
             _session = new TtsSession(baseUrl, key);
             process.Exited += (_, _) => HandleProcessExit(process);
             SetStatus(new TtsServiceStatus(true, baseUrl, model.DisplayName,
-                Path.GetFileName(model.ModelPath), voicePath, DateTimeOffset.Now));
+                Path.GetFileName(model.ModelPath), model.ModelPath, voicePath, DateTimeOffset.Now));
             return _session;
         }
         finally

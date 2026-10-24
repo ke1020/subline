@@ -1022,6 +1022,32 @@
                                                     Content="{DynamicResource L.Pref.Tts.Reset}"
                                                     Command="{Binding ResetTtsExecutableCommand}" />
                                         </Grid>
+                                        <TextBlock Text="{DynamicResource L.Param.TtsModel}" FontSize="10.5"
+                                                   Classes="dim2" Margin="0,6,0,0" />
+                                        <ComboBox Classes="param" ItemsSource="{Binding TtsModelOptions}"
+                                                  SelectedItem="{Binding SelectedTtsModelOption, Mode=TwoWay}"
+                                                  AutomationProperties.Name="TtsModel">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                    <TextBlock Text="{Binding Display}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <TextBlock Text="{DynamicResource L.Param.Voice}" FontSize="10.5"
+                                                   Classes="dim2" Margin="0,6,0,0" />
+                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                            <TextBox Text="{Binding TtsVoicePathText, Mode=TwoWay}"
+                                                     PlaceholderText="{DynamicResource L.Param.VoiceHint}"
+                                                     AutomationProperties.Name="TtsVoicePath" />
+                                            <Button Grid.Column="1" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.Video.Browse}"
+                                                    Command="{Binding BrowseTtsVoiceCommand}" />
+                                            <Button Grid.Column="2" Classes="btn sm"
+                                                    Content="{DynamicResource L.Pref.Tts.Reset}"
+                                                    Command="{Binding ResetTtsVoiceCommand}" />
+                                        </Grid>
+                                        <TextBlock Text="{DynamicResource L.Param.VoiceHint}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" />
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,6,0,0">
                                             <StackPanel Orientation="Horizontal" Spacing="6"
                                                         VerticalAlignment="Center">
