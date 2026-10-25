@@ -6,6 +6,7 @@ using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Subline.Ai;
+using Subline.Ai.Engine;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
 using Subline.Ai.Subtitles;
@@ -40,6 +41,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly ISubtitleCorrectionService _subtitleCorrection;
     private readonly ITtsService _tts;
     private readonly ICrispAsrTtsHost _ttsHost;
+    private readonly CrispAsrLocator _crispAsr = new();
+    private readonly CrispAsrManifest _crispAsrManifest;
+    private readonly CrispAsrInstaller _crispAsrInstaller;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
     private readonly ILlmClient _llmClient;
@@ -64,6 +68,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _syncingCheckAll;
     private bool _syncingTtsModel;
     private bool _ttsServiceBusy;
+    private bool _ttsEngineInstallBusy;
+    private CrispAsrAsset? _ttsInstallCandidate;
+    private CancellationTokenSource? _ttsInstallCts;
+    private CrispAsrRuntime? _ttsActiveRuntime;
     private bool _disposed;
 
     [ObservableProperty]
@@ -167,6 +175,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _ttsVoicePathText = string.Empty;
 
     [ObservableProperty]
+    private string _ttsEngineInfoText = string.Empty;
+
+    [ObservableProperty]
+    private bool _ttsAllowVersionMismatch;
+
+    [ObservableProperty]
     private ParamOptionViewModel? _selectedTtsModelOption;
 
     [ObservableProperty]
@@ -195,6 +209,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
         ISubtitleCorrectionService subtitleCorrection, ITtsService ttsService, ICrispAsrTtsHost ttsHost,
+        CrispAsrManifest crispAsrManifest, CrispAsrInstaller crispAsrInstaller,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions)
@@ -214,6 +229,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _subtitleCorrection = subtitleCorrection;
         _tts = ttsService;
         _ttsHost = ttsHost;
+        _crispAsrManifest = crispAsrManifest;
+        _crispAsrInstaller = crispAsrInstaller;
         _punctuationOptions = punctuationOptions;
         _punctuationRestorer = punctuationRestorer;
         _llmClient = llmClient;
@@ -236,6 +253,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _modelsRootText = settings.Current.ModelsRoot ?? string.Empty;
         _ttsExecutablePathText = settings.Current.TtsExecutablePath ?? string.Empty;
         _ttsVoicePathText = settings.Current.TtsVoicePath ?? string.Empty;
+        _ttsAllowVersionMismatch = settings.Current.TtsAllowEngineVersionMismatch;
         _outputDirectoryText = settings.Current.OutputDirectory ?? string.Empty;
         _proxyEnabled = settings.Current.ProxyEnabled;
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
@@ -1340,7 +1358,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    private void OpenPreferences()
+    private async Task OpenPreferencesAsync(CancellationToken cancellationToken)
     {
         PersistFfmpegPaths();
         ApplyProxySettings();
@@ -1348,6 +1366,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncPreferencesTabs();
         SyncTtsModelOptions();
         IsPreferencesOpen = true;
+        await RefreshTtsEngineInfoAsync(cancellationToken).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -1424,6 +1443,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         TtsExecutablePathText = path;
+        await RefreshTtsEngineInfoAsync(cancellationToken).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -1443,43 +1463,151 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.Save();
     }
 
-    /// <summary>按「配置 → 应用目录 tools/crispasr → PATH」解析 crispasr 可执行文件。</summary>
+    /// <summary>按「配置 → tools/crispasr/&lt;rid&gt;/&lt;variant&gt; → PATH」解析 crispasr 可执行文件。</summary>
     private string? ResolveTtsExecutable()
+        => _crispAsr.Resolve(NormalizePath(_settings.Current.TtsExecutablePath))?.ExecutablePath;
+
+    /// <summary>刷新首选项里的引擎信息（版本 · 变体 · 目录），未安装时给出可下载的候选。</summary>
+    private async Task RefreshTtsEngineInfoAsync(CancellationToken cancellationToken)
     {
-        var configured = NormalizePath(_settings.Current.TtsExecutablePath);
-        if (configured is not null && File.Exists(configured))
+        try
         {
-            return configured;
-        }
+            var runtime = await _crispAsr
+                .ResolveAsync(NormalizePath(_settings.Current.TtsExecutablePath), cancellationToken)
+                .ConfigureAwait(true);
 
-        var local = Path.Combine(AppContext.BaseDirectory, "tools", "crispasr", "crispasr.exe");
-        if (File.Exists(local))
+            if (runtime is not null)
+            {
+                _ttsInstallCandidate = null;
+                var version = runtime.Version ?? Localize("Pref.Tts.EngineUnknownVersion");
+                TtsEngineInfoText = runtime.Version is not null
+                                    && _crispAsrManifest.Version != "unknown"
+                                    && !string.Equals(runtime.Version, _crispAsrManifest.Version, StringComparison.Ordinal)
+                    ? Localize("Pref.Tts.EngineVersionMismatch", version, runtime.Variant, runtime.Directory,
+                        _crispAsrManifest.Version)
+                    : Localize("Pref.Tts.EngineInfo", version, runtime.Variant, runtime.Directory);
+                NotifyTtsEngineState();
+                return;
+            }
+
+            _ttsInstallCandidate = await ResolveInstallCandidateAsync(cancellationToken).ConfigureAwait(true);
+            TtsEngineInfoText = _ttsInstallCandidate is null
+                ? Localize("Pref.Tts.EngineMissing")
+                : _crispAsrManifest.CanDownload
+                    ? Localize("Pref.Tts.EngineDownloadable", _ttsInstallCandidate.SizeBytes > 0
+                        ? FormatSize(_ttsInstallCandidate.SizeBytes)
+                        : _ttsInstallCandidate.Variant)
+                    : Localize("Pref.Tts.EngineNoSource");
+            NotifyTtsEngineState();
+        }
+        catch (OperationCanceledException)
         {
-            return local;
         }
+    }
 
-        var path = Environment.GetEnvironmentVariable("PATH");
-        if (string.IsNullOrEmpty(path))
+    /// <summary>按当前平台 + 硬件能力，从清单里挑一个最合适的可下载构建。</summary>
+    private async Task<CrispAsrAsset?> ResolveInstallCandidateAsync(CancellationToken cancellationToken)
+    {
+        var assets = _crispAsrManifest.ForCurrentPlatform();
+        if (assets.Count == 0)
         {
             return null;
         }
 
-        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        var hardware = await CrispAsrHardwareProbe.DetectAsync(cancellationToken).ConfigureAwait(true);
+        return CrispAsrHardwareProbe.Rank(assets, hardware).FirstOrDefault();
+    }
+
+    /// <summary>当前平台存在可下载的构建（控制「下载引擎」按钮是否出现）。</summary>
+    public bool HasTtsEngineDownload => _crispAsrManifest.CanDownload && _ttsInstallCandidate is not null;
+
+    public bool CanInstallTtsEngine => HasTtsEngineDownload && !_ttsEngineInstallBusy;
+
+    public bool IsTtsEngineInstallBusy => _ttsEngineInstallBusy;
+
+    [RelayCommand]
+    private void CancelTtsEngineInstall() => _ttsInstallCts?.Cancel();
+
+    /// <summary>下载并安装当前平台推荐的引擎构建，落盘到 tools/crispasr/&lt;rid&gt;/&lt;variant&gt;/。</summary>
+    [RelayCommand]
+    private async Task InstallTtsEngineAsync(CancellationToken cancellationToken)
+    {
+        if (_ttsEngineInstallBusy)
         {
-            try
-            {
-                var candidate = Path.Combine(directory.Trim().Trim('"'), "crispasr.exe");
-                if (File.Exists(candidate))
-                {
-                    return candidate;
-                }
-            }
-            catch (ArgumentException)
-            {
-            }
+            return;
         }
 
-        return null;
+        var asset = _ttsInstallCandidate
+                    ?? await ResolveInstallCandidateAsync(cancellationToken).ConfigureAwait(true);
+        if (asset is null)
+        {
+            ShowToast(Localize("Pref.Tts.EngineMissing"));
+            return;
+        }
+
+        if (!_crispAsrManifest.CanDownload)
+        {
+            ShowToast(Localize("Toast.TtsEngineNoSource"));
+            return;
+        }
+
+        _ttsEngineInstallBusy = true;
+        NotifyTtsEngineState();
+
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _ttsInstallCts = linked;
+
+        var progress = new Progress<CrispAsrInstallProgress>(value =>
+        {
+            TtsEngineInfoText = value.Stage switch
+            {
+                CrispAsrInstallStage.Downloading => Localize("Pref.Tts.EngineDownloading",
+                    value.Total > 0 ? value.Received * 100d / value.Total : 0d),
+                CrispAsrInstallStage.Extracting => Localize("Pref.Tts.EngineExtracting"),
+                _ => TtsEngineInfoText,
+            };
+        });
+
+        try
+        {
+            var runtime = await _crispAsrInstaller
+                .InstallAsync(asset, progress, linked.Token)
+                .ConfigureAwait(true);
+            ShowToast(Localize("Toast.TtsEngineInstalled", $"{runtime.DisplayName} · {runtime.Variant}"));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            ShowToast(Localize("Toast.TtsEngineDownloadFailed", ex.Message));
+        }
+        finally
+        {
+            _ttsInstallCts = null;
+            _ttsEngineInstallBusy = false;
+            await RefreshTtsEngineInfoAsync(CancellationToken.None).ConfigureAwait(true);
+        }
+    }
+
+    partial void OnTtsAllowVersionMismatchChanged(bool value)
+    {
+        if (_settings.Current.TtsAllowEngineVersionMismatch == value)
+        {
+            return;
+        }
+
+        _settings.Current.TtsAllowEngineVersionMismatch = value;
+        _settings.Save();
+        NotifyTtsEngineState();
+    }
+
+    private void NotifyTtsEngineState()
+    {
+        OnPropertyChanged(nameof(HasTtsEngineDownload));
+        OnPropertyChanged(nameof(CanInstallTtsEngine));
+        OnPropertyChanged(nameof(IsTtsEngineInstallBusy));
+        NotifyTtsService();
     }
 
     [RelayCommand]
@@ -1768,8 +1896,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var executable = ResolveTtsExecutable();
-        if (executable is null)
+        var candidates = _crispAsr.ResolveCandidates(NormalizePath(_settings.Current.TtsExecutablePath)).ToList();
+        if (candidates.Count == 0)
         {
             ShowToast(Localize("Toast.TtsExeMissing"));
             return;
@@ -1794,23 +1922,85 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         try
         {
-            await _ttsHost
-                .EnsureAsync(executable, model, voice, trace: null, cancellationToken)
-                .ConfigureAwait(true);
-            ShowToast(Localize("Toast.TtsServiceStarted", model.DisplayName));
+            var errors = new List<string>();
+            foreach (var candidate in candidates)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                try
+                {
+                    var mismatch = await CheckEngineVersionAsync(candidate, cancellationToken).ConfigureAwait(true);
+                    if (mismatch is not null)
+                    {
+                        errors.Add($"{candidate.Variant}：{mismatch}");
+                        continue;
+                    }
+
+                    var session = await _ttsHost
+                        .EnsureAsync(candidate.ExecutablePath, model, voice, trace: null, cancellationToken)
+                        .ConfigureAwait(true);
+
+                    var expected = ExpectedBackend(candidate.Variant);
+                    var backends = await _ttsHost.GetBackendsAsync(session, cancellationToken).ConfigureAwait(true);
+                    if (expected is not null && backends.Count > 0
+                        && !backends.Any(name => name.Contains(expected, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        errors.Add($"{candidate.Variant}：未启用 {expected}（报告 {string.Join("/", backends)}）");
+                        await _ttsHost.StopAsync(trace: null).ConfigureAwait(true);
+                        continue;
+                    }
+
+                    _ttsActiveRuntime = candidate;
+                    ShowToast(Localize("Toast.TtsServiceStarted", $"{model.DisplayName} · {candidate.Variant}"));
+                    return;
+                }
+                catch (OperationCanceledException)
+                {
+                    throw;
+                }
+                catch (Exception ex)
+                {
+                    errors.Add($"{candidate.Variant}：{ex.Message}");
+                    try
+                    {
+                        await _ttsHost.StopAsync(trace: null).ConfigureAwait(true);
+                    }
+                    catch (Exception)
+                    {
+                        // 清理失败不影响继续尝试下一个变体。
+                    }
+                }
+            }
+
+            ShowToast(Localize("Toast.TtsServiceFailed", string.Join(" | ", errors)));
         }
         catch (OperationCanceledException)
         {
-        }
-        catch (Exception ex)
-        {
-            ShowToast(Localize("Toast.TtsServiceFailed", ex.Message));
         }
         finally
         {
             _ttsServiceBusy = false;
             NotifyTtsService();
         }
+    }
+
+    /// <summary>变体名 → 期望的计算后端；手工放置的二进制（default/tools/path）不校验。</summary>
+    private static string? ExpectedBackend(string variant)
+    {
+        var name = variant.ToLowerInvariant();
+        if (name.StartsWith("cuda", StringComparison.Ordinal))
+        {
+            return "cuda";
+        }
+
+        return name switch
+        {
+            "hip" or "rocm" => "rocm",
+            "vulkan" => "vulkan",
+            "metal" or "arm64" => "metal",
+            "cpu" or "cpu-legacy" => "cpu",
+            _ => null,
+        };
     }
 
     [RelayCommand]
@@ -1842,12 +2032,35 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private void OnTtsServiceStatusChanged(object? sender, EventArgs e)
     {
+        if (!_ttsHost.Status.IsRunning)
+        {
+            _ttsActiveRuntime = null;
+        }
+
         if (_disposed)
         {
             return;
         }
 
         _dispatcher.Post(NotifyTtsService);
+    }
+
+    /// <summary>版本固定：默认要求与清单一致，可在首选项放行；探测不到版本时不阻塞。</summary>
+    private async Task<string?> CheckEngineVersionAsync(CrispAsrRuntime candidate, CancellationToken cancellationToken)
+    {
+        if (_settings.Current.TtsAllowEngineVersionMismatch
+            || string.Equals(_crispAsrManifest.Version, "unknown", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var version = await _crispAsr
+            .GetVersionAsync(candidate.ExecutablePath, cancellationToken)
+            .ConfigureAwait(true);
+
+        return version is null || string.Equals(version, _crispAsrManifest.Version, StringComparison.Ordinal)
+            ? null
+            : Localize("Tts.Error.VersionMismatch", version, _crispAsrManifest.Version);
     }
 
     /// <summary>重新扫描 models 目录，刷新首选项里的配音模型下拉项。</summary>
@@ -2523,6 +2736,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             throw new InvalidOperationException(_ttsHost.Status.IsRunning
                 ? Localize("Toast.TtsServiceStale")
                 : Localize("Toast.TtsServiceNotRunning"));
+        }
+
+        // 引擎定位结果写入任务调试日志，便于事后确认到底用了哪个变体/版本。
+        if (trace is not null)
+        {
+            var runtime = _ttsActiveRuntime;
+            trace.Section("配音引擎");
+            trace.Write(runtime is null
+                ? $"可执行文件：未知（服务已在运行，地址 {_ttsHost.Status.BaseUrl}）"
+                : $"可执行文件：{runtime.ExecutablePath}");
+            trace.Write(runtime is null
+                ? "变体：未知"
+                : $"变体：{runtime.Variant}（版本 {runtime.Version ?? _crispAsrManifest.Version}）");
+            trace.Write($"模型：{model.ModelPath}");
+            trace.Write($"参考音色：{voicePath}");
+            trace.Write($"服务地址：{_ttsHost.Status.BaseUrl}");
         }
 
         // 输出目录跟任务源文件走；当配音输入是翻译产物时，避免为翻译副本再建一个目录。

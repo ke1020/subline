@@ -1,0 +1,118 @@
+# 【已由正式工作流取代，仅作历史参考】实际启用的是 .github/workflows/crispasr-smoke.yml：
+# 那份增加了变体选取（cpu / arm64）、清单 baseUrl 模板、版本与 --help 关键参数断言、
+# 以及 $RUNNER_TEMP 下的临时产物管理；请勿再复制本文件。
+#
+# crispasr 冒烟测试（GitHub Actions 草案，放到 .github/workflows/ 后启用）
+#
+# 覆盖：按清单下载引擎（校验 sha256）→ 解压 → --version → 起 server → /health
+#       模型存在时再跑一次 4 秒中文合成。
+# 说明：模型（GGUF）体积较大且需要外部网络，CI 里用缓存或 secrets 里的地址按需准备；
+#       没有模型时只做引擎级冒烟，不会失败。
+name: crispasr-smoke
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/Subline.Ai/Engine/**'
+      - 'src/Subline.Ai/Tts/**'
+      - '.github/workflows/crispasr-smoke.yml'
+
+jobs:
+  smoke:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            exe: crispasr.exe
+          - os: ubuntu-latest
+            rid: linux-x64
+            exe: crispasr
+          - os: macos-14
+            rid: osx-arm64
+            exe: crispasr
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 编译
+        run: dotnet build -c Release
+
+      - name: 按清单下载引擎
+        shell: bash
+        run: |
+          set -euo pipefail
+          MANIFEST="src/Subline.Ai/Engine/engines.crispasr.json"
+          RID="${{ matrix.rid }}"
+          # 优先 cpu 变体，macOS 只有单一构建时回退到第一个
+          FILE=$(jq -r --arg rid "$RID" 'first(.assets[$rid][] | select(.variant == "cpu")) // .assets[$rid][0] | .file' "$MANIFEST")
+          SHA=$(jq -r --arg rid "$RID" 'first(.assets[$rid][] | select(.variant == "cpu")) // .assets[$rid][0] | .sha256' "$MANIFEST")
+          VER=$(jq -r '.version' "$MANIFEST")
+          URL="https://github.com/CrispStrobe/CrispASR/releases/download/v${VER}/${FILE}"
+
+          echo "下载 $URL"
+          curl -fL --retry 3 "$URL" -o engine.pkg
+          echo "${SHA}  engine.pkg" | sha256sum -c -
+
+          mkdir -p "tools/crispasr/${RID}/cpu"
+          case "$FILE" in
+            *.zip) unzip -q -o engine.pkg -d "tools/crispasr/${RID}/cpu" ;;
+            *)     tar -xzf engine.pkg -C "tools/crispasr/${RID}/cpu" ;;
+          esac
+
+          BIN=$(find "tools/crispasr/${RID}/cpu" -name "${{ matrix.exe }}" -type f | head -n1)
+          chmod +x "$BIN"
+          echo "ENGINE=$BIN" >> "$GITHUB_ENV"
+
+      - name: 版本自检
+        shell: bash
+        run: |
+          "$ENGINE" --version
+          "$ENGINE" --help | head -n 20
+
+      - name: 模型是否就绪
+        id: models
+        shell: bash
+        run: |
+          MODEL_DIR="src/Subline.App/bin/Release/net10.0/models/IndexTTS1.5"
+          if [ -f "$MODEL_DIR/indextts-gpt-q4_k.gguf" ] && [ -f "$MODEL_DIR/indextts-bigvgan.gguf" ]; then
+            echo "ready=1" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::未找到 IndexTTS 模型，跳过合成冒烟"
+            echo "ready=0" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: 起服务并合成
+        if: steps.models.outputs.ready == '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          MODEL_DIR="src/Subline.App/bin/Release/net10.0/models/IndexTTS1.5"
+          VOICE="./tests/assets/voice-ref.wav"   # TODO: 放一段可公开的参考音频
+
+          "$ENGINE" --backend indextts \
+            -m "$MODEL_DIR/indextts-gpt-q4_k.gguf" \
+            --codec-model "$MODEL_DIR/indextts-bigvgan.gguf" \
+            --voice "$VOICE" \
+            --server --host 127.0.0.1 --port 18080 --threads 4 \
+            --i-have-rights --no-spoken-disclaimer --accept-marking-responsibility &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          for _ in $(seq 1 240); do
+            curl -fsS http://127.0.0.1:18080/health >/dev/null && break
+            sleep 1
+          done
+
+          curl -fsS -X POST http://127.0.0.1:18080/v1/audio/speech \
+            -H 'Content-Type: application/json' \
+            -d '{"input":"这是一次冒烟测试。","response_format":"wav","consent_attestation":"I have the consent of the speaker whose voice is being cloned, or this is my own voice."}' \
+            -o smoke.wav
+
+          ls -l smoke.wav

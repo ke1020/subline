@@ -21,6 +21,9 @@ public sealed class AppSettings
     /// <summary>参考音色文件路径（.wav 或 .gguf 音色包）；配音服务启动时加载。</summary>
     public string? TtsVoicePath { get; set; }
 
+    /// <summary>允许引擎版本与清单不一致（默认严格校验，避免旧版参数语义漂移）。</summary>
+    public bool TtsAllowEngineVersionMismatch { get; set; }
+
     /// <summary>全局输出目录根；留空表示应用根目录下的 <c>output</c>。</summary>
     public string? OutputDirectory { get; set; }
 

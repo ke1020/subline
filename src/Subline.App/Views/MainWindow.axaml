@@ -1022,6 +1022,11 @@
                                                     Content="{DynamicResource L.Pref.Tts.Reset}"
                                                     Command="{Binding ResetTtsExecutableCommand}" />
                                         </Grid>
+                                        <TextBlock Text="{Binding TtsEngineInfoText}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" />
+                                        <CheckBox Content="{DynamicResource L.Pref.Tts.AllowVersionMismatch}"
+                                                  IsChecked="{Binding TtsAllowVersionMismatch, Mode=TwoWay}"
+                                                  FontSize="10.5" />
                                         <TextBlock Text="{DynamicResource L.Param.TtsModel}" FontSize="10.5"
                                                    Classes="dim2" Margin="0,6,0,0" />
                                         <ComboBox Classes="param" ItemsSource="{Binding TtsModelOptions}"
@@ -1058,6 +1063,15 @@
                                                            VerticalAlignment="Center" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                                                <Button Classes="btn sm"
+                                                        Content="{DynamicResource L.Pref.Tts.Download}"
+                                                        Command="{Binding InstallTtsEngineCommand}"
+                                                        IsVisible="{Binding HasTtsEngineDownload}"
+                                                        IsEnabled="{Binding CanInstallTtsEngine}" />
+                                                <Button Classes="btn sm"
+                                                        Content="{DynamicResource L.Pref.Tts.Cancel}"
+                                                        Command="{Binding CancelTtsEngineInstallCommand}"
+                                                        IsVisible="{Binding IsTtsEngineInstallBusy}" />
                                                 <Button Classes="btn sm"
                                                         Content="{DynamicResource L.Pref.Tts.Start}"
                                                         Command="{Binding StartTtsServiceCommand}"

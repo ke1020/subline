@@ -1,0 +1,30 @@
+{
+  "version": "0.8.44",
+  "baseUrl": "https://github.com/CrispStrobe/CrispASR/releases/download/v{version}/{file}",
+  "assets": {
+    "win-x64": [
+      { "variant": "cuda13", "file": "crispasr-windows-x86_64-cuda13.zip", "archive": "zip", "sha256": "1b469f0dd01fe9afd504d21d9e7f45f2624091fca119ad0576fdc60c1f04c8ab", "size": 0 },
+      { "variant": "cuda126", "file": "crispasr-windows-x86_64-cuda126.zip", "archive": "zip", "sha256": "c77c467643bcef2c5f40d8f0e1a2aa801b421bb1a4650fb77d69c00afbc2de73", "size": 0 },
+      { "variant": "cuda", "file": "crispasr-windows-x86_64-cuda.zip", "archive": "zip", "sha256": "2a5eb299fc7b4f18b16c5e407afa48958f0510145f886049369585acd9274a6f", "size": 0 },
+      { "variant": "vulkan", "file": "crispasr-windows-x86_64-vulkan.zip", "archive": "zip", "sha256": "e674dab8c67eb37ddc859ff5ef1a634af44d40ef33f12b97ab610686f1b0427b", "size": 0 },
+      { "variant": "cpu", "file": "crispasr-windows-x86_64-cpu.zip", "archive": "zip", "sha256": "855932f45ad23e0f11c7f56ecdbd1e83ae4a84305b204830350750dcb1600bd6", "size": 0 },
+      { "variant": "cpu-legacy", "file": "crispasr-windows-x86_64-cpu-legacy.zip", "archive": "zip", "sha256": "54a89e72445f2f6693fa166c9b9abcc0c2b6f720867737cc3f5c3252686830d9", "size": 0 }
+    ],
+    "linux-x64": [
+      { "variant": "hip", "file": "crispasr-linux-x86_64-hip.tar.gz", "archive": "tar.gz", "sha256": "d1180ee5e2733a7ff4300d235fb5099aea3c2a9724f67190280fdfb7721bc31a", "size": 0 },
+      { "variant": "cuda13", "file": "crispasr-linux-x86_64-cuda13.tar.gz", "archive": "tar.gz", "sha256": "4c404ce83e07593d5fc56d1e7334b66e7853b2f688220d1ed26e25009b0070e0", "size": 0 },
+      { "variant": "cuda", "file": "crispasr-linux-x86_64-cuda.tar.gz", "archive": "tar.gz", "sha256": "4d4f9706a810c2b112120cfb626d7f884887329dedd850376ba23f2912c50fef", "size": 0 },
+      { "variant": "vulkan", "file": "crispasr-linux-x86_64-vulkan.tar.gz", "archive": "tar.gz", "sha256": "f77200bcceca3044bcbe0471442197f4bdae12593ca928ea54c8d5c290d8423c", "size": 0 },
+      { "variant": "avx512", "file": "crispasr-linux-x86_64-avx512.tar.gz", "archive": "tar.gz", "sha256": "f05c403196ade3bc6d5ba439b09892e77f98d1d7d0c67b67d46ef06b4e033d0a", "size": 0 },
+      { "variant": "cpu", "file": "crispasr-linux-x86_64.tar.gz", "archive": "tar.gz", "sha256": "9754a21d00463fabbd61efa27d91e2103357b95ff52a8de8208d33c6569285ce", "size": 0 },
+      { "variant": "cpu-legacy", "file": "crispasr-linux-x86_64-cpu-legacy.tar.gz", "archive": "tar.gz", "sha256": "e54fa034b9f298e567863a36615e0497e86694d728ba6aa97a04776b696be4cb", "size": 0 }
+    ],
+    "osx-arm64": [
+      { "variant": "arm64", "file": "crispasr-macos-arm64.tar.gz", "archive": "tar.gz", "sha256": "9127979ec1275f266c007034023c96db849ecde0e5e3d1cedf9e093bf57a2b28", "size": 0 }
+    ],
+    "osx-x64": [
+      { "variant": "x86_64", "file": "crispasr-macos-x86_64.tar.gz", "archive": "tar.gz", "sha256": "e8a6eb44f7dcedd825b610e0fa1a8ecb0a590b3967c3e9086372fb75fa764ef8", "size": 0 },
+      { "variant": "cpu-legacy", "file": "crispasr-macos-x86_64-cpu-legacy.tar.gz", "archive": "tar.gz", "sha256": "593c2cd99fa9e3e1885a0d3ee691c515a8ad3abd8c14163e8244e7c6a8cfba11", "size": 0 }
+    ]
+  }
+}

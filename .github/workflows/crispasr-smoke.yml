@@ -1,0 +1,308 @@
+# crispasr 引擎冒烟测试（三平台矩阵）
+#
+# 覆盖链路：解析 src/Subline.Ai/Engine/engines.crispasr.json → 按 RID/变体下载构建 →
+#          sha256 校验 → 按安装布局落地 → `--version` / `--help` 自检。
+# 可选链路：仓库变量 CRISPASR_SMOKE_SYNTH=true 且模型与参考音频就绪时，
+#          追加「起 server → 轮询 /health → 中文合成 → 校验 wav」。
+#          相关仓库变量（Settings → Variables）：
+#            CRISPASR_SMOKE_SYNTH      true 才跑合成段
+#            CRISPASR_SMOKE_MODELS     自备模型根目录（内含 *gpt*.gguf 与 *bigvgan*.gguf）
+#            CRISPASR_SMOKE_VOICE      参考音频路径，默认 tests/assets/voice-ref.wav
+#            CRISPASR_SMOKE_VOICE_URL  参考音频缺失时的下载地址
+#          模型/参考音频不在版本库内，缺失时该步骤自动跳过并打 warning，不让 main 分支变红。
+#
+# 说明：下载包、解压目录、version/help/server 日志一律落在 $RUNNER_TEMP 下；
+#      仅合成得到的 smoke.wav 留在工作区根目录，作为 artifact 上传。
+name: crispasr-smoke
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - 'src/Subline.Ai/Engine/**'
+      - 'src/Subline.Ai/Tts/**'
+      - '.github/workflows/crispasr-smoke.yml'
+  pull_request:
+    paths:
+      - 'src/Subline.Ai/Engine/**'
+      - 'src/Subline.Ai/Tts/**'
+      - '.github/workflows/crispasr-smoke.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: engine (${{ matrix.rid }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+            exe: crispasr.exe
+            # 清单里每个 RID 有多种变体；CI runner 无 GPU，统一取纯 CPU 构建。
+            variant: cpu
+          - os: ubuntu-latest
+            rid: linux-x64
+            exe: crispasr
+            variant: cpu
+          - os: macos-14
+            rid: osx-arm64
+            exe: crispasr
+            # macOS arm64 只有单一通用构建，清单中登记为 arm64
+            variant: arm64
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 编译（校验引擎代码跨平台可编译）
+        run: dotnet build Subline.sln -c Release --nologo
+
+      - name: 按清单下载、校验并安装引擎
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MANIFEST="src/Subline.Ai/Engine/engines.crispasr.json"
+          RID="${{ matrix.rid }}"
+          WANT="${{ matrix.variant }}"
+          TMP="${RUNNER_TEMP}/crispasr-smoke"
+          mkdir -p "$TMP"
+
+          command -v jq >/dev/null 2>&1 || { echo "::error::runner 缺少 jq"; exit 1; }
+
+          VER=$(jq -er '.version' "$MANIFEST")
+          BASE=$(jq -er '.baseUrl' "$MANIFEST")
+          jq -e --arg rid "$RID" '.assets[$rid] | type == "array" and length > 0' "$MANIFEST" >/dev/null \
+            || { echo "::error::清单缺少 RID $RID 的构建"; exit 1; }
+
+          # 优先矩阵指定变体；该变体缺失时回退到该 RID 的第一个构建
+          PICK='first((.assets[$rid] // [])[] | select(.variant == $want)) // (.assets[$rid] // [])[0] // {}'
+          read -r VAR FILE SHA ARC <<<"$(jq -r --arg rid "$RID" --arg want "$WANT" \
+            "$PICK | [(.variant // \"\"), (.file // \"\"), (.sha256 // \"\"), (.archive // \"\")] | @tsv" \
+            "$MANIFEST")"
+
+          if [ -z "$FILE" ] || [ "$FILE" = "null" ]; then
+            echo "::error::清单 $RID 变体解析失败（variant=$WANT）"
+            exit 1
+          fi
+          if [ -z "$SHA" ] || [ "$SHA" = "null" ]; then
+            echo "::error::$FILE 未提供 sha256，拒绝无校验安装"
+            exit 1
+          fi
+
+          URL="${BASE//\{version\}/$VER}"
+          URL="${URL//\{file\}/$FILE}"
+          echo "engine: $RID / $VAR / $FILE"
+          echo "url:    $URL"
+
+          curl -fsSL --retry 3 --retry-delay 3 --retry-all-errors \
+            --connect-timeout 20 --no-progress-meter -o "$TMP/engine.pkg" "$URL"
+
+          # 用 stdin 读入：避免 sha256sum 因文件名含反斜杠而给哈希加前缀 "\" 并转义
+          if command -v sha256sum >/dev/null 2>&1; then
+            ACTUAL=$(sha256sum < "$TMP/engine.pkg" | awk '{print $1}')
+          else
+            ACTUAL=$(shasum -a 256 < "$TMP/engine.pkg" | awk '{print $1}')
+          fi
+          EXPECT=$(printf '%s' "$SHA" | tr 'A-Z' 'a-z')
+          ACTUAL=$(printf '%s' "$ACTUAL" | tr 'A-Z' 'a-z')
+          if [ "$ACTUAL" != "$EXPECT" ]; then
+            echo "::error::sha256 校验失败：期望 $EXPECT，实际 $ACTUAL"
+            exit 1
+          fi
+          echo "sha256: ok"
+
+          # 解压到 staging，再按运行时布局落到 tools/crispasr/<rid>/<variant>/
+          STAGE="$TMP/extract"
+          rm -rf "$STAGE" && mkdir -p "$STAGE"
+          case "$ARC" in
+            zip*)
+              if command -v unzip >/dev/null 2>&1; then
+                unzip -q -o "$TMP/engine.pkg" -d "$STAGE"
+              else
+                # Git Bash 无 unzip 时回退到 PowerShell
+                PS_PKG=$(cygpath -w "$TMP/engine.pkg")
+                PS_STAGE=$(cygpath -w "$STAGE")
+                powershell -NoProfile -Command \
+                  "Expand-Archive -Force -LiteralPath '$PS_PKG' -DestinationPath '$PS_STAGE'"
+              fi
+              ;;
+            *)
+              tar -xzf "$TMP/engine.pkg" -C "$STAGE"
+              ;;
+          esac
+
+          DEST="$TMP/tools/crispasr/${RID}/${VAR}"
+          rm -rf "$DEST" && mkdir -p "$(dirname "$DEST")"
+          shopt -s nullglob
+          entries=("$STAGE"/*)
+          if [ ${#entries[@]} -eq 1 ] && [ -d "${entries[0]}" ]; then
+            mv "${entries[0]}" "$DEST"
+            rmdir "$STAGE" 2>/dev/null || true
+          else
+            mv "$STAGE" "$DEST"
+          fi
+
+          ENGINE="$DEST/${{ matrix.exe }}"
+          if [ ! -f "$ENGINE" ]; then
+            echo "::error::解压后未找到 ${{ matrix.exe }}，实际内容："
+            find "$DEST" -maxdepth 3 -print || true
+            exit 1
+          fi
+          chmod +x "$ENGINE" 2>/dev/null || true
+
+          echo "ENGINE=$ENGINE" >> "$GITHUB_ENV"
+          echo "CRISPASR_VERSION=$VER" >> "$GITHUB_ENV"
+          echo "installed: $ENGINE"
+
+      - name: 引擎自检（--version / --help）
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          LOGS="${RUNNER_TEMP}/crispasr-smoke"
+          mkdir -p "$LOGS"
+
+          # --version 输出形如 "  version       : 0.8.44"；清单版本与实际构建必须一致，
+          # 否则说明 engines.crispasr.json 已过期（应用内虽有「允许版本不一致」开关，但默认应拦住）。
+          "$ENGINE" --version 2>&1 | tee "$LOGS/version.txt"
+          if ! grep -qF "$CRISPASR_VERSION" "$LOGS/version.txt"; then
+            echo "::error::引擎版本与清单不一致：清单 $CRISPASR_VERSION，实际输出见上"
+            exit 1
+          fi
+
+          # --help 若以小写/其他形式输出不影响结论：先落文件，再按需检查关键参数
+          "$ENGINE" --help > "$LOGS/help.txt" 2>&1 || true
+          if [ ! -s "$LOGS/help.txt" ]; then
+            echo "::error::--help 没有任何输出"
+            exit 1
+          fi
+
+          # 应用启动 TTS 服务与合成时依赖这些参数；缺失即代表运行时会失败，必须拦住。
+          missing=""
+          for flag in --server --backend --voice --codec-model --host --port --threads \
+                      --i-have-rights --no-spoken-disclaimer --accept-marking-responsibility; do
+            if grep -q -- "$flag" "$LOGS/help.txt"; then
+              echo "ok: $flag"
+            else
+              echo "::error::--help 未列出 $flag"
+              missing="$missing $flag"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "缺失参数：$missing"
+            exit 1
+          fi
+
+      - name: 合成冒烟（可选，需 CRISPASR_SMOKE_SYNTH=true）
+        if: vars.CRISPASR_SMOKE_SYNTH == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MODELS="${CRISPASR_SMOKE_MODELS:-}"
+          VOICE="${CRISPASR_SMOKE_VOICE:-tests/assets/voice-ref.wav}"
+          VOICE_URL="${CRISPASR_SMOKE_VOICE_URL:-}"
+          GPT=""
+
+          if [ -n "$MODELS" ] && [ -d "$MODELS" ]; then
+            GPT=$(find "$MODELS" -maxdepth 3 -name '*gpt*.gguf' -type f | head -n1 || true)
+          fi
+
+          # 参考音频允许不落版本库：给了 URL 就现下（需可公开使用、且时长足够 3~10s）
+          if [ ! -f "$VOICE" ] && [ -n "$VOICE_URL" ]; then
+            mkdir -p "$(dirname "$VOICE")"
+            curl -fsSL --no-progress-meter -o "$VOICE" "$VOICE_URL" || true
+          fi
+
+          if [ -z "$GPT" ] || [ ! -f "$VOICE" ]; then
+            echo "::warning::模型（CRISPASR_SMOKE_MODELS）或参考音频（$VOICE）缺失，跳过合成冒烟"
+            exit 0
+          fi
+
+          MODEL_DIR=$(dirname "$GPT")
+          CODEC=$(find "$MODEL_DIR" -maxdepth 1 -name '*bigvgan*.gguf' -type f | head -n1 || true)
+          CODEC_ARG=""
+          if [ -n "$CODEC" ]; then
+            CODEC_ARG="--codec-model $CODEC"
+          fi
+
+          LOGS="${RUNNER_TEMP}/crispasr-smoke"
+          mkdir -p "$LOGS"
+          SERVER_LOG="$LOGS/server.log"
+
+          PORT=18080
+          # shellcheck disable=SC2086
+          "$ENGINE" --backend indextts -m "$GPT" $CODEC_ARG \
+            --voice "$VOICE" \
+            --server --host 127.0.0.1 --port $PORT --threads 4 \
+            --i-have-rights --no-spoken-disclaimer --accept-marking-responsibility \
+            > "$SERVER_LOG" 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+
+          READY=0
+          # 用 while 计数而非 seq：macOS 自带 bash 3.2 环境更稳
+          i=0
+          while [ "$i" -lt 240 ]; do
+            i=$((i + 1))
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "::error::crispasr server 提前退出，日志尾部："
+              tail -n 50 "$SERVER_LOG" || true
+              exit 1
+            fi
+            if curl -fsS "http://127.0.0.1:${PORT}/health" >/dev/null 2>&1; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "::error::server 未在 240s 内就绪，日志尾部："
+            tail -n 50 "$SERVER_LOG" || true
+            exit 1
+          fi
+          echo "server ready: http://127.0.0.1:${PORT}"
+
+          curl -fsS -X POST "http://127.0.0.1:${PORT}/v1/audio/speech" \
+            -H 'Content-Type: application/json' \
+            -d '{"input":"这是一次冒烟测试。","response_format":"wav","consent_attestation":"I have the consent of the speaker whose voice is being cloned, or this is my own voice."}' \
+            -o smoke.wav
+
+          SIZE=$(wc -c < smoke.wav | tr -d ' ')
+          if [ "$SIZE" -lt 1000 ]; then
+            echo "::error::合成音频过小（$SIZE 字节）"
+            tail -n 50 "$SERVER_LOG" || true
+            exit 1
+          fi
+
+          HEADER=$(head -c 12 smoke.wav | tr -d '\000')
+          case "$HEADER" in
+            RIFF*WAVE) echo "wav header: ok" ;;
+            *)
+              echo "::error::返回内容不是 WAV：$HEADER"
+              tail -n 50 "$SERVER_LOG" || true
+              exit 1
+              ;;
+          esac
+          ls -l smoke.wav
+
+      - name: 上传合成样本
+        # 合成段被跳过时不会产生 smoke.wav，交给 if-no-files-found 处理
+        if: vars.CRISPASR_SMOKE_SYNTH == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: crispasr-smoke-${{ matrix.rid }}
+          path: smoke.wav
+          if-no-files-found: ignore
+          retention-days: 7

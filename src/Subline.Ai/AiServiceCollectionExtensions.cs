@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Subline.Ai.Engine;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
 using Subline.Ai.Subtitles;
@@ -39,6 +40,9 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
         services.AddSingleton<ISubtitleCorrectionService, SubtitleCorrectionService>();
         services.AddSingleton<ICrispAsrTtsHost, CrispAsrTtsHost>();
+        services.AddSingleton(_ => CrispAsrManifest.LoadDefault());
+        services.AddSingleton(provider => new CrispAsrInstaller(
+            provider.GetRequiredService<CrispAsrManifest>(), provider.GetRequiredService<NetworkOptions>()));
         services.AddSingleton<ITtsService, TtsSynthesisService>();
         services.AddHttpClient<ILlmClient, HttpLlmClient>(client =>
             {

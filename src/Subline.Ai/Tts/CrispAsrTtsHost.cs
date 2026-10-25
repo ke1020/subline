@@ -45,6 +45,9 @@ public interface ICrispAsrTtsHost : IDisposable
 
     /// <summary>停止常驻服务并释放模型内存。</summary>
     Task StopAsync(IDebugTrace? trace);
+
+    /// <summary>查询服务实际启用的计算后端（cpu / cuda / vulkan / metal …）。</summary>
+    Task<IReadOnlyList<string>> GetBackendsAsync(TtsSession session, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -167,6 +170,9 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
 
             _referenceLoadFailed = false;
 
+            // 上次崩溃遗留的进程仍占着端口/显存，先按 PID 文件清理。
+            CleanupOrphan(trace);
+
             var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
             process.OutputDataReceived += (_, args) => CaptureLine(args.Data, trace);
             process.ErrorDataReceived += (_, args) => CaptureLine(args.Data, trace);
@@ -199,6 +205,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
             _process = process;
             _session = new TtsSession(baseUrl, key);
             process.Exited += (_, _) => HandleProcessExit(process);
+            WritePidFile(process.Id, executablePath);
             SetStatus(new TtsServiceStatus(true, baseUrl, model.DisplayName,
                 Path.GetFileName(model.ModelPath), model.ModelPath, voicePath, DateTimeOffset.Now));
             return _session;
@@ -232,13 +239,151 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
 
         _process = null;
         _session = null;
+        DeletePidFile();
         SetStatus(TtsServiceStatus.Stopped);
+    }
+
+    /// <summary>PID 文件位置：应用崩溃后据此清理残留的 crispasr。</summary>
+    private static string PidFilePath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Subline", "tts", "service.pid");
+
+    private static void WritePidFile(int processId, string executablePath)
+    {
+        try
+        {
+            var path = PidFilePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, $"{processId}|{executablePath}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    private static void DeletePidFile()
+    {
+        try
+        {
+            if (File.Exists(PidFilePath))
+            {
+                File.Delete(PidFilePath);
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
+    /// <summary>上次异常退出遗留的 crispasr 会占着端口和显存，启动前按 PID 文件清理一次。</summary>
+    private static void CleanupOrphan(IDebugTrace? trace)
+    {
+        var path = PidFilePath;
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return;
+            }
+
+            var parts = File.ReadAllText(path).Split('|', 2);
+            if (parts.Length == 2 && int.TryParse(parts[0], out var processId))
+            {
+                using var stale = Process.GetProcessById(processId);
+                if (stale.ProcessName.Contains("crispasr", StringComparison.OrdinalIgnoreCase))
+                {
+                    trace?.Write($"清理上次残留的 TTS 服务进程 {processId}");
+                    stale.Kill(entireProcessTree: true);
+                    stale.WaitForExit(3000);
+                }
+            }
+
+            File.Delete(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException
+                                       or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // 残留进程已退出或无权访问：忽略即可，不影响本次启动。
+        }
     }
 
     private void SetStatus(TtsServiceStatus status)
     {
         _status = status;
         StatusChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>读取 <c>/backends</c> 的可用后端列表；解析失败返回空列表（不视为致命错误）。</summary>
+    public async Task<IReadOnlyList<string>> GetBackendsAsync(TtsSession session, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var client = _httpFactory.CreateClient(nameof(CrispAsrTtsHost));
+            using var response = await client
+                .GetAsync(session.BaseUrl + "/backends", cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                return [];
+            }
+
+            var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            using var document = JsonDocument.Parse(json);
+            return ParseBackends(document.RootElement);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
+        {
+            return [];
+        }
+    }
+
+    private static List<string> ParseBackends(JsonElement root)
+    {
+        var names = new List<string>();
+
+        void Collect(JsonElement element)
+        {
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Array:
+                    foreach (var item in element.EnumerateArray())
+                    {
+                        Collect(item);
+                    }
+
+                    break;
+                case JsonValueKind.String:
+                    var text = element.GetString();
+                    if (!string.IsNullOrWhiteSpace(text))
+                    {
+                        names.Add(text.Trim());
+                    }
+
+                    break;
+                case JsonValueKind.Object:
+                    foreach (var property in element.EnumerateObject())
+                    {
+                        if (property.NameEquals("backends") || property.NameEquals("available")
+                            || property.NameEquals("items"))
+                        {
+                            Collect(property.Value);
+                        }
+                        else if (property.NameEquals("name") && property.Value.ValueKind == JsonValueKind.String)
+                        {
+                            var backendName = property.Value.GetString();
+                            if (!string.IsNullOrWhiteSpace(backendName))
+                            {
+                                names.Add(backendName.Trim());
+                            }
+                        }
+                    }
+
+                    break;
+            }
+        }
+
+        Collect(root);
+        return names;
     }
 
     public async Task SynthesizeAsync(TtsSession session, string text, string outputPath,
@@ -473,6 +618,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         StopProcess(_process);
         _process = null;
         _session = null;
+        DeletePidFile();
 
         if (wasRunning)
         {
