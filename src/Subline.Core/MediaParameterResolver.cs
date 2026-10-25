@@ -290,13 +290,16 @@ public static class MediaParameterResolver
             _ => AudioFormatKind.Wav
         };
 
-        var sampleRate = Value(group, overrides, "sampleRate") switch
+        // auto = 沿用源采样率（不传 -ar）；旧数据缺省时保持原来的 16 kHz 行为。
+        var sampleRateText = Value(group, overrides, "sampleRate");
+        int? sampleRate = sampleRateText switch
         {
             MediaParameterValues.SampleRate22050 => 22050,
             MediaParameterValues.SampleRate32k => 32000,
             MediaParameterValues.SampleRate441k => 44100,
             MediaParameterValues.SampleRate48k => 48000,
             MediaParameterValues.SampleRate96k => 96000,
+            MediaParameterValues.Auto => null,
             _ => 16000
         };
 
@@ -313,13 +316,22 @@ public static class MediaParameterResolver
             ? value
             : null;
 
-        var channels = layout switch
+        // keep = 沿用源声道数（不传 -ac）。
+        int? channels = layout switch
         {
             "mono" => 1,
             "stereo" => 2,
             "5.1" => 6,
             "7.1" => 8,
-            _ => Value(group, overrides, "channels") == MediaParameterValues.Stereo ? 2 : 1
+            _ => Value(group, overrides, "channels") switch
+            {
+                "keep" => null,
+                MediaParameterValues.Stereo => 2,
+                MediaParameterValues.Mono => 1,
+                // 旧数据缺少该键时保持原来的单声道行为。
+                "" => 1,
+                _ => null
+            }
         };
 
         var bitDepth = ParsePositiveInt(Value(group, overrides, "bitDepth"));

@@ -61,7 +61,7 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 3. **逐条合成**：每条字幕一次请求，得到独立时长，便于对齐与失败重试；进度按条上报。
 4. **对齐用后处理实现**：`indextts` / `voxcpm2` 不支持语速参数，统一用 ffmpeg `atempo` 变速。
 5. **模型扫描而非下载清单**：直接扫描 `models/<目录>/*.gguf` 推断后端，避免给模型管理引入"无下载源"条目。
-6. **可执行文件外置**：与 ffmpeg 一致，`crispasr.exe` 路径进首选项，`TtsLocator` 依次尝试 配置 → PATH → 应用目录 `tools/crispasr`。
+6. **可执行文件外置但位置固定**：`crispasr` 一律取应用目录 `tools/crispasr/<rid>/<variant>/`，不提供自定义路径，也不查 PATH；同一 RID 下的构建按首选项中手动选择的 CPU / GPU 设备挑选。
 
 ## 4. 任务分解与验收
 
@@ -82,7 +82,7 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 
 ### T3 App 集成（已完成）
 
-- [x] `AppSettings.TtsExecutablePath` / `TtsModelId` / `TtsVoicePath`；首选项「通用」页统一配置引擎路径、模型下拉与参考音色选择。
+- [x] `AppSettings.TtsModelId` / `TtsVoicePath` / `TtsDevice`；首选项「通用」页统一配置模型下拉、参考音色与推理设备（CPU / GPU）。引擎固定使用 `tools/crispasr` 下的构建，不再支持自定义路径或 PATH 查找。
 - [x] `RunTtsAsync` 替代 `Toast.TtsNotAvailable`；步骤进度、日志、调试日志、`FinishedAt` 正常。
 - [x] 服务生命周期手动管理：首选项内「启动服务 / 停止」+ 状态点（未启动 / 启动中 / 运行中 / 配置已变更需重启）。
 - [x] 配音任务不再自动拉起或重启服务：未运行或配置与运行中会话不一致时报错，并提示去首选项启动。

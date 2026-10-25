@@ -161,7 +161,7 @@
                     <TextBlock Text="{Binding ProjectSummary}" FontSize="10.5" Classes="dim2" />
                 </StackPanel>
 
-                <TextBlock Grid.Column="4" Text="{Binding SavedText}" FontSize="11" Classes="dim2"
+                <TextBlock Grid.Column="4" Text="{Binding QueueStatusText}" FontSize="11" Classes="dim2"
                            VerticalAlignment="Center" Margin="0,0,10,0" />
 
                 <Button Grid.Column="5" Classes="tb-btn"
@@ -284,13 +284,6 @@
                                 <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Preferences}" VerticalAlignment="Center" />
                             </Grid>
                         </Button>
-                        <Button Classes="side-action" Command="{Binding ShowLogsCommand}">
-                            <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
-                                <PathIcon Data="{StaticResource Icon.Logs}" Width="12" Height="12"
-                                          Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Logs}" VerticalAlignment="Center" />
-                            </Grid>
-                        </Button>
                     </StackPanel>
                 </Grid>
 
@@ -341,12 +334,6 @@
                                 AutomationProperties.Name="SideIconPreferences"
                                 ToolTip.Tip="{DynamicResource L.Side.Preferences}">
                             <PathIcon Data="{StaticResource Icon.Settings}" Width="13" Height="13"
-                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
-                        </Button>
-                        <Button Classes="side-icon" Command="{Binding ShowLogsCommand}"
-                                AutomationProperties.Name="SideIconLogs"
-                                ToolTip.Tip="{DynamicResource L.Side.Logs}">
-                            <PathIcon Data="{StaticResource Icon.Logs}" Width="13" Height="13"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                     </StackPanel>
@@ -1026,22 +1013,19 @@
                                                    FontWeight="Medium" />
                                         <TextBlock Text="{DynamicResource L.Pref.Tts.Hint}" FontSize="10.5"
                                                    Classes="dim2" TextWrapping="Wrap" Margin="0,0,0,4" />
-                                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                                            <TextBox Text="{Binding TtsExecutablePathText, Mode=TwoWay}"
-                                                     PlaceholderText="{DynamicResource L.Pref.Tts.Placeholder}"
-                                                     AutomationProperties.Name="TtsExecutablePath" />
-                                            <Button Grid.Column="1" Classes="btn sm"
-                                                    Content="{DynamicResource L.Pref.Video.Browse}"
-                                                    Command="{Binding BrowseTtsExecutableCommand}" />
-                                            <Button Grid.Column="2" Classes="btn sm"
-                                                    Content="{DynamicResource L.Pref.Tts.Reset}"
-                                                    Command="{Binding ResetTtsExecutableCommand}" />
-                                        </Grid>
+                                        <TextBlock Text="{DynamicResource L.Pref.Tts.Device}" FontSize="10.5"
+                                                   Classes="dim2" />
+                                        <ComboBox Classes="param" ItemsSource="{Binding TtsDeviceOptions}"
+                                                  SelectedItem="{Binding SelectedTtsDeviceOption, Mode=TwoWay}"
+                                                  AutomationProperties.Name="TtsDevice">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                    <TextBlock Text="{Binding Display}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
                                         <TextBlock Text="{Binding TtsEngineInfoText}" FontSize="10.5"
                                                    Classes="dim2" TextWrapping="Wrap" />
-                                        <CheckBox Content="{DynamicResource L.Pref.Tts.AllowVersionMismatch}"
-                                                  IsChecked="{Binding TtsAllowVersionMismatch, Mode=TwoWay}"
-                                                  FontSize="10.5" />
                                         <TextBlock Text="{DynamicResource L.Param.TtsModel}" FontSize="10.5"
                                                    Classes="dim2" Margin="0,6,0,0" />
                                         <ComboBox Classes="param" ItemsSource="{Binding TtsModelOptions}"

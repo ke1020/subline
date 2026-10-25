@@ -12,8 +12,9 @@ namespace Subline.Ai.Subtitles;
 /// 1) 按「字符预算 + 条数预算」把整份字幕切成若干批，短字幕只有一批即一次性提交；
 /// 2) 每批只提交纯文本行，system 提示词原样取自用户提示词库，代码不追加格式约束；
 /// 3) 模型返回按行对齐，行数不符时追加一次「严格 N 行」要求重试；
-/// 4) 重试仍对不齐则整批回退原文继续后续批次，绝不写出错位字幕；
-/// 5) 时间轴始终沿用源字幕，模型输出只贡献文本。
+/// 4) 仍对不齐则把该批二分后重试（ASR 字幕常被时间轴切成半句，模型容易合并成整句；
+///    小批更不容易合并），直到拆到很小仍失败才回退这一小段原文；
+/// 5) 时间轴始终沿用源字幕，模型输出只贡献文本，绝不写出错位字幕。
 /// </summary>
 public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
 {
@@ -25,6 +26,12 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
 
     /// <summary>行数对不齐时的额外重试次数。</summary>
     private const int MaxAlignRetries = 1;
+
+    /// <summary>行数对不齐时二分重试的最大深度（0 表示不拆分）。</summary>
+    private const int MaxSplitDepth = 4;
+
+    /// <summary>拆到该条数以下仍对不齐，才回退这一小段原文。</summary>
+    private const int MinSplitLines = 3;
 
     private readonly ILlmClient _llm;
 
@@ -79,26 +86,11 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
             cancellationToken.ThrowIfCancellationRequested();
 
             var (start, lines) = batches[index];
-            var corrected = await CorrectBatchAsync(request, lines, debug, index + 1, batches.Count,
-                cancellationToken).ConfigureAwait(false);
+            var (batchReverted, batchChanged) = await CorrectRangeAsync(request, lines, start, texts, debug,
+                label: $"{index + 1}/{batches.Count}", depth: 0, cancellationToken).ConfigureAwait(false);
 
-            if (corrected is null)
-            {
-                reverted += lines.Length;
-                Array.Copy(lines, 0, texts, start, lines.Length);
-                trace?.Write($"第 {index + 1} 批行数对不齐，整批回退原文（{lines.Length} 条）");
-            }
-            else
-            {
-                for (var i = 0; i < lines.Length; i++)
-                {
-                    texts[start + i] = corrected[i];
-                    if (!string.Equals(corrected[i], lines[i], StringComparison.Ordinal))
-                    {
-                        changed++;
-                    }
-                }
-            }
+            reverted += batchReverted;
+            changed += batchChanged;
 
             progress?.Report(5 + 85d * (index + 1) / batches.Count);
         }
@@ -163,12 +155,58 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
         return batches;
     }
 
+    /// <summary>
+    /// 处理一段连续字幕：先整段请求；行数对不齐时二分重试，成功的小段写回目标数组，
+    /// 只有拆到 <see cref="MinSplitLines"/> 条以下仍失败才回退这一小段原文。
+    /// </summary>
+    private async Task<(int Reverted, int Changed)> CorrectRangeAsync(SubtitleCorrectionRequest request,
+        string[] lines, int offset, string[] destination, StringBuilder? debug, string label, int depth,
+        CancellationToken cancellationToken)
+    {
+        // 整批给两次机会（严格重试一次），拆分后的小段只给一次，避免调用次数爆炸。
+        var attempts = depth == 0 ? MaxAlignRetries + 1 : 1;
+        var parsed = await CorrectBatchAsync(request, lines, debug, label, attempts, cancellationToken)
+            .ConfigureAwait(false);
+
+        if (parsed is not null)
+        {
+            var changed = 0;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                destination[offset + i] = parsed[i];
+                if (!string.Equals(parsed[i], lines[i], StringComparison.Ordinal))
+                {
+                    changed++;
+                }
+            }
+
+            return (0, changed);
+        }
+
+        if (depth < MaxSplitDepth && lines.Length > MinSplitLines)
+        {
+            var mid = lines.Length / 2;
+            request.Trace?.Write($"batch {label} 行数对不齐，拆成 {mid} + {lines.Length - mid} 行重试");
+
+            var (leftReverted, leftChanged) = await CorrectRangeAsync(request, lines[..mid], offset, destination,
+                debug, label + "a", depth + 1, cancellationToken).ConfigureAwait(false);
+            var (rightReverted, rightChanged) = await CorrectRangeAsync(request, lines[mid..], offset + mid,
+                destination, debug, label + "b", depth + 1, cancellationToken).ConfigureAwait(false);
+
+            return (leftReverted + rightReverted, leftChanged + rightChanged);
+        }
+
+        Array.Copy(lines, 0, destination, offset, lines.Length);
+        request.Trace?.Write($"batch {label} 行数对不齐，回退原文（{lines.Length} 条）");
+        return (lines.Length, 0);
+    }
+
     private async Task<string[]?> CorrectBatchAsync(SubtitleCorrectionRequest request, string[] lines,
-        StringBuilder? debug, int batchNumber, int batchCount, CancellationToken cancellationToken)
+        StringBuilder? debug, string label, int attempts, CancellationToken cancellationToken)
     {
         var trace = request.Trace;
 
-        for (var attempt = 0; attempt <= MaxAlignRetries; attempt++)
+        for (var attempt = 0; attempt < attempts; attempt++)
         {
             var llmRequest = new LlmRequest(
                 BuildUserPrompt(request, lines, strict: attempt > 0),
@@ -181,12 +219,12 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
                     .ConfigureAwait(false);
             stopwatch.Stop();
 
-            debug?.Append("\n===== batch ").Append(batchNumber).Append('/').Append(batchCount)
+            debug?.Append("\n===== batch ").Append(label)
                 .Append(" · attempt ").Append(attempt + 1).Append(" =====\n");
             debug?.Append("--- user prompt ---\n").Append(llmRequest.UserPrompt).Append('\n');
             debug?.Append("--- raw response ---\n").Append(response.Content).Append('\n');
 
-            trace?.Write($"batch {batchNumber}/{batchCount} · attempt {attempt + 1} · {lines.Length} 行"
+            trace?.Write($"batch {label} · attempt {attempt + 1} · {lines.Length} 行"
                 + $" · 请求 {llmRequest.UserPrompt.Length} 字符 · 返回 {response.Content.Length} 字符"
                 + $" · {stopwatch.Elapsed.TotalSeconds:0.00}s");
             trace?.Write("--- user prompt ---\n" + llmRequest.UserPrompt);
@@ -198,7 +236,7 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
                 return parsed;
             }
 
-            trace?.Write($"batch {batchNumber}/{batchCount} 解析结果与输入行数（{lines.Length}）不一致");
+            trace?.Write($"batch {label} 解析结果与输入行数（{lines.Length}）不一致");
         }
 
         return null;
@@ -228,8 +266,9 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
 
         if (strict)
         {
-            builder.Append("上一次输出的行数与输入不一致。请严格输出 ").Append(lines.Count)
-                .Append(" 行：一行对应一条字幕，不要合并、拆分，不要输出序号、空行或任何说明。\n\n");
+            builder.Append("上一次输出的行数与输入不一致（很可能把被时间轴切断的半句合并成了整句）。请严格输出 ")
+                .Append(lines.Count)
+                .Append(" 行：即使某条只是半句话，也必须按行一一对应；不要合并、拆分，不要输出序号、空行或任何说明。\n\n");
         }
         else
         {
@@ -269,7 +308,13 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
             .Where(line => line.Length > 0)
             .ToArray();
 
-        return lines.Length == expected ? lines : null;
+        if (lines.Length == expected)
+        {
+            return lines;
+        }
+
+        // 只提交一条字幕时，模型偶尔会把一句话断成两行；合并回一条是安全的。
+        return expected == 1 && lines.Length > 1 ? [string.Join(' ', lines)] : null;
     }
 
     /// <summary>去掉模型偶尔包在外面的 Markdown 代码块，只保留正文。</summary>

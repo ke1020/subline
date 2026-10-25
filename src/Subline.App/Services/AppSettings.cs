@@ -12,9 +12,6 @@ public sealed class AppSettings
 
     public string? ModelsRoot { get; set; }
 
-    /// <summary>crispasr 可执行文件路径；留空时按应用目录 tools/crispasr 与 PATH 查找。</summary>
-    public string? TtsExecutablePath { get; set; }
-
     /// <summary>配音模型目录名（<c>models/</c> 下的子目录）；留空时取扫描到的第一个模型。</summary>
     public string? TtsModelId { get; set; }
 
@@ -27,8 +24,8 @@ public sealed class AppSettings
     /// <summary>crispasr 识别推理设备：<c>auto</c>（默认）/ <c>cpu</c> / <c>gpu0</c>、<c>gpu1</c> …</summary>
     public string? AsrDevice { get; set; }
 
-    /// <summary>允许引擎版本与清单不一致（默认严格校验，避免旧版参数语义漂移）。</summary>
-    public bool TtsAllowEngineVersionMismatch { get; set; }
+    /// <summary>配音引擎推理设备：<c>cpu</c> 或 <c>gpu</c>（默认，交给引擎选择 GPU 设备）。</summary>
+    public string? TtsDevice { get; set; }
 
     /// <summary>全局输出目录根；留空表示应用根目录下的 <c>output</c>。</summary>
     public string? OutputDirectory { get; set; }

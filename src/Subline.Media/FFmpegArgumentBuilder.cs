@@ -492,10 +492,18 @@ public static class FFmpegArgumentBuilder
 
     private static void AppendAudioEncoding(List<string> args, AudioEncodingSettings audio)
     {
-        args.Add("-ac");
-        args.Add(audio.Channels.ToString(CultureInfo.InvariantCulture));
-        args.Add("-ar");
-        args.Add(audio.SampleRate.ToString(CultureInfo.InvariantCulture));
+        // 采样率/声道为空表示沿用源音频参数，不下发 -ar / -ac。
+        if (audio.Channels is int channels)
+        {
+            args.Add("-ac");
+            args.Add(channels.ToString(CultureInfo.InvariantCulture));
+        }
+
+        if (audio.SampleRate is int sampleRate)
+        {
+            args.Add("-ar");
+            args.Add(sampleRate.ToString(CultureInfo.InvariantCulture));
+        }
 
         if (audio.ChannelLayout is { Length: > 0 } layout)
         {

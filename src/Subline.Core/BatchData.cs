@@ -65,9 +65,10 @@ public static class BatchData
         var audio = new ParameterSet();
 
         Set(audio, "format", "WAV");
-        Set(audio, "sampleRate", "16000 Hz");
-        Set(audio, "channels", "单声道");
-        Set(audio, "normalize", "开启（-16 LUFS）");
+        // 默认沿用源参数，只做容器/编码转换。
+        Set(audio, "sampleRate", MediaParameterValues.Auto);
+        Set(audio, "channels", "keep");
+        Set(audio, "normalize", MediaParameterValues.Off);
         Set(audio, "asrModel", "SenseVoice-Small");
         Set(audio, "asrLang", "中文");
         Set(audio, "asrEnhance", "false");

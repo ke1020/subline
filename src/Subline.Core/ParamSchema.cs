@@ -184,19 +184,21 @@ public static class ParamSchema
         Select("format", "Param.OutputFormat",
             ("WAV", "WAV"), ("FLAC", "FLAC"), ("MP3 320k", "MP3 320k"),
             ("AAC", "AAC"), ("ALAC", "Opt.Alac"), ("AIFF", "Opt.Aiff")),
+        // 默认沿用原音频参数：不传 -ar / -ac，交给 ffmpeg 保留源采样率与声道数。
         Select("sampleRate", "Param.SampleRate",
+            (MediaParameterValues.Auto, "Opt.KeepOriginal"),
             ("16000 Hz", "16000 Hz"), ("22050 Hz", "22050 Hz"), ("32000 Hz", "32000 Hz"),
             ("44100 Hz", "44100 Hz"), ("48000 Hz", "48000 Hz"), ("96000 Hz", "96000 Hz")),
         Select("channels", "Param.Channels",
-            ("单声道", "Opt.Mono"), ("立体声", "Opt.Stereo")),
-        Select("normalize", "Param.Normalize",
-            ("开启（-16 LUFS）", "Opt.NormalizeOn"),
-            ("开启（-14 LUFS）", "Opt.Normalize14"),
-            ("开启（-23 LUFS / EBU R128）", "Opt.Normalize23"),
-            ("关闭", "Opt.Off")),
+            ("keep", "Opt.KeepOriginal"), ("单声道", "Opt.Mono"), ("立体声", "Opt.Stereo")),
         Select("audioBitrate", "Param.AudioBitrate",
             ("320", "320 kbps"), ("256", "256 kbps"), ("192", "192 kbps"),
-            ("128", "128 kbps"), ("96", "96 kbps")));
+            ("128", "128 kbps"), ("96", "96 kbps")),
+        Select("normalize", "Param.Normalize",
+            ("关闭", "Opt.Off"),
+            ("开启（-16 LUFS）", "Opt.NormalizeOn"),
+            ("开启（-14 LUFS）", "Opt.Normalize14"),
+            ("开启（-23 LUFS / EBU R128）", "Opt.Normalize23")));
 
     private static readonly ParamSectionDef SegmentsSection = new("extractSegments", "Param.Segments",
         new ParamFieldDef("segments", "Param.SegmentList", ParamFieldKind.Segments));

@@ -48,14 +48,19 @@ public sealed partial class CrispAsrLocator
     public static string Rid => CrispAsrPlatform.Rid;
 
     /// <summary>快速定位（不探测版本），用于启动服务与配音任务。</summary>
+    /// <param name="managedOnly">
+    /// 只在 <c>tools/crispasr</c> 下查找：忽略显式路径与 PATH。配音引擎固定使用该目录中的构建。
+    /// </param>
     public CrispAsrRuntime? Resolve(string? configuredPath,
-        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto)
-        => ResolveCandidates(configuredPath, preference).FirstOrDefault();
+        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto,
+        bool managedOnly = false)
+        => ResolveCandidates(configuredPath, preference, managedOnly).FirstOrDefault();
 
     /// <summary>定位并解析版本号；探测失败不影响定位结果，只把 Version 置空。</summary>
-    public async Task<CrispAsrRuntime?> ResolveAsync(string? configuredPath, CancellationToken cancellationToken)
+    public async Task<CrispAsrRuntime?> ResolveAsync(string? configuredPath, CancellationToken cancellationToken,
+        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto, bool managedOnly = false)
     {
-        var runtime = Resolve(configuredPath);
+        var runtime = Resolve(configuredPath, preference, managedOnly);
         return runtime is null
             ? null
             : runtime with { Version = await GetVersionAsync(runtime.ExecutablePath, cancellationToken).ConfigureAwait(false) };
@@ -66,12 +71,14 @@ public sealed partial class CrispAsrLocator
         => Path.Combine(_baseDirectory, "tools", "crispasr", CrispAsrPlatform.Rid, variant);
 
     /// <summary>按优先级返回所有候选（含候选但不可执行的路径不会出现）。</summary>
+    /// <param name="managedOnly">只在 <c>tools/crispasr</c> 下查找，忽略显式路径与 PATH。</param>
     public IEnumerable<CrispAsrRuntime> ResolveCandidates(string? configuredPath,
-        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto)
+        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto,
+        bool managedOnly = false)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-        if (!string.IsNullOrWhiteSpace(configuredPath))
+        if (!managedOnly && !string.IsNullOrWhiteSpace(configuredPath))
         {
             var explicitRuntime = Describe(configuredPath, fromPath: false);
             if (explicitRuntime is not null && seen.Add(explicitRuntime.ExecutablePath))
@@ -103,6 +110,11 @@ public sealed partial class CrispAsrLocator
         if (directTools is not null && seen.Add(directTools.ExecutablePath))
         {
             yield return directTools;
+        }
+
+        if (managedOnly)
+        {
+            yield break;
         }
 
         foreach (var searchDirectory in EnumeratePathDirectories())

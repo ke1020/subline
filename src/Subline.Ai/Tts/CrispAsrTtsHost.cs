@@ -20,7 +20,8 @@ public sealed record TtsServiceStatus(
     string? ModelPath,
     string? VoicePath,
     string? ReferenceText,
-    DateTimeOffset StartedAt)
+    DateTimeOffset StartedAt,
+    bool UseGpu = true)
 {
     public static TtsServiceStatus Stopped { get; } =
         new(false, null, null, null, null, null, null, DateTimeOffset.MinValue);
@@ -29,11 +30,12 @@ public sealed record TtsServiceStatus(
 public interface ICrispAsrTtsHost : IDisposable
 {
     /// <summary>
-    /// 确保目标模型的服务已启动；模型、可执行文件、参考音色或参考文本变化时自动重启。
+    /// 确保目标模型的服务已启动；模型、可执行文件、参考音色、参考文本或推理设备变化时自动重启。
     /// <paramref name="referenceText"/> 仅 qwen3-tts 这类需要音色克隆文本的后端使用。
+    /// <paramref name="useGpu"/> 为 false 时加 <c>--no-gpu</c> 强制走 CPU。
     /// </summary>
     Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
-        string? referenceText, IDebugTrace? trace, CancellationToken cancellationToken);
+        string? referenceText, bool useGpu, IDebugTrace? trace, CancellationToken cancellationToken);
 
     Task SynthesizeAsync(TtsSession session, string text, string outputPath, IDebugTrace? trace,
         CancellationToken cancellationToken);
@@ -87,7 +89,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
     public event EventHandler? StatusChanged;
 
     public async Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
-        string? referenceText, IDebugTrace? trace, CancellationToken cancellationToken)
+        string? referenceText, bool useGpu, IDebugTrace? trace, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
         {
@@ -118,7 +120,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
                 $"{model.DisplayName} 需要先填写参考音频的逐字转写（首选项 · 配音引擎 · 参考文本），否则无法启动服务。");
         }
 
-        var key = $"{executablePath}|{model.ModelPath}|{voicePath}|{refText}";
+        var key = $"{executablePath}|{model.ModelPath}|{voicePath}|{refText}|{(useGpu ? "gpu" : "cpu")}";
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -160,6 +162,12 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
             {
                 arguments.Add("--codec-model");
                 arguments.Add(model.CodecPath);
+            }
+
+            // 设备由用户在首选项手动选择：CPU 时显式禁用 GPU，GPU 时交给引擎选择设备。
+            if (!useGpu)
+            {
+                arguments.Add("--no-gpu");
             }
 
             if (needsReferenceText)
@@ -232,7 +240,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
             WritePidFile(process.Id, executablePath);
             SetStatus(new TtsServiceStatus(true, baseUrl, model.DisplayName,
                 Path.GetFileName(model.ModelPath), model.ModelPath, voicePath,
-                needsReferenceText ? refText : null, DateTimeOffset.Now));
+                needsReferenceText ? refText : null, DateTimeOffset.Now, useGpu));
             return _session;
         }
         finally

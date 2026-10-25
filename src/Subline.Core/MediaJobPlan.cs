@@ -105,8 +105,9 @@ public sealed record VideoTranscodeSettings(
 
 public sealed record AudioEncodingSettings(
     AudioFormatKind Format,
-    int SampleRate,
-    int Channels,
+    // 为空表示沿用源音频参数（不传 -ar / -ac）。
+    int? SampleRate,
+    int? Channels,
     bool NormalizeLoudness,
     int? TargetBitrateKbps = null,
     int? BitDepth = null,

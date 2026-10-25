@@ -615,7 +615,7 @@ public interface IDialogService
 - `FFmpegEncoderCatalog` 仅凭 `-encoders` 判断硬件可用并不可靠（无驱动的机器也会列出 `h264_nvenc`）：`MediaProcessor` MUST 在硬件编码失败时用软件编码器（`H264Software`/`HevcSoftware`）重试同一 `MediaJobStep`。
 - `MediaProcessor` 取消 MUST 返回 `MediaJobResult(Canceled: true)`（不抛异常），失败时 MUST 删除半成品文件。
 - 字幕纠错 / 翻译 MUST 走 `ISubtitleCorrectionService`（`Subline.Ai.Subtitles`）：`SubtitleDocumentReader` 读取 SRT / ASS(SSA) → 按「字符预算 4000 + 条数上限 120」切批（短字幕自然只有一批）→ 每批只提交纯文本行 → 接收模型返回的文本 → 沿用源时间轴另存 UTF-8 无 BOM 的 `{stem}.*.srt` 与 `.txt`。MUST NOT 要求模型返回行号 JSON 协议。
-- 每批返回 MUST 校验行数：与输入条数一致才采用；不一致时 MAY 追加一次「严格 N 行」要求重试；重试仍不一致 MUST 整批回退原文并计入 `RevertedCount`，MUST NOT 写出错位字幕，也 MUST NOT 因单批对不齐中断整个任务。网络 / HTTP 异常 MUST 直接抛出让任务失败，MUST NOT 静默回退。
+- 每批返回 MUST 校验行数：与输入条数一致才采用；不一致时 MUST 追加一次「严格 N 行」要求重试；仍不一致 MUST 把该批二分后继续重试（ASR 字幕常被时间轴切成半句，模型容易合并成整句，小批更稳），只有拆到 `MinSplitLines` 条以下仍失败才回退这一小段原文，回退条数计入 `RevertedCount`。MUST NOT 写出错位字幕，也 MUST NOT 因单段对不齐中断整个任务。网络 / HTTP 异常 MUST 直接抛出让任务失败，MUST NOT 静默回退。
 - system 提示词 MUST 原样使用 `translatePrompt` 对应的提示词库内容（缺失时回落 `CorrectionTranslationDefaults`），MUST NOT 追加 SRT / JSON 等格式约束文案；格式适配由代码完成。纠错+翻译时目标语言作为 user prompt 首行输入，MUST NOT 改写提示词。
 - 模型输出 MAY 带 Markdown 围栏或 `1.` 序号前缀，服务 MUST 清理；输出条数与原文不一致时 MUST 抛错提示用户，MUST NOT 静默写出错位字幕。
 - 调试模式（`AppSettings.DebugMode`，首选项「通用」页末尾的开关）开启时，任务执行 MUST 统一采集调试信息并写入任务输出目录的 `{stem}.debug.log`：任务元信息与运行环境、生效参数（参数组 + 文件覆盖）、媒体步骤参数与完整 ffmpeg 命令行 / stderr / 退出码 / 耗时、ASR 分段与逐段识别结果、大模型请求与原始返回。字幕纠错/翻译 MAY 额外写 `{stem}.{suffix}.llm.txt`。任务日志 MUST 给出 `{stem}.debug.log` 路径。
@@ -1063,14 +1063,14 @@ AI 在生成或修改代码时 MUST 遵守：
 ### 19.1 依赖与模型
 
 - TTS MUST 通过外部可执行文件 `crispasr` 调用，MUST NOT 在进程内链接 TTS 推理库。
-- 可执行文件解析顺序 MUST 为：`AppSettings.TtsExecutablePath` → `AppContext.BaseDirectory/tools/crispasr/crispasr.exe` → `PATH`。
+- 可执行文件 MUST 只解析 `AppContext.BaseDirectory/tools/crispasr/<rid>/<variant>/`；MUST NOT 支持自定义路径或 `PATH` 查找。同一 RID 下的多个构建按用户手动选择的 CPU / GPU 设备挑选（CPU → `cpu` 构建并加 `--no-gpu`；GPU → `cuda`/`rocm`/`vulkan`/`metal` 构建，设备交给引擎自选）。
 - 模型 MUST 从模型根目录下的子目录扫描（`models/<目录>/*.gguf`），按文件名推断后端：含 `indextts` 或存在 `*bigvgan*.gguf` → `indextts`；`voxcpm2*.gguf` → `voxcpm2-tts`。MUST NOT 把本地 gguf 模型登记成需要下载的 `models.json` 条目。
 
 ### 19.2 调用方式
 
 - MUST 使用常驻 server 模式（`--server --host 127.0.0.1 --port <空闲端口>`），通过 `POST /v1/audio/speech` 逐条合成；MUST NOT 为每条字幕启动一次进程（模型加载成本过高）。
 - 参考音色 MUST 通过启动参数 `--voice <参考音频>` 指定，请求体 MUST NOT 携带 `voice` 字段——实测 voice profile 模式会生成异常长音频（17 字 → 18 s），导致时间轴完全失真。
-- 切换模型或参考音色 MUST 重启 server（会话 key = 可执行文件 + 模型 + 音色）；启动超时或进程退出 MUST 释放子进程。
+- 切换模型、参考音色或推理设备 MUST 重启 server（会话 key = 可执行文件 + 模型 + 音色 + 设备）；启动超时或进程退出 MUST 释放子进程。
 - 合成请求 MUST 携带 `consent_attestation`，启动参数 MUST 包含 `--i-have-rights`。
 - 默认去掉可听声明前缀：MUST 追加 `--no-spoken-disclaimer --accept-marking-responsibility`；MUST NOT 追加 `--no-watermark`（保留水印与 C2PA 溯源）。
 - 进度 MUST 按已合成条数上报；取消 MUST 通过 `CancellationToken` 中断请求，server 进程 MAY 保留以便后续任务复用。
