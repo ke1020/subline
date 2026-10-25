@@ -3,9 +3,9 @@
   "Top.AddFiles": "ファイル追加",
   "Brand.Sub": "サウンドカット",
   "Sidebar.Toggle": "サイドバーの折りたたみ",
-  "Window.Minimize": "最小化",
+  "Window.Minimize": "トレイに最小化",
   "Window.Maximize": "最大化",
-  "Window.Close": "閉じる",
+  "Window.Close": "トレイに閉じる（トレイアイコンを右クリックで終了）",
   "Side.FileTypes": "ファイル種別",
   "Side.All": "すべて",
   "Side.Video": "動画",
@@ -428,5 +428,8 @@
   "Pref.Debug.Title": "デバッグモード",
   "Pref.Debug.Hint": "有効にすると、各タスクの実行内容（有効なパラメータ、ffmpeg のコマンドラインと出力、音声認識のセグメント、プロンプトとモデルの生の応答）をタスクの出力先の *.debug.log に保存します。字幕の校正では *.llm.txt も出力します。問題調査専用です。",
   "Pref.Debug.Enable": "タスクのデバッグログを出力",
-  "Opt.AsrParakeet": "NeMo Parakeet TDT 0.6B v2 int8"
+  "Opt.AsrParakeet": "NeMo Parakeet TDT 0.6B v2 int8",
+  "Tray.Tooltip": "Subline（ダブルクリックで表示）",
+  "Tray.Show": "メインウィンドウを表示",
+  "Tray.Exit": "終了"
 }

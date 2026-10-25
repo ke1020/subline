@@ -289,13 +289,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncLanguageOptions();
         SyncPreferencesTabs();
 
-        foreach (var (data, overrides) in BatchData.CreateFiles())
-        {
-            var file = new BatchFileItemViewModel(data, overrides, this);
-            file.RefreshChips(_groupParams[data.Type]);
-            _files.Add(file);
-        }
-
         Filter = "all";
 
         SyncPunctuationModel();

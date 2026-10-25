@@ -1,6 +1,10 @@
+using System;
+using System.Diagnostics;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Platform;
 using Microsoft.Extensions.DependencyInjection;
 using Subline.Ai;
 using Subline.Localization;
@@ -14,6 +18,13 @@ namespace Subline;
 public partial class App : Application
 {
     private ServiceProvider? _provider;
+    private TrayIcon? _tray;
+
+    /// <summary>
+    /// 真正退出应用的标志：关闭窗口默认只是收进托盘，只有走托盘菜单「退出」才会置位，
+    /// 置位后 <see cref="MainWindow"/> 不再拦截关闭。
+    /// </summary>
+    public static bool IsExiting { get; private set; }
 
     public override void Initialize()
     {
@@ -55,7 +66,8 @@ public partial class App : Application
 
         _provider = services.BuildServiceProvider();
 
-        _provider.GetRequiredService<Localizer>().Initialize(Resources);
+        var localizer = _provider.GetRequiredService<Localizer>();
+        localizer.Initialize(Resources);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
@@ -64,10 +76,104 @@ public partial class App : Application
 
             desktop.MainWindow = window;
 
+            SetupTray(window, localizer);
+
+            // 关闭主窗口只收进托盘，进程需要继续跑（队列可能还在处理），因此退出必须显式触发；
+            // 托盘不可用时退回「关闭主窗口即退出」，避免留下无窗口的孤儿进程。
+            desktop.ShutdownMode = window.TrayAvailable
+                ? ShutdownMode.OnExplicitShutdown
+                : ShutdownMode.OnMainWindowClose;
+
+            // 系统注销/关机时放行关闭，避免被托盘逻辑拦成「取消关闭」。
+            desktop.ShutdownRequested += (_, _) => IsExiting = true;
+
             // 释放单例资源（含常驻的 TTS server 进程），避免退出后残留子进程。
-            desktop.Exit += (_, _) => _provider?.Dispose();
+            desktop.Exit += (_, _) =>
+            {
+                if (_tray is not null)
+                {
+                    _tray.IsVisible = false;
+                    _tray.Dispose();
+                    _tray = null;
+                }
+
+                _provider?.Dispose();
+            };
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>退出应用：托盘菜单「退出」与系统会话结束时调用。</summary>
+    public static void ExitApplication()
+    {
+        IsExiting = true;
+
+        if (Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            desktop.Shutdown();
+        }
+    }
+
+    /// <summary>
+    /// 建立系统托盘图标：单击/双击还原主窗口，右键菜单提供「显示主窗口」与「退出」。
+    /// 托盘不可用（如无桌面环境）时保持关闭按钮退出应用的原有行为。
+    /// </summary>
+    private void SetupTray(MainWindow window, Localizer localizer)
+    {
+        try
+        {
+            var showItem = new NativeMenuItem(localizer.Get("Tray.Show"));
+            showItem.Click += (_, _) => window.ShowFromTray();
+
+            var exitItem = new NativeMenuItem(localizer.Get("Tray.Exit"));
+            exitItem.Click += (_, _) => ExitApplication();
+
+            var menu = new NativeMenu();
+            menu.Items.Add(showItem);
+            menu.Items.Add(new NativeMenuItemSeparator());
+            menu.Items.Add(exitItem);
+
+            _tray = new TrayIcon
+            {
+                Icon = LoadTrayIcon(),
+                ToolTipText = localizer.Get("Tray.Tooltip"),
+                Menu = menu,
+                IsVisible = true
+            };
+            _tray.Clicked += (_, _) => window.ShowFromTray();
+
+            TrayIcon.SetIcons(this, new TrayIcons { _tray });
+
+            localizer.LanguageChanged += (_, _) =>
+            {
+                showItem.Header = localizer.Get("Tray.Show");
+                exitItem.Header = localizer.Get("Tray.Exit");
+
+                if (_tray is not null)
+                {
+                    _tray.ToolTipText = localizer.Get("Tray.Tooltip");
+                }
+            };
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"托盘图标初始化失败，关闭窗口将直接退出: {ex}");
+            window.TrayAvailable = false;
+        }
+    }
+
+    private static WindowIcon? LoadTrayIcon()
+    {
+        try
+        {
+            using var stream = AssetLoader.Open(new Uri("avares://Subline/Assets/avalonia-logo.ico"));
+            return new WindowIcon(stream);
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"托盘图标加载失败: {ex}");
+            return null;
+        }
     }
 }

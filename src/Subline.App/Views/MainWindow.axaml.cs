@@ -21,6 +21,9 @@ public partial class MainWindow : Window
     private bool _sectionDragActive;
     private bool _minimizing;
 
+    /// <summary>托盘是否可用；不可用时关闭/最小化退回系统默认行为。</summary>
+    public bool TrayAvailable { get; set; } = true;
+
     public MainWindow()
     {
         InitializeComponent();
@@ -259,6 +262,42 @@ public partial class MainWindow : Window
             work.Y + (int)((work.Height - Height * screen.Scaling) / 2));
     }
 
+    /// <summary>关闭按钮默认收进托盘；托盘不可用或已请求退出时才真正关闭。</summary>
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        if (TrayAvailable && !App.IsExiting)
+        {
+            e.Cancel = true;
+            HideToTray();
+            return;
+        }
+
+        base.OnClosing(e);
+    }
+
+    /// <summary>从托盘还原窗口并激活。</summary>
+    public void ShowFromTray()
+    {
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        AnimateWindowState();
+        Activate();
+    }
+
+    private void HideToTray()
+    {
+        HideDragOverlay();
+        Hide();
+    }
+
     private void TitleBar_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         if (e.Source is Visual visual && visual.FindAncestorOfType<Button>(includeSelf: true) is not null)
@@ -410,6 +449,12 @@ public partial class MainWindow : Window
                 content.RenderTransform = TransformOperations.Parse("scale(0.985)");
 
                 await Task.Delay(110);
+            }
+
+            if (TrayAvailable && !App.IsExiting)
+            {
+                HideToTray();
+                return;
             }
 
             WindowState = WindowState.Minimized;

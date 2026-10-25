@@ -3,9 +3,9 @@
   "Top.AddFiles": "Add files",
   "Brand.Sub": "SoundCut",
   "Sidebar.Toggle": "Collapse / expand sidebar",
-  "Window.Minimize": "Minimize",
+  "Window.Minimize": "Minimize to tray",
   "Window.Maximize": "Maximize",
-  "Window.Close": "Close",
+  "Window.Close": "Close to tray (right-click the tray icon to quit)",
   "Side.FileTypes": "FILE TYPES",
   "Side.All": "All files",
   "Side.Video": "Video",
@@ -428,5 +428,8 @@
   "Pref.Debug.Title": "Debug mode",
   "Pref.Debug.Hint": "When enabled, every task writes its execution details (effective parameters, ffmpeg command line and output, speech segments, prompts and raw model responses) into *.debug.log in the task output folder; subtitle correction also writes *.llm.txt. For troubleshooting only.",
   "Pref.Debug.Enable": "Write task debug log",
-  "Opt.AsrParakeet": "NeMo Parakeet TDT 0.6B v2 int8"
+  "Opt.AsrParakeet": "NeMo Parakeet TDT 0.6B v2 int8",
+  "Tray.Tooltip": "Subline (double-click to show)",
+  "Tray.Show": "Show main window",
+  "Tray.Exit": "Quit"
 }

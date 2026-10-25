@@ -99,31 +99,5 @@ public static class BatchData
         };
     }
 
-    public static IReadOnlyList<(BatchFileData File, FileOverrides Overrides)> CreateFiles()
-    {
-        var list = new List<(BatchFileData, FileOverrides)>
-        {
-            (new BatchFileData("v1", "旅行vlog_4K.mp4", BatchFileType.Video, "2.10 GB", "00:12:34", "3840×2160 · HEVC"), new FileOverrides()),
-            (new BatchFileData("v2", "航拍素材_A001.mp4", BatchFileType.Video, "1.42 GB", "00:08:12", "3840×2160 · H.264"), new FileOverrides()),
-            (new BatchFileData("v3", "访谈_主镜头.mov", BatchFileType.Video, "3.80 GB", "00:24:08", "1920×1080 · ProRes"), new FileOverrides()),
-            (new BatchFileData("v4", "空镜_延时.mkv", BatchFileType.Video, "860 MB", "00:05:40", "3840×2160 · HEVC"), new FileOverrides()),
-            (new BatchFileData("v5", "片头动画.mp4", BatchFileType.Video, "120 MB", "00:00:18", "1920×1080 · H.264"), new FileOverrides()),
-            (new BatchFileData("a1", "旅行vlog_4K.wav", BatchFileType.Audio, "141 MB", "00:12:34", "48 kHz · 立体声"), new FileOverrides()),
-            (new BatchFileData("a2", "访谈_录音.wav", BatchFileType.Audio, "265 MB", "00:24:08", "48 kHz · 单声道"), new FileOverrides()),
-            (new BatchFileData("a3", "BGM_轻音乐.mp3", BatchFileType.Audio, "12 MB", "00:03:20", "44.1 kHz · 立体声"), new FileOverrides()),
-            (new BatchFileData("a4", "现场环境音.m4a", BatchFileType.Audio, "48 MB", "00:06:15", "48 kHz · 立体声"), new FileOverrides()),
-            (new BatchFileData("s1", "旅行vlog_zh-CN.ass", BatchFileType.Subtitle, "18 KB", "00:12:34", "42 条 · zh-CN"), new FileOverrides()),
-            (new BatchFileData("s2", "访谈_中英双语.srt", BatchFileType.Subtitle, "32 KB", "00:24:08", "186 条 · zh/en"), new FileOverrides()),
-            (new BatchFileData("s3", "片头字幕.ass", BatchFileType.Subtitle, "4 KB", "00:00:18", "6 条 · zh-CN"), new FileOverrides())
-        };
-
-        list[1].Item2.Values["quality"] = "高（CRF 18）";
-        list[6].Item2.Values["asrLang"] = "自动检测";
-        list[10].Item2.Values["ttsModel"] = "MiniMax speech-02";
-        list[10].Item2.Values["translateTarget"] = "日本語";
-
-        return list;
-    }
-
     private static void Set(ParameterSet set, string key, string value) => set.Values[key] = value;
 }
