@@ -15,8 +15,8 @@ public static class SubtitleWriter
     private const double LatinBridgeGapSeconds = 3.0;
 
 
-    public const int CjkDefaultMaxChars = 22;
-    public const int LatinDefaultMaxChars = 42;
+    public const int CjkDefaultMaxChars = 40;
+    public const int LatinDefaultMaxChars = 80;
 
 
     public static IReadOnlyList<SubtitleCue> BuildCues(IReadOnlyList<RecognizedSegment> segments, int maxChars = 0,
