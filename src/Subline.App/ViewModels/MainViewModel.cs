@@ -67,11 +67,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _syncingSelection;
     private bool _syncingCheckAll;
     private bool _syncingTtsModel;
+    private bool _syncingAsrDevice;
+    private IReadOnlyList<CrispAsrDeviceInfo>? _asrDevices;
     private bool _ttsServiceBusy;
     private bool _ttsEngineInstallBusy;
     private CrispAsrAsset? _ttsInstallCandidate;
     private CancellationTokenSource? _ttsInstallCts;
     private CrispAsrRuntime? _ttsActiveRuntime;
+    private bool _ttsEngineInstalled;
+    private string? _ttsInstalledVariant;
     private bool _disposed;
 
     [ObservableProperty]
@@ -174,6 +178,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private string _ttsVoicePathText = string.Empty;
 
+    /// <summary>参考音频的逐字转写；qwen3-tts 这类音色克隆后端起服务时必需。</summary>
+    [ObservableProperty]
+    private string _ttsReferenceText = string.Empty;
+
     [ObservableProperty]
     private string _ttsEngineInfoText = string.Empty;
 
@@ -182,6 +190,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private ParamOptionViewModel? _selectedTtsModelOption;
+
+    /// <summary>识别推理设备：自动 / 仅 CPU / GPU 0、GPU 1 …（crispasr 后端生效）。</summary>
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedAsrDeviceOption;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OutputDirectoryEffectiveText))]
@@ -253,6 +265,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _modelsRootText = settings.Current.ModelsRoot ?? string.Empty;
         _ttsExecutablePathText = settings.Current.TtsExecutablePath ?? string.Empty;
         _ttsVoicePathText = settings.Current.TtsVoicePath ?? string.Empty;
+        _ttsReferenceText = settings.Current.TtsReferenceText ?? string.Empty;
         _ttsAllowVersionMismatch = settings.Current.TtsAllowEngineVersionMismatch;
         _outputDirectoryText = settings.Current.OutputDirectory ?? string.Empty;
         _proxyEnabled = settings.Current.ProxyEnabled;
@@ -291,6 +304,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         SyncPunctuationModel();
         SyncTtsModelOptions();
+        SyncAsrDeviceOptions();
         RebuildGroups();
         BuildInspector();
         NotifyCounts();
@@ -308,6 +322,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>首选项中可选的配音模型（models 目录扫描结果）。</summary>
     public ObservableCollection<ParamOptionViewModel> TtsModelOptions { get; } = new();
+
+    /// <summary>首选项中可选的识别推理设备。</summary>
+    public ObservableCollection<ParamOptionViewModel> AsrDeviceOptions { get; } = new();
 
     public ModelsViewModel Models { get; }
 
@@ -1365,8 +1382,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncLanguageOptions();
         SyncPreferencesTabs();
         SyncTtsModelOptions();
+        SyncAsrDeviceOptions();
         IsPreferencesOpen = true;
         await RefreshTtsEngineInfoAsync(cancellationToken).ConfigureAwait(true);
+        await RefreshAsrDevicesAsync(cancellationToken).ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -1476,9 +1495,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 .ResolveAsync(NormalizePath(_settings.Current.TtsExecutablePath), cancellationToken)
                 .ConfigureAwait(true);
 
+            // 已安装时也要算出「推荐变体」，用于提示「当前变体在本机明显更慢，建议换掉」。
+            _ttsInstallCandidate = await ResolveInstallCandidateAsync(cancellationToken).ConfigureAwait(true);
+            _ttsEngineInstalled = runtime is not null;
+            _ttsInstalledVariant = runtime is not null && IsManagedVariant(runtime.Variant) ? runtime.Variant : null;
+
             if (runtime is not null)
             {
-                _ttsInstallCandidate = null;
                 var version = runtime.Version ?? Localize("Pref.Tts.EngineUnknownVersion");
                 TtsEngineInfoText = runtime.Version is not null
                                     && _crispAsrManifest.Version != "unknown"
@@ -1490,7 +1513,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 return;
             }
 
-            _ttsInstallCandidate = await ResolveInstallCandidateAsync(cancellationToken).ConfigureAwait(true);
             TtsEngineInfoText = _ttsInstallCandidate is null
                 ? Localize("Pref.Tts.EngineMissing")
                 : _crispAsrManifest.CanDownload
@@ -1505,6 +1527,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>该变体是否由我们管理下载（default / tools / path 这类手工放置的不算）。</summary>
+    private bool IsManagedVariant(string variant)
+        => _crispAsrManifest.ForCurrentPlatform()
+            .Any(asset => string.Equals(asset.Variant, variant, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>按当前平台 + 硬件能力，从清单里挑一个最合适的可下载构建。</summary>
     private async Task<CrispAsrAsset?> ResolveInstallCandidateAsync(CancellationToken cancellationToken)
     {
@@ -1518,10 +1545,47 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         return CrispAsrHardwareProbe.Rank(assets, hardware).FirstOrDefault();
     }
 
-    /// <summary>当前平台存在可下载的构建（控制「下载引擎」按钮是否出现）。</summary>
-    public bool HasTtsEngineDownload => _crispAsrManifest.CanDownload && _ttsInstallCandidate is not null;
+    /// <summary>
+    /// 当前平台在清单里有可下载的构建（控制「下载引擎」按钮是否出现）。
+    /// 只查清单、不等硬件探测：探测要跑 nvidia-smi / vulkaninfo（最长 4 秒），
+    /// 若把它算进可见性，首选项打开时按钮会先消失一段时间，看起来像「没有下载入口」。
+    /// </summary>
+    public bool HasTtsEngineDownload
+        => _crispAsrManifest.CanDownload && _crispAsrManifest.ForCurrentPlatform().Count > 0;
 
-    public bool CanInstallTtsEngine => HasTtsEngineDownload && !_ttsEngineInstallBusy;
+    /// <summary>推荐变体已选出且没有正在进行的安装时才允许点击。</summary>
+    public bool CanInstallTtsEngine
+        => HasTtsEngineDownload && _ttsInstallCandidate is not null && !_ttsEngineInstallBusy;
+
+    /// <summary>
+    /// 引擎未安装但当前平台可下载：首选项「通用」页顶部据此显示置顶提示条。
+    /// 该页内容较长，底部状态行里的「下载引擎」常被滚动遮住，需要一个不用滚动就能看到的入口。
+    /// </summary>
+    public bool IsTtsEngineMissing
+        => !_ttsEngineInstalled && _ttsInstallCandidate is not null && !_ttsEngineInstallBusy;
+
+    /// <summary>
+    /// 已安装的变体不是本机推荐变体（典型：集显机器上装了 vulkan，实际比 cpu 慢一个数量级）。
+    /// 此时提供「安装推荐变体」入口，装好后定位器会按硬件优先选中它。
+    /// </summary>
+    public bool IsTtsEngineVariantSuboptimal
+        => _ttsInstalledVariant is not null
+           && _ttsInstallCandidate is not null
+           && !string.Equals(_ttsInstalledVariant, _ttsInstallCandidate.Variant, StringComparison.OrdinalIgnoreCase)
+           && !_ttsEngineInstallBusy;
+
+    /// <summary>顶部提示条是否需要显示（未安装，或装错了变体）。</summary>
+    public bool ShowTtsEngineBanner => IsTtsEngineMissing || IsTtsEngineVariantSuboptimal;
+
+    public string TtsEngineBannerText
+        => IsTtsEngineVariantSuboptimal
+            ? Localize("Pref.Tts.EngineSuboptimal", _ttsInstalledVariant!, _ttsInstallCandidate!.Variant)
+            : Localize("Pref.Tts.EngineBanner");
+
+    public string TtsEngineBannerActionText
+        => IsTtsEngineVariantSuboptimal
+            ? Localize("Pref.Tts.InstallVariant", _ttsInstallCandidate!.Variant)
+            : Localize("Pref.Tts.Download");
 
     public bool IsTtsEngineInstallBusy => _ttsEngineInstallBusy;
 
@@ -1587,6 +1651,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _ttsInstallCts = null;
             _ttsEngineInstallBusy = false;
             await RefreshTtsEngineInfoAsync(CancellationToken.None).ConfigureAwait(true);
+            await RefreshAsrDevicesAsync(CancellationToken.None).ConfigureAwait(true);
         }
     }
 
@@ -1607,6 +1672,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(HasTtsEngineDownload));
         OnPropertyChanged(nameof(CanInstallTtsEngine));
         OnPropertyChanged(nameof(IsTtsEngineInstallBusy));
+        OnPropertyChanged(nameof(IsTtsEngineMissing));
+        OnPropertyChanged(nameof(IsTtsEngineVariantSuboptimal));
+        OnPropertyChanged(nameof(ShowTtsEngineBanner));
+        OnPropertyChanged(nameof(TtsEngineBannerText));
+        OnPropertyChanged(nameof(TtsEngineBannerActionText));
         NotifyTtsService();
     }
 
@@ -1851,7 +1921,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var voice = ResolveTtsVoice();
             return model is not null && voice is not null
                    && string.Equals(status.ModelPath, model.ModelPath, StringComparison.OrdinalIgnoreCase)
-                   && string.Equals(status.VoicePath, voice, StringComparison.OrdinalIgnoreCase);
+                   && string.Equals(status.VoicePath, voice, StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(status.ReferenceText ?? string.Empty, ResolveTtsReferenceText() ?? string.Empty,
+                       StringComparison.Ordinal);
         }
     }
 
@@ -1917,6 +1989,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        // qwen3-tts 这类音色克隆后端缺参考文本会直接拒绝启动，先给出可操作的提示。
+        var referenceText = ResolveTtsReferenceText();
+        if (TtsModelLocator.RequiresReferenceText(model.Backend)
+            && voice.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
+            && referenceText is null)
+        {
+            ShowToast(Localize("Toast.TtsReferenceTextMissing"));
+            return;
+        }
+
         _ttsServiceBusy = true;
         NotifyTtsService();
 
@@ -1937,15 +2019,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     }
 
                     var session = await _ttsHost
-                        .EnsureAsync(candidate.ExecutablePath, model, voice, trace: null, cancellationToken)
+                        .EnsureAsync(candidate.ExecutablePath, model, voice, referenceText,
+                            trace: null, cancellationToken)
                         .ConfigureAwait(true);
 
-                    var expected = ExpectedBackend(candidate.Variant);
+                    // /backends 报的是模型后端名与当前激活项（indextts / whisper / …），
+                    // 不是计算设备（cpu / cuda / vulkan），只校验「模型后端是否按预期激活」。
                     var backends = await _ttsHost.GetBackendsAsync(session, cancellationToken).ConfigureAwait(true);
-                    if (expected is not null && backends.Count > 0
-                        && !backends.Any(name => name.Contains(expected, StringComparison.OrdinalIgnoreCase)))
+                    if (backends.Active is not null
+                        && !string.Equals(backends.Active, model.Backend, StringComparison.OrdinalIgnoreCase))
                     {
-                        errors.Add($"{candidate.Variant}：未启用 {expected}（报告 {string.Join("/", backends)}）");
+                        errors.Add($"{candidate.Variant}：服务激活的后端是 {backends.Active}，期望 {model.Backend}");
                         await _ttsHost.StopAsync(trace: null).ConfigureAwait(true);
                         continue;
                     }
@@ -1982,25 +2066,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _ttsServiceBusy = false;
             NotifyTtsService();
         }
-    }
-
-    /// <summary>变体名 → 期望的计算后端；手工放置的二进制（default/tools/path）不校验。</summary>
-    private static string? ExpectedBackend(string variant)
-    {
-        var name = variant.ToLowerInvariant();
-        if (name.StartsWith("cuda", StringComparison.Ordinal))
-        {
-            return "cuda";
-        }
-
-        return name switch
-        {
-            "hip" or "rocm" => "rocm",
-            "vulkan" => "vulkan",
-            "metal" or "arm64" => "metal",
-            "cpu" or "cpu-legacy" => "cpu",
-            _ => null,
-        };
     }
 
     [RelayCommand]
@@ -2114,6 +2179,124 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NotifyTtsService();
     }
 
+    /// <summary>重建识别设备下拉项（自动 / 仅 CPU / GPU 0–2），并回填当前设置。</summary>
+    private void SyncAsrDeviceOptions()
+    {
+        var previous = AsrInferenceDevice.FromSetting(_settings.Current.AsrDevice).ToSetting();
+
+        AsrDeviceOptions.Clear();
+        AsrDeviceOptions.Add(new ParamOptionViewModel(AsrInferenceDevice.SettingAuto,
+            Localize("Pref.Asr.DeviceAuto")));
+        AsrDeviceOptions.Add(new ParamOptionViewModel(AsrInferenceDevice.SettingCpu,
+            Localize("Pref.Asr.DeviceCpu")));
+
+        // 只列出 crispasr 真正看到的 GPU；尚未探测成功时保留一个通用 GPU 0 选项。
+        var devices = _asrDevices;
+        if (devices is { Count: > 0 })
+        {
+            foreach (var device in devices)
+            {
+                AsrDeviceOptions.Add(new ParamOptionViewModel($"gpu{device.Index}",
+                    $"{Localize("Pref.Asr.DeviceGpu", device.Index)} · {ShortenDeviceName(device.Description)}"));
+            }
+        }
+        else if (devices is null)
+        {
+            AsrDeviceOptions.Add(new ParamOptionViewModel("gpu0", Localize("Pref.Asr.DeviceGpu", 0)));
+        }
+
+        var target = AsrDeviceOptions.FirstOrDefault(option =>
+            string.Equals(option.Value, previous, StringComparison.Ordinal));
+
+        if (target is null && devices is null && previous.StartsWith("gpu", StringComparison.Ordinal))
+        {
+            // 还没探测过 GPU：先保留已保存的序号，避免启动时把用户设置改掉。
+            target = new ParamOptionViewModel(previous,
+                Localize("Pref.Asr.DeviceGpu", AsrInferenceDevice.FromSetting(previous).GpuIndex ?? 0));
+            AsrDeviceOptions.Add(target);
+        }
+
+        target ??= AsrDeviceOptions[0];
+
+        _syncingAsrDevice = true;
+        SelectedAsrDeviceOption = target;
+        _syncingAsrDevice = false;
+
+        if (devices is null)
+        {
+            return;
+        }
+
+        // 探测完成后如果之前选的 GPU 已不存在（换机器/只装了 CPU 构建），把设置归一到实际选项。
+        var normalized = string.Equals(target.Value, AsrInferenceDevice.SettingAuto, StringComparison.Ordinal)
+            ? null
+            : target.Value;
+
+        if (!string.Equals(_settings.Current.AsrDevice, normalized, StringComparison.Ordinal))
+        {
+            _settings.Current.AsrDevice = normalized;
+            _settings.Save();
+        }
+    }
+
+    /// <summary>探测 crispasr 实际可用的 GPU，用于生成识别设备下拉项。</summary>
+    private async Task RefreshAsrDevicesAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            // 用 GPU 偏好解析：装了 GPU 构建时它才枚举得出显卡。
+            var executable = _crispAsr.Resolve(NormalizePath(_settings.Current.TtsExecutablePath),
+                CrispAsrVariantPreference.Gpu)?.ExecutablePath;
+
+            if (executable is null)
+            {
+                _asrDevices = Array.Empty<CrispAsrDeviceInfo>();
+            }
+            else
+            {
+                _asrDevices = CrispAsrDeviceProbe.TryGetCached(executable)
+                              ?? await CrispAsrDeviceProbe.ProbeAsync(executable, cancellationToken)
+                                  .ConfigureAwait(true);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            _asrDevices = Array.Empty<CrispAsrDeviceInfo>();
+        }
+
+        SyncAsrDeviceOptions();
+    }
+
+    private static string ShortenDeviceName(string description)
+    {
+        var text = description.Trim();
+        return text.Length <= 36 ? text : text[..35] + "…";
+    }
+
+    partial void OnSelectedAsrDeviceOptionChanged(ParamOptionViewModel? value)
+    {
+        if (_syncingAsrDevice || value is null)
+        {
+            return;
+        }
+
+        var setting = string.Equals(value.Value, AsrInferenceDevice.SettingAuto, StringComparison.Ordinal)
+            ? null
+            : value.Value;
+
+        if (string.Equals(_settings.Current.AsrDevice, setting, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _settings.Current.AsrDevice = setting;
+        _settings.Save();
+    }
+
     [RelayCommand]
     private async Task BrowseTtsVoiceAsync(CancellationToken cancellationToken)
     {
@@ -2131,6 +2314,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnTtsVoicePathTextChanged(string value) => PersistTtsVoice();
 
+    partial void OnTtsReferenceTextChanged(string value) => PersistTtsReferenceText();
+
     private void PersistTtsVoice()
     {
         var path = NormalizePath(TtsVoicePathText);
@@ -2144,6 +2329,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NotifyTtsService();
     }
 
+    private void PersistTtsReferenceText()
+    {
+        var text = NormalizeReferenceText(TtsReferenceText);
+        if (string.Equals(_settings.Current.TtsReferenceText, text, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _settings.Current.TtsReferenceText = text;
+        _settings.Save();
+        NotifyTtsService();
+    }
+
     /// <summary>首选项中配置的配音模型；未配置时回退到扫描到的第一个。</summary>
     private TtsModelInfo? ResolveTtsModel()
         => TtsModelLocator.Find(_modelInstaller.ModelsRoot, _settings.Current.TtsModelId);
@@ -2153,6 +2351,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         var voice = NormalizePath(_settings.Current.TtsVoicePath);
         return voice is not null && File.Exists(voice) ? voice : null;
+    }
+
+    /// <summary>首选项中配置的参考音频逐字转写；留空时返回 null（仅音色克隆后端的必需参数）。</summary>
+    private string? ResolveTtsReferenceText()
+        => NormalizeReferenceText(_settings.Current.TtsReferenceText);
+
+    private static string? NormalizeReferenceText(string? value)
+    {
+        var text = value?.Trim();
+        return string.IsNullOrEmpty(text) ? null : text;
     }
 
     private void NotifyTtsService()
@@ -2201,6 +2409,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         Models.NotifyLanguageChanged();
+        SyncAsrDeviceOptions();
         NotifyTtsService();
         OnPropertyChanged(nameof(ProxyStatusText));
         OnPropertyChanged(nameof(IsProxyInvalid));
@@ -2374,6 +2583,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
         catch (Exception exception)
         {
+            trace?.Write($"失败：{exception.GetType().Name}: {exception.Message}");
+            if (!string.IsNullOrWhiteSpace(exception.StackTrace))
+            {
+                trace?.Write(exception.StackTrace);
+            }
+
             FailTask(task, exception.Message);
         }
         finally
@@ -2613,10 +2828,47 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         var stepIndex = BeginStep(task, "Step.Asr");
 
-        var modelDirectory = Path.Combine(_modelInstaller.ModelsRoot, settings.ModelDirectoryName);
+        // 模型目录以清单为准：crispasr 的 gguf 模型落在 <模型根目录>/asr/<id>，与配音模型分开。
+        var descriptor = ModelCatalog.Find(settings.ModelId);
+        var modelDirectory = descriptor is not null
+            ? _modelInstaller.GetModelPath(descriptor)
+            : Path.Combine(_modelInstaller.ModelsRoot, settings.ModelDirectoryName);
+
         if (!_transcription.IsModelAvailable(modelDirectory, settings.ModelId))
         {
             throw new InvalidOperationException(Localize("Toast.AsrModelMissing"));
+        }
+
+        string? enginePath = null;
+        string? alignerPath = null;
+        var device = AsrInferenceDevice.FromSetting(_settings.Current.AsrDevice);
+        if (AsrModelCatalog.ResolveEngineKind(settings.ModelId) == AsrEngineKind.CrispAsr)
+        {
+            // 设备选择不仅影响 --no-gpu/-dev，还要决定用哪个构建（cpu / vulkan / cuda …）。
+            var preference = device.ForceCpu
+                ? CrispAsrVariantPreference.Cpu
+                : device.GpuIndex is not null
+                    ? CrispAsrVariantPreference.Gpu
+                    : CrispAsrVariantPreference.Auto;
+
+            var runtime = _crispAsr.Resolve(NormalizePath(_settings.Current.TtsExecutablePath), preference);
+            enginePath = runtime?.ExecutablePath;
+            if (runtime is null || enginePath is null)
+            {
+                throw new InvalidOperationException(Localize("Toast.TtsExeMissing"));
+            }
+
+            trace?.Write($"引擎构建：{runtime.Variant} · {enginePath}");
+
+            if (device.GpuIndex is not null && CrispAsrLocator.IsCpuVariant(runtime.Variant))
+            {
+                // 只装了 CPU 构建时用不了 GPU：提示一次，任务继续。
+                var warning = Localize("TaskLog.AsrGpuUnavailable");
+                trace?.Write(warning);
+                task.AddLog(warning, TaskLogLevel.Warn);
+            }
+
+            alignerPath = ResolveForcedAligner(settings.ModelId);
         }
 
         var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken).ConfigureAwait(true);
@@ -2637,7 +2889,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             settings.PunctuationWriteToText,
             settings.ModelId,
             EnhanceSpeech: settings.EnhanceSpeech,
-            Trace: trace);
+            Trace: trace,
+            EnginePath: enginePath,
+            AlignerPath: alignerPath,
+            Device: device);
 
         var progress = new Progress<double>(value => ApplyStepProgress(task, stepIndex, value));
         var transcription = await _transcription.TranscribeAsync(request, progress, cancellationToken)
@@ -3518,6 +3773,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return Localize("Param.AsrModelHintNone");
         }
 
+        if (AsrModelCatalog.IsCrispAsr(modelId))
+        {
+            return Localize("Param.AsrModelHintCrispAsr");
+        }
+
         return Localize(AsrModelCatalog.IsParakeet(modelId)
             ? "Param.AsrModelHintParakeet"
             : "Param.AsrModelHintSenseVoice");
@@ -3534,11 +3794,28 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 continue;
             }
 
-            options.Add(new ParamOption(modelId,
-                AsrModelCatalog.IsParakeet(modelId) ? "Opt.AsrParakeet" : "SenseVoice-Small"));
+            // 清单名已经包含型号与量化信息（如 Qwen3-ASR 0.6B Q4_K），直接作为展示名。
+            options.Add(new ParamOption(modelId, model.Name));
         }
 
         return options;
+    }
+
+    /// <summary>已安装的强制对齐器；只有 Qwen3-ASR 系后端才使用，缺省不影响识别。</summary>
+    private string? ResolveForcedAligner(string modelId)
+    {
+        if (!modelId.StartsWith("qwen3-asr", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var descriptor = ModelCatalog.Find(AsrModelCatalog.Qwen3ForcedAligner);
+        if (descriptor is null || !_modelInstaller.IsInstalled(descriptor))
+        {
+            return null;
+        }
+
+        return CrispAsrTranscriber.ResolveModelFile(_modelInstaller.GetModelPath(descriptor));
     }
 
     private bool SyncAsrModelSelection()

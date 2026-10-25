@@ -15,6 +15,19 @@ public sealed record CrispAsrRuntime(
     public string DisplayName => Version is null ? "crispasr" : $"crispasr {Version}";
 }
 
+/// <summary>同一 RID 下多个构建之间的优先顺序；由用户在识别设备里的选择决定。</summary>
+public enum CrispAsrVariantPreference
+{
+    /// <summary>交给硬件探测结果决定（集显机器上会选 CPU 构建）。</summary>
+    Auto,
+
+    /// <summary>优先 CPU 构建。</summary>
+    Cpu,
+
+    /// <summary>优先 GPU 构建（cuda / rocm / vulkan / metal）。</summary>
+    Gpu
+}
+
 /// <summary>
 /// 按「首选项显式路径 → tools/crispasr/&lt;rid&gt;/&lt;variant&gt; → tools/crispasr/&lt;rid&gt; →
 /// tools/crispasr → PATH」定位 crispasr；POSIX 下顺带补齐执行位。
@@ -35,8 +48,9 @@ public sealed partial class CrispAsrLocator
     public static string Rid => CrispAsrPlatform.Rid;
 
     /// <summary>快速定位（不探测版本），用于启动服务与配音任务。</summary>
-    public CrispAsrRuntime? Resolve(string? configuredPath)
-        => ResolveCandidates(configuredPath).FirstOrDefault();
+    public CrispAsrRuntime? Resolve(string? configuredPath,
+        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto)
+        => ResolveCandidates(configuredPath, preference).FirstOrDefault();
 
     /// <summary>定位并解析版本号；探测失败不影响定位结果，只把 Version 置空。</summary>
     public async Task<CrispAsrRuntime?> ResolveAsync(string? configuredPath, CancellationToken cancellationToken)
@@ -52,7 +66,8 @@ public sealed partial class CrispAsrLocator
         => Path.Combine(_baseDirectory, "tools", "crispasr", CrispAsrPlatform.Rid, variant);
 
     /// <summary>按优先级返回所有候选（含候选但不可执行的路径不会出现）。</summary>
-    public IEnumerable<CrispAsrRuntime> ResolveCandidates(string? configuredPath)
+    public IEnumerable<CrispAsrRuntime> ResolveCandidates(string? configuredPath,
+        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
@@ -68,7 +83,7 @@ public sealed partial class CrispAsrLocator
         var toolsRoot = Path.Combine(_baseDirectory, "tools", "crispasr");
         var ridRoot = Path.Combine(toolsRoot, CrispAsrPlatform.Rid);
 
-        foreach (var variantDirectory in EnumerateVariantDirectories(ridRoot))
+        foreach (var variantDirectory in EnumerateVariantDirectories(ridRoot, preference))
         {
             var candidate = Path.Combine(variantDirectory, CrispAsrPlatform.ExecutableName);
             var runtime = Describe(candidate, fromPath: false);
@@ -181,7 +196,7 @@ public sealed partial class CrispAsrLocator
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
-    private IEnumerable<string> EnumerateVariantDirectories(string ridRoot)
+    private IEnumerable<string> EnumerateVariantDirectories(string ridRoot, CrispAsrVariantPreference preference)
     {
         string[] directories;
         try
@@ -198,12 +213,58 @@ public sealed partial class CrispAsrLocator
             yield break;
         }
 
+        // 已安装多个变体时排序：用户在识别设备里指定了 CPU/GPU 就按选择走，
+        // 未指定时按本机硬件能力（集显机器上同时装了 vulkan 与 cpu，应优先 cpu）。
+        var hardware = CrispAsrHardwareProbe.TryGetCached();
         foreach (var directory in directories
-                     .OrderBy(path => CrispAsrPlatform.VariantRank(Path.GetFileName(path)))
+                     .OrderBy(path => SortKey(Path.GetFileName(path), hardware, preference))
                      .ThenBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
         {
             yield return directory;
         }
+    }
+
+    private static int SortKey(string variant, CrispAsrHardware? hardware, CrispAsrVariantPreference preference)
+    {
+        if (preference == CrispAsrVariantPreference.Cpu)
+        {
+            return IsCpuVariant(variant) ? 0 : 10;
+        }
+
+        if (preference == CrispAsrVariantPreference.Gpu)
+        {
+            var name = variant.ToLowerInvariant();
+            return name.StartsWith("cuda", StringComparison.Ordinal) ? 0
+                : name is "hip" or "rocm" ? 1
+                : name.StartsWith("vulkan", StringComparison.Ordinal) ? 2
+                : name == "metal" ? 3
+                : IsCpuVariant(variant) ? 8
+                : 5;
+        }
+
+        return hardware is null
+            ? CrispAsrPlatform.VariantRank(variant)
+            : CrispAsrHardwareProbe.ScoreVariant(variant, hardware);
+    }
+
+    /// <summary>该变体是否为纯 CPU 构建。</summary>
+    public static bool IsCpuVariant(string? variant)
+        => variant is not null
+           && variant.StartsWith("cpu", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>该变体是否为 GPU 构建（cuda / rocm / hip / vulkan / metal）。</summary>
+    public static bool IsGpuVariant(string? variant)
+    {
+        if (string.IsNullOrWhiteSpace(variant))
+        {
+            return false;
+        }
+
+        return variant.StartsWith("cuda", StringComparison.OrdinalIgnoreCase)
+               || variant.StartsWith("vulkan", StringComparison.OrdinalIgnoreCase)
+               || variant.StartsWith("rocm", StringComparison.OrdinalIgnoreCase)
+               || variant.Equals("hip", StringComparison.OrdinalIgnoreCase)
+               || variant.Equals("metal", StringComparison.OrdinalIgnoreCase);
     }
 
     private static IEnumerable<string> EnumeratePathDirectories()

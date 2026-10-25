@@ -8,6 +8,11 @@ public static class TtsModelLocator
 {
     public const string IndexTtsBackend = "indextts";
     public const string VoxCpmBackend = "voxcpm2-tts";
+    public const string Qwen3TtsBackend = "qwen3-tts";
+
+    /// <summary>需要参考音频逐字转写（<c>--ref-text</c>）才能启动的后端。</summary>
+    public static bool RequiresReferenceText(string backend)
+        => backend.StartsWith(Qwen3TtsBackend, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 同一目录存在多份量化权重时的优先顺序：q4_k 在 CPU 上速度与音质最均衡，作为默认选择；
@@ -28,6 +33,12 @@ public static class TtsModelLocator
         {
             var name = Path.GetFileName(directory);
             if (name.StartsWith('.'))
+            {
+                continue;
+            }
+
+            // 模型清单里 subdirectory=asr 的条目（crispasr gguf 识别/对齐模型）不是配音模型。
+            if (string.Equals(name, "asr", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
@@ -86,8 +97,8 @@ public static class TtsModelLocator
 
         var name = Path.GetFileName(directory);
 
-        var codec = files.FirstOrDefault(file =>
-            Path.GetFileName(file).Contains("bigvgan", StringComparison.OrdinalIgnoreCase));
+        // 编解码/分词器文件（BigVGAN、Qwen3-TTS tokenizer 等）不是主模型，别当成可加载的 talker。
+        var codec = files.FirstOrDefault(file => IsCodecFile(Path.GetFileName(file)));
 
         var main = files
             .Where(file => !string.Equals(file, codec, StringComparison.OrdinalIgnoreCase))
@@ -101,12 +112,53 @@ public static class TtsModelLocator
         }
 
         var mainName = Path.GetFileName(main);
-        var indexTts = mainName.Contains("indextts", StringComparison.OrdinalIgnoreCase)
-                       || codec is not null;
-
-        var backend = indexTts ? IndexTtsBackend : VoxCpmBackend;
+        var backend = InferBackend(mainName, codec is not null);
 
         return new TtsModelInfo(name, DisplayNameOf(name), backend, directory, main, codec);
+    }
+
+    private static bool IsCodecFile(string fileName)
+    {
+        var name = fileName.ToLowerInvariant();
+        return name.Contains("bigvgan", StringComparison.Ordinal)
+               || name.Contains("tokenizer", StringComparison.Ordinal)
+               || name.Contains("codec", StringComparison.Ordinal);
+    }
+
+    /// <summary>按主模型文件名推断 crispasr 的后端 id（见 <c>crispasr --list-backends-json</c>）。</summary>
+    private static string InferBackend(string mainFileName, bool hasCodec)
+    {
+        var name = mainFileName.ToLowerInvariant();
+
+        if (name.Contains("qwen3-tts", StringComparison.Ordinal))
+        {
+            if (name.Contains("customvoice", StringComparison.Ordinal))
+            {
+                return name.Contains("1.7b", StringComparison.Ordinal)
+                    ? "qwen3-tts-1.7b-customvoice"
+                    : "qwen3-tts-customvoice";
+            }
+
+            if (name.Contains("voicedesign", StringComparison.Ordinal))
+            {
+                return "qwen3-tts-1.7b-voicedesign";
+            }
+
+            return name.Contains("1.7b", StringComparison.Ordinal) ? "qwen3-tts-1.7b-base" : Qwen3TtsBackend;
+        }
+
+        if (name.Contains("indextts", StringComparison.Ordinal))
+        {
+            return IndexTtsBackend;
+        }
+
+        if (name.Contains("voxcpm", StringComparison.Ordinal))
+        {
+            return VoxCpmBackend;
+        }
+
+        // 文件名没有线索时沿用历史行为：带 codec 的按 IndexTTS 处理，否则按 VoxCPM。
+        return hasCodec ? IndexTtsBackend : VoxCpmBackend;
     }
 
     private static int QuantizationRank(string fileName)
@@ -130,6 +182,12 @@ public static class TtsModelLocator
         {
             var rest = directoryName["IndexTTS".Length..].Trim();
             return rest.Length == 0 ? "IndexTTS" : "IndexTTS " + rest;
+        }
+
+        if (directoryName.StartsWith("qwen3-tts", StringComparison.OrdinalIgnoreCase))
+        {
+            var rest = directoryName["qwen3-tts".Length..].Trim('-', '_', ' ');
+            return rest.Length == 0 ? "Qwen3-TTS" : "Qwen3-TTS " + rest;
         }
 
         if (directoryName.StartsWith("VoxCPM", StringComparison.OrdinalIgnoreCase))

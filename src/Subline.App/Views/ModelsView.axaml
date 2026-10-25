@@ -125,12 +125,6 @@
 
                                             <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal"
                                                         Spacing="6" VerticalAlignment="Center">
-                                                <ComboBox Classes="param" Width="88"
-                                                          ItemsSource="{Binding DeviceOptions}"
-                                                          SelectedItem="{Binding SelectedDevice, Mode=TwoWay}"
-                                                          IsEnabled="{Binding IsInstalled}"
-                                                          IsVisible="{Binding IsDeviceSelectable}"
-                                                          ToolTip.Tip="{Binding DeviceLabel}" />
                                                 <Button Classes="btn sm" Content="{Binding ActionText}"
                                                         Command="{Binding ToggleCommand}"
                                                         Width="72" />

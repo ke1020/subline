@@ -103,6 +103,7 @@ public sealed class TtsSynthesisService : ITtsService
 
         try
         {
+            var cueTotal = Math.Max(1, cues.Count);
             for (var index = 0; index < cues.Count; index++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -110,11 +111,15 @@ public sealed class TtsSynthesisService : ITtsService
                 var text = NormalizeText(cues[index].Text);
                 var path = Path.Combine(tempDirectory, $"{index:D4}.wav");
 
+                // 单句合成在 GPU 上可能要几十秒，句内没有可用的进度信号。
+                // 先上报本句的起点，避免长句期间进度条一直停在 0%，看起来像卡死。
+                progress?.Report(2 + 88d * index / cueTotal);
+
                 if (text.Length == 0)
                 {
                     bases.Add(null);
                     naturals.Add(TimeSpan.Zero);
-                    progress?.Report(2 + 88d * (index + 1) / cues.Count);
+                    progress?.Report(2 + 88d * (index + 1) / cueTotal);
                     continue;
                 }
 
@@ -147,7 +152,7 @@ public sealed class TtsSynthesisService : ITtsService
                 bases.Add(path);
                 naturals.Add(natural);
 
-                progress?.Report(2 + 88d * (index + 1) / cues.Count);
+                progress?.Report(2 + 88d * (index + 1) / cueTotal);
             }
 
             progress?.Report(90);

@@ -968,6 +968,21 @@
                         <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
                             <Panel Margin="20,16,20,18">
                                 <StackPanel Spacing="6" IsVisible="{Binding IsGeneralTabActive}">
+                                    <!-- 引擎未安装 / 变体不适配时的置顶入口：本页内容较长，底部状态行里的按钮容易被滚动遮住 -->
+                                    <Border IsVisible="{Binding ShowTtsEngineBanner}"
+                                            Background="{DynamicResource Panel2Brush}"
+                                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                            CornerRadius="8" Padding="10,8" Margin="0,0,0,8">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <TextBlock Text="{Binding TtsEngineBannerText}" FontSize="10.5"
+                                                       Classes="dim2" TextWrapping="Wrap"
+                                                       VerticalAlignment="Center" />
+                                            <Button Grid.Column="1" Classes="btn sm"
+                                                    Content="{Binding TtsEngineBannerActionText}"
+                                                    Command="{Binding InstallTtsEngineCommand}"
+                                                    IsEnabled="{Binding CanInstallTtsEngine}" />
+                                        </Grid>
+                                    </Border>
                                     <StackPanel Spacing="6">
                                         <TextBlock Text="{DynamicResource L.Pref.ModelsRoot.Title}" FontSize="12"
                                                    FontWeight="Medium" />
@@ -1053,6 +1068,16 @@
                                         </Grid>
                                         <TextBlock Text="{DynamicResource L.Param.VoiceHint}" FontSize="10.5"
                                                    Classes="dim2" TextWrapping="Wrap" />
+                                        <TextBlock Text="{DynamicResource L.Param.ReferenceText}" FontSize="10.5"
+                                                   Classes="dim2" Margin="0,6,0,0" />
+                                        <TextBox Text="{Binding TtsReferenceText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                 PlaceholderText="{DynamicResource L.Param.ReferenceTextHint}"
+                                                 AcceptsReturn="True" TextWrapping="Wrap"
+                                                 MinHeight="46" MaxHeight="110"
+                                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                                 AutomationProperties.Name="TtsReferenceText" />
+                                        <TextBlock Text="{DynamicResource L.Param.ReferenceTextNote}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" />
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,6,0,0">
                                             <StackPanel Orientation="Horizontal" Spacing="6"
                                                         VerticalAlignment="Center">
@@ -1066,7 +1091,7 @@
                                                 <Button Classes="btn sm"
                                                         Content="{DynamicResource L.Pref.Tts.Download}"
                                                         Command="{Binding InstallTtsEngineCommand}"
-                                                        IsVisible="{Binding HasTtsEngineDownload}"
+                                                        IsVisible="{Binding IsTtsEngineMissing}"
                                                         IsEnabled="{Binding CanInstallTtsEngine}" />
                                                 <Button Classes="btn sm"
                                                         Content="{DynamicResource L.Pref.Tts.Cancel}"
@@ -1082,6 +1107,25 @@
                                                         IsEnabled="{Binding CanStopTtsService}" />
                                             </StackPanel>
                                         </Grid>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="6" Margin="0,18,0,0">
+                                        <TextBlock Text="{DynamicResource L.Pref.Asr.Title}" FontSize="12"
+                                                   FontWeight="Medium" />
+                                        <TextBlock Text="{DynamicResource L.Pref.Asr.DeviceHint}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                        <ComboBox Classes="param"
+                                                  ItemsSource="{Binding AsrDeviceOptions}"
+                                                  SelectedItem="{Binding SelectedAsrDeviceOption, Mode=TwoWay}"
+                                                  AutomationProperties.Name="AsrDevice">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                    <TextBlock Text="{Binding Display}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <TextBlock Text="{DynamicResource L.Pref.Asr.DeviceNote}" FontSize="10.5"
+                                                   Classes="dim2" TextWrapping="Wrap" />
                                     </StackPanel>
 
                                     <TextBlock Text="{DynamicResource L.Settings.Language}" FontSize="12"

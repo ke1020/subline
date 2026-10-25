@@ -173,6 +173,244 @@
       "downloadUrls": [
         "https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2"
       ]
+    },
+    {
+      "id": "qwen3-asr-0.6b-q4_k",
+      "name": "Qwen3-ASR 0.6B Q4_K",
+      "kind": "asr",
+      "subdirectory": "asr",
+      "priority": "P0",
+      "languages": ["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 631026336,
+      "fileName": "qwen3-asr-0.6b-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "crispasr 后端的 Qwen3-ASR 0.6B，中英日韩等多语种，自带标点；比 sherpa 同规模模型更准，热词与长句更稳。",
+        "en": "Qwen3-ASR 0.6B running on the crispasr backend: multilingual with native punctuation; more accurate than similarly sized sherpa models on long sentences.",
+        "ja": "crispasr バックエンドの Qwen3-ASR 0.6B。多言語対応で句読点もネイティブ出力。同規模の sherpa モデルより長文に強い。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/qwen3-asr-0.6b-GGUF/resolve/main/qwen3-asr-0.6b-q4_k.gguf?download=true"
+      ]
+    },
+    {
+      "id": "qwen3-asr-1.7b-q4_k",
+      "name": "Qwen3-ASR 1.7B Q4_K",
+      "kind": "asr",
+      "subdirectory": "asr",
+      "priority": "P1",
+      "languages": ["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 1490915200,
+      "fileName": "qwen3-asr-1.7b-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "Qwen3-ASR 1.7B：准确率更高，代价是体积与显存占用更大；适合高配机器做高质量字幕。",
+        "en": "Qwen3-ASR 1.7B: higher accuracy at the cost of size and VRAM; suited to well-equipped machines producing high-quality subtitles.",
+        "ja": "Qwen3-ASR 1.7B。精度は高いがサイズと VRAM 消費も大きい。高スペック環境で高品質な字幕に向きます。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/qwen3-asr-1.7b-GGUF/resolve/main/qwen3-asr-1.7b-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/qwen3-asr-1.7b-GGUF/resolve/main/qwen3-asr-1.7b-q4_k.gguf?download=true"
+      ]
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v2-q4_k",
+      "name": "Parakeet TDT 0.6B v2 Q4_K",
+      "kind": "asr",
+      "subdirectory": "asr",
+      "priority": "P2",
+      "languages": ["en"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 396937984,
+      "fileName": "parakeet-tdt-0.6b-v2-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "crispasr 后端的英文 Parakeet TDT v2，速度快、时间戳稳定；无原生标点，可挂离线标点模型。",
+        "en": "English Parakeet TDT v2 on crispasr: fast with stable timestamps; no native punctuation, pair it with the offline punctuation model.",
+        "ja": "crispasr の英語 Parakeet TDT v2。高速でタイムスタンプも安定。句読点はネイティブ出力されないため別途モデルを併用します。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/parakeet-tdt-0.6b-v2-GGUF/resolve/main/parakeet-tdt-0.6b-v2-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/parakeet-tdt-0.6b-v2-GGUF/resolve/main/parakeet-tdt-0.6b-v2-q4_k.gguf?download=true"
+      ]
+    },
+    {
+      "id": "parakeet-tdt-0.6b-v3-q4_k",
+      "name": "Parakeet TDT 0.6B v3 Q4_K",
+      "kind": "asr",
+      "subdirectory": "asr",
+      "priority": "P1",
+      "languages": ["multilingual"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 417894912,
+      "fileName": "parakeet-tdt-0.6b-v3-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "Parakeet TDT v3：覆盖欧洲多语种，速度快；同样不带原生标点。",
+        "en": "Parakeet TDT v3 covers many European languages and stays fast; punctuation is not native.",
+        "ja": "Parakeet TDT v3。欧州の多言語をカバーし高速。句読点はネイティブ出力ではありません。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/parakeet-tdt-0.6b-v3-GGUF/resolve/main/parakeet-tdt-0.6b-v3-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/parakeet-tdt-0.6b-v3-GGUF/resolve/main/parakeet-tdt-0.6b-v3-q4_k.gguf?download=true"
+      ]
+    },
+    {
+      "id": "sensevoice-small-q4_k",
+      "name": "SenseVoice Small Q4_K",
+      "kind": "asr",
+      "subdirectory": "asr",
+      "priority": "P0",
+      "languages": ["zh", "en", "ja", "ko", "yue"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 135553632,
+      "fileName": "sensevoice-small-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "crispasr 后端的 SenseVoice Small：中英日韩粤，体积最小、速度最快，适合低配机器与快速出稿。",
+        "en": "SenseVoice Small on crispasr: Chinese, English, Japanese, Korean and Cantonese in the smallest, fastest package; good for low-end machines and quick drafts.",
+        "ja": "crispasr の SenseVoice Small。中英日韓広東語に対応し、最小・最速。低スペック環境や下書き向けです。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/sensevoice-small-GGUF/resolve/main/sensevoice-small-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/sensevoice-small-GGUF/resolve/main/sensevoice-small-q4_k.gguf?download=true"
+      ]
+    },
+    {
+      "id": "cohere-transcribe-q4_k",
+      "name": "Cohere Transcribe Q4_K",
+      "kind": "asr",
+      "subdirectory": "asr",
+      "priority": "P1",
+      "languages": ["multilingual"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 1289178240,
+      "fileName": "cohere-transcribe-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "Cohere Transcribe：14 语种覆盖，噪声音频鲁棒性好，自带标点与语种检测；体积偏大。",
+        "en": "Cohere Transcribe: 14 languages with strong robustness on noisy audio, native punctuation and language detection; a larger download.",
+        "ja": "Cohere Transcribe。14 言語対応で騒がしい音声にも強く、句読点と言語検出も内蔵。サイズは大きめです。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/cohere-transcribe-03-2026-GGUF/resolve/main/cohere-transcribe-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/cohere-transcribe-03-2026-GGUF/resolve/main/cohere-transcribe-q4_k.gguf?download=true"
+      ]
+    },
+    {
+      "id": "nemotron-3.5-asr-streaming-0.6b-q4_k",
+      "name": "Nemotron 3.5 ASR Streaming 0.6B Q4_K",
+      "kind": "asr",
+      "subdirectory": "asr",
+      "priority": "P1",
+      "languages": ["en"],
+      "isStreaming": true,
+      "quantization": "q4_k",
+      "sizeBytes": 408557984,
+      "fileName": "nemotron-3.5-asr-streaming-0.6b-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "Nemotron 3.5 流式英文识别，低延迟；批处理也能用，但更适合实时字幕类场景。",
+        "en": "Nemotron 3.5 streaming English ASR with low latency; usable for batch work but best suited to live captions.",
+        "ja": "Nemotron 3.5 のストリーミング英語認識。低遅延で、バッチ処理にも使えますがリアルタイム字幕向けです。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/nemotron-3.5-asr-streaming-0.6b-GGUF/resolve/main/nemotron-3.5-asr-streaming-0.6b-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/nemotron-3.5-asr-streaming-0.6b-GGUF/resolve/main/nemotron-3.5-asr-streaming-0.6b-q4_k.gguf?download=true"
+      ]
+    },
+    {
+      "id": "qwen3-forced-aligner-0.6b-q4_k",
+      "name": "Qwen3 Forced Aligner 0.6B Q4_K",
+      "kind": "aligner",
+      "subdirectory": "asr",
+      "priority": "P2",
+      "languages": ["multilingual"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 529001216,
+      "fileName": "qwen3-forced-aligner-0.6b-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "强制对齐器：把已知文本与音频对齐成词级时间戳，配合 Qwen3-ASR 使用；不能单独做识别。",
+        "en": "Forced aligner that maps known text onto audio with word-level timestamps; an auxiliary model for Qwen3-ASR, not a standalone recognizer.",
+        "ja": "強制アライナ。既知のテキストと音声を単語単位のタイムスタンプに整列します。Qwen3-ASR の補助用で単体では認識できません。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/qwen3-forced-aligner-0.6b-GGUF/resolve/main/qwen3-forced-aligner-0.6b-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/qwen3-forced-aligner-0.6b-GGUF/resolve/main/qwen3-forced-aligner-0.6b-q4_k.gguf?download=true"
+      ]
+    },
+    {
+      "id": "qwen3-tts-0.6b-base-q8",
+      "name": "Qwen3-TTS 0.6B base Q8_0",
+      "kind": "tts",
+      "priority": "P1",
+      "languages": ["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
+      "isStreaming": false,
+      "quantization": "q8_0",
+      "sizeBytes": 985716544,
+      "fileName": "qwen3-tts-12hz-0.6b-base-q8_0.gguf",
+      "archive": "gguf",
+      "files": [
+        {
+          "name": "qwen3-tts-tokenizer-12hz.gguf",
+          "sizeBytes": 358453280,
+          "downloadUrls": [
+            "https://huggingface.co/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true",
+            "https://hf-mirror.com/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true"
+          ]
+        }
+      ],
+      "description": {
+        "zh-Hans": "Qwen3-TTS 0.6B base，中英日韩德法俄葡西意十语，支持音色克隆。Q8_0 是上游推荐档位，与 Q4_K 相比音质差距明显；启动服务前需填参考音频的逐字转写。",
+        "en": "Qwen3-TTS 0.6B base with voice cloning across ten languages. Q8_0 is the upstream-recommended quantization and sounds markedly better than Q4_K; a verbatim transcript of the reference audio is required before starting the service.",
+        "ja": "Qwen3-TTS 0.6B base。10 言語に対応し音色クローンも可能。Q8_0 は上流推奨の量子化で Q4_K より音質が明らかに良く、サービスの起動には参照音声の逐字書き起こしが必要です。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/qwen3-tts-0.6b-base-GGUF/resolve/main/qwen3-tts-12hz-0.6b-base-q8_0.gguf?download=true",
+        "https://hf-mirror.com/cstr/qwen3-tts-0.6b-base-GGUF/resolve/main/qwen3-tts-12hz-0.6b-base-q8_0.gguf?download=true"
+      ]
+    },
+    {
+      "id": "qwen3-tts-0.6b-base-q4k",
+      "name": "Qwen3-TTS 0.6B base Q4_K",
+      "kind": "tts",
+      "priority": "P2",
+      "languages": ["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 532862784,
+      "fileName": "qwen3-tts-12hz-0.6b-base-q4_k.gguf",
+      "archive": "gguf",
+      "files": [
+        {
+          "name": "qwen3-tts-tokenizer-12hz.gguf",
+          "sizeBytes": 358453280,
+          "downloadUrls": [
+            "https://huggingface.co/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true",
+            "https://hf-mirror.com/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true"
+          ]
+        }
+      ],
+      "description": {
+        "zh-Hans": "Qwen3-TTS 0.6B base，十语种与音色克隆。Q4_K 体积最小，但上游实测音质退化明显，短句甚至无法识别；仅建议磁盘紧张时使用，正式使用请选 Q8_0 版本。",
+        "en": "Qwen3-TTS 0.6B base with ten languages and voice cloning. Q4_K is the smallest build, but upstream testing shows severe quality loss (short phrases can become unintelligible); use it only when disk space is tight.",
+        "ja": "Qwen3-TTS 0.6B base。10 言語と音色クローンに対応。Q4_K は最小サイズですが上流の検証では音質劣化が大きく短い文が聞き取れなくなるため、容量に余裕があれば Q8_0 を選んでください。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/qwen3-tts-0.6b-base-GGUF/resolve/main/qwen3-tts-12hz-0.6b-base-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/qwen3-tts-0.6b-base-GGUF/resolve/main/qwen3-tts-12hz-0.6b-base-q4_k.gguf?download=true"
+      ]
     }
   ]
 }

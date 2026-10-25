@@ -12,6 +12,16 @@ public sealed record TtsModelInfo(
     string ModelPath,
     string? CodecPath);
 
+/// <summary>
+/// <c>GET /backends</c> 的解析结果。
+/// 注意：这里的 <see cref="Available"/> 是**模型后端名**（indextts / whisper / …），
+/// 不是计算设备（cpu / cuda / vulkan）；设备能力要看 <c>--version</c> 的 <c>ggml backends</c> 行。
+/// </summary>
+public sealed record TtsBackends(IReadOnlyList<string> Available, string? Active)
+{
+    public static TtsBackends Empty { get; } = new([], null);
+}
+
 /// <summary>配音任务输入。</summary>
 public sealed record TtsRequest(
     string SourcePath,

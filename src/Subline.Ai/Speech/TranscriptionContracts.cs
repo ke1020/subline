@@ -1,3 +1,4 @@
+using Subline.Core;
 using Subline.Core.Diagnostics;
 
 namespace Subline.Ai.Speech;
@@ -21,7 +22,10 @@ public sealed record TranscriptionRequest(
     string ModelId = "",
     PunctuationSource? Punctuation = null,
     bool EnhanceSpeech = false,
-    IDebugTrace? Trace = null);
+    IDebugTrace? Trace = null,
+    string?     EnginePath = null,
+    string? AlignerPath = null,
+    AsrInferenceDevice Device = default);
 
 public sealed record TranscriptionResult(
     string SubtitlePath,

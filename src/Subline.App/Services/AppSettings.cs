@@ -21,6 +21,12 @@ public sealed class AppSettings
     /// <summary>参考音色文件路径（.wav 或 .gguf 音色包）；配音服务启动时加载。</summary>
     public string? TtsVoicePath { get; set; }
 
+    /// <summary>参考音频的逐字转写；qwen3-tts 这类音色克隆后端起服务时必需（<c>--ref-text</c>）。</summary>
+    public string? TtsReferenceText { get; set; }
+
+    /// <summary>crispasr 识别推理设备：<c>auto</c>（默认）/ <c>cpu</c> / <c>gpu0</c>、<c>gpu1</c> …</summary>
+    public string? AsrDevice { get; set; }
+
     /// <summary>允许引擎版本与清单不一致（默认严格校验，避免旧版参数语义漂移）。</summary>
     public bool TtsAllowEngineVersionMismatch { get; set; }
 

@@ -19,17 +19,21 @@ public sealed record TtsServiceStatus(
     string? ModelFileName,
     string? ModelPath,
     string? VoicePath,
+    string? ReferenceText,
     DateTimeOffset StartedAt)
 {
     public static TtsServiceStatus Stopped { get; } =
-        new(false, null, null, null, null, null, DateTimeOffset.MinValue);
+        new(false, null, null, null, null, null, null, DateTimeOffset.MinValue);
 }
 
 public interface ICrispAsrTtsHost : IDisposable
 {
-    /// <summary>确保目标模型的服务已启动；模型、可执行文件或参考音色变化时自动重启。</summary>
+    /// <summary>
+    /// 确保目标模型的服务已启动；模型、可执行文件、参考音色或参考文本变化时自动重启。
+    /// <paramref name="referenceText"/> 仅 qwen3-tts 这类需要音色克隆文本的后端使用。
+    /// </summary>
     Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
-        IDebugTrace? trace, CancellationToken cancellationToken);
+        string? referenceText, IDebugTrace? trace, CancellationToken cancellationToken);
 
     Task SynthesizeAsync(TtsSession session, string text, string outputPath, IDebugTrace? trace,
         CancellationToken cancellationToken);
@@ -46,8 +50,8 @@ public interface ICrispAsrTtsHost : IDisposable
     /// <summary>停止常驻服务并释放模型内存。</summary>
     Task StopAsync(IDebugTrace? trace);
 
-    /// <summary>查询服务实际启用的计算后端（cpu / cuda / vulkan / metal …）。</summary>
-    Task<IReadOnlyList<string>> GetBackendsAsync(TtsSession session, CancellationToken cancellationToken);
+    /// <summary>查询服务支持的模型后端与当前激活的后端（不是计算设备）。</summary>
+    Task<TtsBackends> GetBackendsAsync(TtsSession session, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -83,7 +87,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
     public event EventHandler? StatusChanged;
 
     public async Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
-        IDebugTrace? trace, CancellationToken cancellationToken)
+        string? referenceText, IDebugTrace? trace, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
         {
@@ -104,7 +108,17 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         // 只打印 "failed to load reference audio"，随后用默认音色合成（时长异常且不像参考音色）。
         var voiceArgument = StageVoiceForAsciiPath(voicePath, trace);
 
-        var key = $"{executablePath}|{model.ModelPath}|{voicePath}";
+        // qwen3-tts 用「参考音频 + 逐字转写」做音色克隆，缺 --ref-text 会直接报错退出。
+        var needsReferenceText = TtsModelLocator.RequiresReferenceText(model.Backend)
+                                 && voicePath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+        var refText = (referenceText ?? string.Empty).Trim();
+        if (needsReferenceText && refText.Length == 0)
+        {
+            throw new InvalidOperationException(
+                $"{model.DisplayName} 需要先填写参考音频的逐字转写（首选项 · 配音引擎 · 参考文本），否则无法启动服务。");
+        }
+
+        var key = $"{executablePath}|{model.ModelPath}|{voicePath}|{refText}";
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -135,13 +149,23 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
                 // 默认去掉可听的 AI 声明前缀，但保留水印与 C2PA 溯源。
                 "--i-have-rights",
                 "--no-spoken-disclaimer",
-                "--accept-marking-responsibility"
+                "--accept-marking-responsibility",
+                // indextts 后端会自动启用标点恢复，并在启动阶段同步从 huggingface 下载
+                // fireredpunc 模型；外网不通时这一步会一直挂在下载上，服务永远不就绪
+                // （表现为「启动服务失败」）。配音输入已是成句文本，标点无需二次恢复。
+                "--no-punctuation"
             };
 
             if (!string.IsNullOrWhiteSpace(model.CodecPath))
             {
                 arguments.Add("--codec-model");
                 arguments.Add(model.CodecPath);
+            }
+
+            if (needsReferenceText)
+            {
+                arguments.Add("--ref-text");
+                arguments.Add(refText);
             }
 
             var commandLine = executablePath + " " + string.Join(' ', arguments.Select(Quote));
@@ -207,7 +231,8 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
             process.Exited += (_, _) => HandleProcessExit(process);
             WritePidFile(process.Id, executablePath);
             SetStatus(new TtsServiceStatus(true, baseUrl, model.DisplayName,
-                Path.GetFileName(model.ModelPath), model.ModelPath, voicePath, DateTimeOffset.Now));
+                Path.GetFileName(model.ModelPath), model.ModelPath, voicePath,
+                needsReferenceText ? refText : null, DateTimeOffset.Now));
             return _session;
         }
         finally
@@ -312,8 +337,8 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         StatusChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>读取 <c>/backends</c> 的可用后端列表；解析失败返回空列表（不视为致命错误）。</summary>
-    public async Task<IReadOnlyList<string>> GetBackendsAsync(TtsSession session, CancellationToken cancellationToken)
+    /// <summary>读取 <c>/backends</c> 的后端信息；解析失败返回空（不视为致命错误）。</summary>
+    public async Task<TtsBackends> GetBackendsAsync(TtsSession session, CancellationToken cancellationToken)
     {
         try
         {
@@ -324,7 +349,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
 
             if (!response.IsSuccessStatusCode)
             {
-                return [];
+                return TtsBackends.Empty;
             }
 
             var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -333,13 +358,14 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         }
         catch (Exception ex) when (ex is HttpRequestException or JsonException or OperationCanceledException)
         {
-            return [];
+            return TtsBackends.Empty;
         }
     }
 
-    private static List<string> ParseBackends(JsonElement root)
+    private static TtsBackends ParseBackends(JsonElement root)
     {
         var names = new List<string>();
+        string? active = null;
 
         void Collect(JsonElement element)
         {
@@ -368,6 +394,14 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
                         {
                             Collect(property.Value);
                         }
+                        else if (property.NameEquals("active") && property.Value.ValueKind == JsonValueKind.String)
+                        {
+                            var current = property.Value.GetString();
+                            if (!string.IsNullOrWhiteSpace(current))
+                            {
+                                active = current.Trim();
+                            }
+                        }
                         else if (property.NameEquals("name") && property.Value.ValueKind == JsonValueKind.String)
                         {
                             var backendName = property.Value.GetString();
@@ -383,7 +417,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         }
 
         Collect(root);
-        return names;
+        return new TtsBackends(names, active);
     }
 
     public async Task SynthesizeAsync(TtsSession session, string text, string outputPath,

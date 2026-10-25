@@ -94,6 +94,23 @@ public static class ModelCatalog
                 .Select(file => file.Trim())
                 .ToArray();
 
+            var extraFiles = new List<ModelFileRef>(entry.Files.Count);
+            foreach (var extra in entry.Files)
+            {
+                if (string.IsNullOrWhiteSpace(extra.Name))
+                {
+                    throw new InvalidOperationException($"模型 {entry.Id} 的 files 条目缺少 name：{source}");
+                }
+
+                if (extra.DownloadUrls.Count == 0 ||
+                    extra.DownloadUrls.Any(url => !Uri.TryCreate(url, UriKind.Absolute, out _)))
+                {
+                    throw new InvalidOperationException($"模型 {entry.Id} 的文件 {extra.Name} 下载地址无效：{source}");
+                }
+
+                extraFiles.Add(new ModelFileRef(extra.Name.Trim(), extra.SizeBytes, extra.DownloadUrls));
+            }
+
             models.Add(new ModelDescriptor(
                 entry.Id,
                 entry.Name,
@@ -107,7 +124,9 @@ public static class ModelCatalog
                 entry.DownloadUrls,
                 entry.Description,
                 kind,
-                requiredFiles));
+                requiredFiles,
+                extraFiles,
+                string.IsNullOrWhiteSpace(entry.Subdirectory) ? null : entry.Subdirectory.Trim()));
         }
 
         return models;
@@ -140,10 +159,24 @@ public static class ModelCatalog
 
         public string Kind { get; set; } = nameof(ModelKind.Asr);
 
+        /// <summary>相对模型根目录的下载子目录；为空表示直接放在根目录下的 <c>&lt;id&gt;/</c>。</summary>
+        public string? Subdirectory { get; set; }
+
         public List<string> RequiredFiles { get; set; } = new();
 
         public List<string> DownloadUrls { get; set; } = new();
 
+        public List<ModelFileEntry> Files { get; set; } = new();
+
         public Dictionary<string, string> Description { get; set; } = new();
+    }
+
+    private sealed class ModelFileEntry
+    {
+        public string Name { get; set; } = string.Empty;
+
+        public long SizeBytes { get; set; }
+
+        public List<string> DownloadUrls { get; set; } = new();
     }
 }

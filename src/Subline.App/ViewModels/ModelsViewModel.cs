@@ -537,7 +537,6 @@ public sealed partial class LocalModelViewModel : ObservableObject
         _state = installer.IsInstalled(descriptor)
             ? LocalModelState.Installed
             : LocalModelState.NotInstalled;
-        _selectedDevice = DeviceOptions[2];
     }
 
     public ModelDescriptor Descriptor => _descriptor;
@@ -555,24 +554,19 @@ public sealed partial class LocalModelViewModel : ObservableObject
 
     public string SizeText => ModelsViewModel.FormatSize(_descriptor.SizeBytes);
 
-    public IReadOnlyList<string> DeviceOptions { get; } = new[] { "GPU 0", "GPU 1", "CPU" };
-
     public bool IsStreaming => _descriptor.IsStreaming;
-
-    public bool IsDeviceSelectable => _descriptor.Kind == ModelKind.Asr;
 
     public string KindText => _localizer.Get(_descriptor.Kind switch
     {
         ModelKind.Punctuation => "Models.Kind.Punctuation",
         ModelKind.Tts => "Models.Kind.Tts",
+        ModelKind.Aligner => "Models.Kind.Aligner",
         _ => "Models.Kind.Asr"
     });
 
     public string ModeText => _localizer.Get(_descriptor.IsStreaming
         ? "Models.Kind.Streaming"
         : "Models.Kind.Offline");
-
-    public string DeviceLabel => _localizer.Get("Models.Local.Device");
 
     public string StatusText => State switch
     {
@@ -630,9 +624,6 @@ public sealed partial class LocalModelViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressText))]
     private bool _isExtracting;
-
-    [ObservableProperty]
-    private string _selectedDevice;
 
     [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task ToggleAsync()
@@ -736,7 +727,6 @@ public sealed partial class LocalModelViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(KindText));
         OnPropertyChanged(nameof(ModeText));
-        OnPropertyChanged(nameof(DeviceLabel));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(ActionText));
         OnPropertyChanged(nameof(ProgressText));

@@ -60,6 +60,12 @@ public sealed class ModelInstaller : IModelInstaller
             return false;
         }
 
+        // GGUF 条目没有压缩包：清单里声明的每个文件都到位才算装好
+        if (model.Archive == ModelArchiveKind.Gguf)
+        {
+            return model.Files.All(file => File.Exists(Path.Combine(path, file.FileName)));
+        }
+
         try
         {
             var required = model.RequiredFilePatterns;
@@ -96,7 +102,11 @@ public sealed class ModelInstaller : IModelInstaller
         }
     }
 
-    public string GetModelPath(ModelDescriptor model) => Path.Combine(ModelsRoot, model.Id);
+    /// <summary>模型落盘目录：<c>&lt;根&gt;/[&lt;子目录&gt;/]&lt;id&gt;</c>。</summary>
+    public string GetModelPath(ModelDescriptor model)
+        => string.IsNullOrWhiteSpace(model.Subdirectory)
+            ? Path.Combine(ModelsRoot, model.Id)
+            : Path.Combine(ModelsRoot, model.Subdirectory, model.Id);
 
     public IReadOnlyList<InstalledModelInfo> ScanInstalled()
     {
@@ -144,6 +154,13 @@ public sealed class ModelInstaller : IModelInstaller
         try
         {
             Directory.CreateDirectory(downloads);
+
+            if (model.Archive == ModelArchiveKind.Gguf)
+            {
+                await InstallGgufAsync(model, progress, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
             await DownloadAsync(model, archivePath, progress, cancellationToken).ConfigureAwait(false);
             await InstallFromArchiveAsync(model, archivePath, progress, cancellationToken)
                 .ConfigureAwait(false);
@@ -152,6 +169,58 @@ public sealed class ModelInstaller : IModelInstaller
         {
             TryDeleteEmptyDirectory(Path.Combine(downloads, "staging"));
         }
+    }
+
+    /// <summary>GGUF 条目：清单里每个文件逐个下载到模型目录（<c>[&lt;子目录&gt;/]&lt;id&gt;/</c>），全部到位才算完成。</summary>
+    private async Task InstallGgufAsync(ModelDescriptor model, IProgress<ModelInstallProgress>? progress,
+        CancellationToken cancellationToken)
+    {
+        var target = GetModelPath(model);
+        var downloads = Path.Combine(ModelsRoot, ".downloads", model.Id);
+        Directory.CreateDirectory(target);
+        Directory.CreateDirectory(downloads);
+
+        var total = model.Files.Sum(file => Math.Max(0, file.SizeBytes));
+        long completed = 0;
+
+        foreach (var file in model.Files)
+        {
+            var destination = Path.Combine(target, file.FileName);
+            EnsureContained(target, destination);
+
+            if (File.Exists(destination) && (file.SizeBytes <= 0 || new FileInfo(destination).Length == file.SizeBytes))
+            {
+                completed += Math.Max(0, file.SizeBytes);
+                progress?.Report(new ModelInstallProgress(
+                    ModelInstallStage.Downloading, completed, Math.Max(total, completed)));
+                continue;
+            }
+
+            var staging = Path.Combine(downloads, file.FileName);
+            var offset = completed;
+            var fileSize = file.SizeBytes;
+            IProgress<ModelInstallProgress>? fileProgress = progress is null
+                ? null
+                : new OffsetProgress(progress, offset, () => Math.Max(total, offset + fileSize));
+
+            await DownloadAnyAsync(file.Urls, file.SizeBytes, staging, fileProgress, cancellationToken)
+                .ConfigureAwait(false);
+
+            File.Move(staging, destination, overwrite: true);
+            completed += Math.Max(0, file.SizeBytes);
+            progress?.Report(new ModelInstallProgress(
+                ModelInstallStage.Downloading, completed, Math.Max(total, completed)));
+        }
+
+        TryDeleteEmptyDirectory(downloads);
+    }
+
+    /// <summary>把单个文件的下载进度换算成整模型进度（多文件条目用）。</summary>
+    private sealed class OffsetProgress(IProgress<ModelInstallProgress> inner, long offset, Func<long> total)
+        : IProgress<ModelInstallProgress>
+    {
+        public void Report(ModelInstallProgress value)
+            => inner.Report(new ModelInstallProgress(value.Stage, offset + value.ReceivedBytes, total()));
     }
 
     public async Task InstallFromArchiveAsync(ModelDescriptor model, string archivePath,
@@ -213,16 +282,20 @@ public sealed class ModelInstaller : IModelInstaller
         return Task.CompletedTask;
     }
 
-    private async Task DownloadAsync(ModelDescriptor model, string archivePath,
+    private Task DownloadAsync(ModelDescriptor model, string archivePath,
+        IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
+        => DownloadAnyAsync(model.DownloadUrls, model.SizeBytes, archivePath, progress, cancellationToken);
+
+    private async Task DownloadAnyAsync(IReadOnlyList<string> urls, long expectedSize, string archivePath,
         IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
     {
         var errors = new List<string>();
 
-        foreach (var url in model.DownloadUrls)
+        foreach (var url in urls)
         {
             try
             {
-                await DownloadFromAsync(model, url, archivePath, progress, cancellationToken)
+                await DownloadFromAsync(url, expectedSize, archivePath, progress, cancellationToken)
                     .ConfigureAwait(false);
                 return;
             }
@@ -242,7 +315,7 @@ public sealed class ModelInstaller : IModelInstaller
             : $"所有下载地址均失败：{string.Join(" | ", errors)}");
     }
 
-    private async Task DownloadFromAsync(ModelDescriptor model, string url, string archivePath,
+    private async Task DownloadFromAsync(string url, long expectedSize, string archivePath,
         IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
     {
         var config = new DownloadConfiguration
@@ -277,7 +350,7 @@ public sealed class ModelInstaller : IModelInstaller
         var lastReport = Stopwatch.StartNew();
 
         service.DownloadStarted += (_, _) => progress?.Report(
-            new ModelInstallProgress(ModelInstallStage.Downloading, 0, model.SizeBytes));
+            new ModelInstallProgress(ModelInstallStage.Downloading, 0, expectedSize));
 
         service.DownloadProgressChanged += (_, e) =>
         {
@@ -287,7 +360,7 @@ public sealed class ModelInstaller : IModelInstaller
             }
 
             lastReport.Restart();
-            var total = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive : model.SizeBytes;
+            var total = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive : expectedSize;
             var received = e.ReceivedBytesSize > 0
                 ? e.ReceivedBytesSize
                 : e.ProgressPercentage > 0 && total > 0
@@ -316,7 +389,7 @@ public sealed class ModelInstaller : IModelInstaller
             throw new IOException($"下载未完成（状态：{service.Status}）");
         }
 
-        var size = service.Package.TotalFileSize > 0 ? service.Package.TotalFileSize : model.SizeBytes;
+        var size = service.Package.TotalFileSize > 0 ? service.Package.TotalFileSize : expectedSize;
         progress?.Report(new ModelInstallProgress(ModelInstallStage.Downloading, size, size));
     }
 

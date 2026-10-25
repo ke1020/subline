@@ -3,14 +3,23 @@ namespace Subline.Ai.Models;
 public enum ModelArchiveKind
 {
     TarBz2,
-    Zip
+    Zip,
+
+    /// <summary>无压缩包：下载的就是模型文件本身（如 crispasr 用的 .gguf）。</summary>
+    Gguf
 }
+
+/// <summary>清单里的一个下载文件；<see cref="ModelArchiveKind.Gguf"/> 条目按此逐个下载到模型目录。</summary>
+public sealed record ModelFileRef(string FileName, long SizeBytes, IReadOnlyList<string> Urls);
 
 public enum ModelKind
 {
     Asr,
     Punctuation,
-    Tts
+    Tts,
+
+    /// <summary>强制对齐器：把已知文本对齐到音频，不能单独做识别。</summary>
+    Aligner
 }
 
 public sealed record ModelDescriptor(
@@ -26,9 +35,30 @@ public sealed record ModelDescriptor(
     IReadOnlyList<string> DownloadUrls,
     IReadOnlyDictionary<string, string> Descriptions,
     ModelKind Kind = ModelKind.Asr,
-    IReadOnlyList<string>? RequiredFiles = null)
+    IReadOnlyList<string>? RequiredFiles = null,
+    IReadOnlyList<ModelFileRef>? ExtraFiles = null,
+    string? Subdirectory = null)
 {
     public IReadOnlyList<string> RequiredFilePatterns => RequiredFiles ?? Array.Empty<string>();
+
+    /// <summary>该模型需要落盘的全部文件（主文件在前，附加文件在后）。</summary>
+    public IReadOnlyList<ModelFileRef> Files
+    {
+        get
+        {
+            if (ExtraFiles is null || ExtraFiles.Count == 0)
+            {
+                return [new ModelFileRef(FileName, SizeBytes, DownloadUrls)];
+            }
+
+            var files = new List<ModelFileRef>(ExtraFiles.Count + 1)
+            {
+                new(FileName, SizeBytes, DownloadUrls),
+            };
+            files.AddRange(ExtraFiles);
+            return files;
+        }
+    }
 
     public string GetDescription(string cultureName)
     {
