@@ -814,7 +814,7 @@
         </Style>
 
         <Style Selector="Border.pref-status">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="7" />
@@ -829,6 +829,71 @@
         <Style Selector="Border.pref-status.warn">
             <Setter Property="Background" Value="{DynamicResource AmberSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AmberBorderBrush}" />
+        </Style>
+
+        <!-- 首选项：区块卡片与文字层级（标题 12.5 半粗 / 标签 11 / 说明 10.5 dim2） -->
+        <Style Selector="Border.pref-card">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="13,11" />
+        </Style>
+
+        <Style Selector="Border.pref-card TextBlock.pref-title">
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <Style Selector="Border.pref-card TextBlock.pref-label">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+        </Style>
+
+        <Style Selector="Border.pref-card TextBlock.pref-desc">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <Style Selector="Border.pref-sep">
+            <Setter Property="Height" Value="1" />
+            <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
+        </Style>
+
+        <!-- 通用字段标签（字幕编辑器等非首选项窗口复用） -->
+        <Style Selector="TextBlock.field-label">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+        </Style>
+
+        <Style Selector="Border.pref-card TextBox.pref-num">
+            <Setter Property="Width" Value="54" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Padding" Value="6,3" />
+            <Setter Property="HorizontalContentAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <!-- 字幕样式实时预览：1920×1080 画布等比缩到预览条 -->
+        <Style Selector="Border.subtitle-preview">
+            <Setter Property="Height" Value="86" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="ClipToBounds" Value="True" />
+            <Setter Property="Background">
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                    <GradientStop Color="#12161D" Offset="0" />
+                    <GradientStop Color="#1B2230" Offset="1" />
+                </LinearGradientBrush>
+            </Setter>
+        </Style>
+
+        <Style Selector="Border.subtitle-preview TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
 
         <Style Selector="Border.model-card">
@@ -1300,17 +1365,40 @@
             <Setter Property="HorizontalAlignment" Value="Center" />
         </Style>
 
-        <Style Selector="Button.sb-mini">
-            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Padding" Value="0" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="CornerRadius" Value="6" />
+        <Style Selector="Border.queue-pill">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="4,3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
-        <Style Selector="Button.sb-mini:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="Button.mb-icon">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+        </Style>
+
+        <Style Selector="Button.mb-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#1F5B8CFF" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <Style Selector="Button.mb-icon.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#1F5B8CFF" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <Style Selector="Button.mb-icon.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#265B8CFF" />
         </Style>
 
         <Style Selector="Button.mb-start">
@@ -1318,7 +1406,7 @@
             <Setter Property="BorderBrush" Value="#6B5B8CFF" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="#9DBCFF" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Width" Value="22" />
             <Setter Property="Height" Value="22" />
             <Setter Property="Padding" Value="0" />

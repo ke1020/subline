@@ -87,6 +87,80 @@ public sealed class FileDialogService : IDialogService
         return files[0].TryGetLocalPath();
     }
 
+    public async Task<string?> PickMediaAsync(string title, CancellationToken cancellationToken = default)
+    {
+        var topLevel = ResolveTopLevel();
+        if (topLevel?.StorageProvider is not { CanOpen: true } storage)
+        {
+            return null;
+        }
+
+        var options = new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType(_localizer["Picker.MediaFiles"])
+                {
+                    Patterns = BatchFileTypes.AudioVideoPatterns.ToList()
+                }
+            }
+        };
+
+        var files = await storage.OpenFilePickerAsync(options).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested || files.Count == 0)
+        {
+            return null;
+        }
+
+        return files[0].TryGetLocalPath();
+    }
+
+    public async Task<string?> PickSaveFileAsync(
+        string title,
+        string suggestedFileName,
+        CancellationToken cancellationToken = default)
+    {
+        var topLevel = ResolveTopLevel();
+        if (topLevel?.StorageProvider is not { CanSave: true } storage)
+        {
+            return null;
+        }
+
+        var extension = Path.GetExtension(suggestedFileName).TrimStart('.');
+        var options = new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedFileName,
+            DefaultExtension = string.IsNullOrEmpty(extension) ? "srt" : extension,
+            ShowOverwritePrompt = true,
+            FileTypeChoices = new[]
+            {
+                new FilePickerFileType(_localizer["Picker.SubtitleSrt"])
+                {
+                    Patterns = new List<string> { "*.srt" }
+                },
+                new FilePickerFileType(_localizer["Picker.SubtitleAss"])
+                {
+                    Patterns = new List<string> { "*.ass", "*.ssa" }
+                },
+                new FilePickerFileType(_localizer["Picker.SubtitleVtt"])
+                {
+                    Patterns = new List<string> { "*.vtt" }
+                }
+            }
+        };
+
+        var file = await storage.SaveFilePickerAsync(options).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested || file is null)
+        {
+            return null;
+        }
+
+        return file.TryGetLocalPath();
+    }
+
     public async Task<string?> PickFolderAsync(string title, CancellationToken cancellationToken = default)
     {
         var topLevel = ResolveTopLevel();
@@ -114,7 +188,8 @@ public sealed class FileDialogService : IDialogService
     {
         if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            return desktop.MainWindow;
+            // 对话框附着到当前活动窗口（字幕编辑器等独立窗口），没有活动窗口时退回主窗口。
+            return desktop.Windows.FirstOrDefault(window => window.IsActive) ?? desktop.MainWindow;
         }
 
         return null;

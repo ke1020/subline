@@ -25,7 +25,9 @@ public sealed record TranscriptionRequest(
     IDebugTrace? Trace = null,
     string?     EnginePath = null,
     string? AlignerPath = null,
-    AsrInferenceDevice Device = default);
+    AsrInferenceDevice Device = default,
+    SubtitleFormat Format = SubtitleFormat.Srt,
+    SubtitleStyle? Style = null);
 
 public sealed record TranscriptionResult(
     string SubtitlePath,

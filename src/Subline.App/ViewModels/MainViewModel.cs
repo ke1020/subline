@@ -2,6 +2,8 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using Avalonia;
+using Avalonia.Layout;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -28,6 +30,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private readonly IUiDispatcher _dispatcher;
     private readonly IDialogService _dialogs;
+    private readonly IShellService _shell;
+    private readonly ISubtitleEditorService _subtitleEditor;
     private readonly IMediaProbe _probe;
     private readonly IMediaJobPlanner _jobPlanner;
     private readonly IMediaProcessor _mediaProcessor;
@@ -160,7 +164,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneralTabActive))]
-    [NotifyPropertyChangedFor(nameof(IsVideoTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsSubtitleTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsEnginesTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsAdvancedTabActive))]
     private PreferencesTab _activePreferencesTab = PreferencesTab.General;
 
     [ObservableProperty]
@@ -197,6 +203,31 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(OutputDirectoryEffectiveText))]
     private string _outputDirectoryText = string.Empty;
 
+    /// <summary>字幕样式默认值：ASS 输出时写入样式行（子项变更即持久化）。</summary>
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedSubtitleFont;
+
+    [ObservableProperty]
+    private double _subtitleFontSize = SubtitleStyle.DefaultFontSize;
+
+    [ObservableProperty]
+    private bool _subtitleBold;
+
+    [ObservableProperty]
+    private double _subtitleOutlineWidth = SubtitleStyle.DefaultOutlineWidth;
+
+    [ObservableProperty]
+    private double _subtitleMarginVertical = SubtitleStyle.DefaultMarginVertical;
+
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedSubtitlePrimaryColor;
+
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedSubtitleOutlineColor;
+
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedSubtitleAlignment;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProxyStatusText))]
     [NotifyPropertyChangedFor(nameof(IsProxyInvalid))]
@@ -214,7 +245,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private FfmpegStatus _ffmpegStatus = FfmpegStatus.NotChecked;
     private string? _ffmpegVersion;
 
-    public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IMediaProbe probe,
+    public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IShellService shell, IMediaProbe probe,
         IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
@@ -222,10 +253,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CrispAsrManifest crispAsrManifest, CrispAsrInstaller crispAsrInstaller,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
-        IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions)
+        IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
+        ISubtitleEditorService subtitleEditor)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
+        _shell = shell;
+        _subtitleEditor = subtitleEditor;
         _probe = probe;
         _jobPlanner = jobPlanner;
         _mediaProcessor = mediaProcessor;
@@ -268,9 +302,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
         _debugMode = settings.Current.DebugMode;
 
-        _activePreferencesTab = settings.Current.PreferencesTab == "video"
-            ? PreferencesTab.Video
-            : PreferencesTab.General;
+        // 旧版本只有 general / video 两页，video 迁移为「高级」。
+        _activePreferencesTab = settings.Current.PreferencesTab?.ToLowerInvariant() switch
+        {
+            "subtitle" => PreferencesTab.Subtitle,
+            "engines" => PreferencesTab.Engines,
+            "advanced" or "video" => PreferencesTab.Advanced,
+            _ => PreferencesTab.General
+        };
 
         foreach (var language in _localizer.SupportedLanguages)
         {
@@ -279,7 +318,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.General, "Pref.Tab.General",
             Localize, SelectPreferencesTab));
-        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Video, "Pref.Tab.Video",
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Subtitle, "Pref.Tab.Subtitle",
+            Localize, SelectPreferencesTab));
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Engines, "Pref.Tab.Engines",
+            Localize, SelectPreferencesTab));
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Advanced, "Pref.Tab.Advanced",
             Localize, SelectPreferencesTab));
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
@@ -295,6 +338,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncTtsModelOptions();
         SyncTtsDeviceOptions();
         SyncAsrDeviceOptions();
+        BuildSubtitleStyleOptions();
+        ApplySubtitleStyle(_settings.Current.SubtitleStyle ?? new SubtitleStyle());
+        NotifySettingsSaved();
         RebuildGroups();
         BuildInspector();
         NotifyCounts();
@@ -319,11 +365,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>首选项中可选的识别推理设备。</summary>
     public ObservableCollection<ParamOptionViewModel> AsrDeviceOptions { get; } = new();
 
+    /// <summary>字幕样式可选字体：取自系统已安装字体（值为字体族名）。</summary>
+    public ObservableCollection<ParamOptionViewModel> SubtitleFontOptions { get; } = new();
+
+    /// <summary>字幕样式可选的文字色 / 描边色（值为 <c>#RRGGBB</c>）。</summary>
+    public ObservableCollection<ParamOptionViewModel> SubtitleColorOptions { get; } = new();
+
+    /// <summary>字幕样式可选的对齐位置（值为 <see cref="SubtitleAlignment"/> 枚举名）。</summary>
+    public ObservableCollection<ParamOptionViewModel> SubtitleAlignmentOptions { get; } = new();
+
     public ModelsViewModel Models { get; }
 
     public bool IsGeneralTabActive => ActivePreferencesTab == PreferencesTab.General;
 
-    public bool IsVideoTabActive => ActivePreferencesTab == PreferencesTab.Video;
+    public bool IsSubtitleTabActive => ActivePreferencesTab == PreferencesTab.Subtitle;
+
+    public bool IsEnginesTabActive => ActivePreferencesTab == PreferencesTab.Engines;
+
+    public bool IsAdvancedTabActive => ActivePreferencesTab == PreferencesTab.Advanced;
 
     /// <summary>当前实际生效的输出根目录（配置为空时为应用根目录下的 output）。</summary>
     public string OutputDirectoryEffectiveText =>
@@ -360,10 +419,43 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public string FfmpegStatusText => _ffmpegStatus switch
     {
         FfmpegStatus.Detecting => Localize("Pref.Video.Detecting"),
-        FfmpegStatus.Found => Localize("Pref.Video.Found", _ffmpegVersion ?? string.Empty),
+        FfmpegStatus.Found => Localize("Pref.Video.Found", ShortFfmpegVersion(_ffmpegVersion)),
         FfmpegStatus.NotFound => Localize("Pref.Video.NotFound"),
         _ => Localize("Pref.Video.NotChecked")
     };
+
+    /// <summary>检测到的原始版本行（长），供状态文本的 ToolTip 展示。</summary>
+    public string? FfmpegVersionTip => string.IsNullOrWhiteSpace(_ffmpegVersion) ? null : _ffmpegVersion;
+
+    /// <summary>
+    /// <c>ffmpeg -version</c> 首行形如
+    /// <c>ffmpeg version 7.1.1-full_build-www.gyan.dev Copyright (c) 2000-2024 …</c>，
+    /// 这里只取 <c>7.1.1</c> 这类紧凑版本号，避免状态条被撑破。
+    /// </summary>
+    private static string ShortFfmpegVersion(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        var text = raw.Trim();
+        var marker = text.IndexOf("version ", StringComparison.OrdinalIgnoreCase);
+        var token = marker >= 0 ? text[(marker + "version ".Length)..].TrimStart() : text;
+        var space = token.IndexOf(' ');
+        if (space > 0)
+        {
+            token = token[..space];
+        }
+
+        var dash = token.IndexOf('-');
+        if (dash > 0)
+        {
+            token = token[..dash];
+        }
+
+        return token.Length is 0 or > 40 ? text[..Math.Min(text.Length, 40)] : token;
+    }
 
     public bool IsFfmpegStatusOk => _ffmpegStatus == FfmpegStatus.Found;
 
@@ -599,6 +691,79 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ShowToast(added > 0
             ? Localize("Toast.SingleEnqueued", file.Name)
             : Localize("Toast.AlreadyQueued"));
+    }
+
+    /// <summary>
+    /// 打开该文件对应字幕的编辑器：优先精确同名文件，其次找同前缀的产物
+    /// （如 <c>xxx.translated.srt</c> / <c>xxx.dub.srt</c>），取最近修改的一个。
+    /// </summary>
+    public void EditSubtitle(BatchFileItemViewModel file)
+    {
+        var subtitlePath = ResolveSubtitleForEdit(file);
+        if (subtitlePath is null)
+        {
+            ShowToast(Localize("Toast.NoSubtitleForEdit"));
+            return;
+        }
+
+        _subtitleEditor.Open(subtitlePath, ResolveMediaForEdit(file));
+    }
+
+    /// <summary>取用于播放对轴的媒体文件：源文件本身是音视频时才返回。</summary>
+    private static string? ResolveMediaForEdit(BatchFileItemViewModel file)
+    {
+        var path = file.SourcePath;
+        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return null;
+        }
+
+        return BatchFileTypes.FromPath(path) is BatchFileType.Video or BatchFileType.Audio ? path : null;
+    }
+
+    private string? ResolveSubtitleForEdit(BatchFileItemViewModel file)
+    {
+        // 本身是字幕文件时直接编辑源文件。
+        if (SubtitleDocumentReader.Supports(file.SourcePath))
+        {
+            return file.SourcePath;
+        }
+
+        var root = OutputDirectoryEffectiveText;
+        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
+        {
+            return null;
+        }
+
+        var source = string.IsNullOrWhiteSpace(file.SourcePath) ? file.Name : file.SourcePath;
+        var stem = Path.GetFileNameWithoutExtension(source);
+        if (string.IsNullOrWhiteSpace(stem))
+        {
+            return null;
+        }
+
+        string[] extensions = [".srt", ".ass", ".ssa", ".vtt"];
+        foreach (var extension in extensions)
+        {
+            var exact = Path.Combine(root, stem + extension);
+            if (File.Exists(exact))
+            {
+                return exact;
+            }
+        }
+
+        try
+        {
+            return Directory.EnumerateFiles(root, stem + "*", SearchOption.TopDirectoryOnly)
+                .Where(path => extensions.Any(extension =>
+                    string.Equals(extension, Path.GetExtension(path), StringComparison.OrdinalIgnoreCase)))
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return null;
+        }
     }
 
     public IReadOnlyList<string> GetSectionOrder(BatchFileType type)
@@ -1415,17 +1580,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ActivePreferencesTab = tab;
         SyncPreferencesTabs();
 
-        var key = tab == PreferencesTab.Video ? "video" : "general";
+        var key = tab switch
+        {
+            PreferencesTab.Subtitle => "subtitle",
+            PreferencesTab.Engines => "engines",
+            PreferencesTab.Advanced => "advanced",
+            _ => "general"
+        };
+
         if (_settings.Current.PreferencesTab != key)
         {
             _settings.Current.PreferencesTab = key;
             _settings.Save();
         }
 
-        if (tab == PreferencesTab.Video && _ffmpegStatus == FfmpegStatus.NotChecked)
+        if (tab == PreferencesTab.Advanced && _ffmpegStatus == FfmpegStatus.NotChecked)
         {
             DetectFfmpegCommand.Execute(null);
         }
+
+        RefreshPreferencesSearch();
     }
 
     private void SyncPreferencesTabs()
@@ -1465,6 +1639,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     private void ResetOutputDirectory() => OutputDirectoryText = string.Empty;
+
+    /// <summary>把字幕样式恢复为内置默认值。</summary>
+    [RelayCommand]
+    private void ResetSubtitleStyle() => ApplySubtitleStyle(new SubtitleStyle());
+
+    /// <summary>用系统文件管理器打开当前生效的输出根目录。</summary>
+    [RelayCommand]
+    private void OpenOutputFolder()
+    {
+        var path = OutputDirectoryEffectiveText;
+        if (!_shell.OpenFolder(path))
+        {
+            ShowToast(Localize("Toast.OpenFolderFailed", path));
+        }
+    }
 
     /// <summary>当前配音引擎设备设置。</summary>
     private TtsInferenceDevice TtsDevice => TtsInferenceDevice.FromSetting(_settings.Current.TtsDevice);
@@ -1738,6 +1927,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.Current.FfmpegPath = ffmpeg;
         _settings.Current.FfprobePath = ffprobe;
         _settings.Save();
+        NotifySettingsSaved();
     }
 
     private static string? NormalizePath(string? path) =>
@@ -1753,6 +1943,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             _settings.Current.OutputDirectory = directory;
             _settings.Save();
+            NotifySettingsSaved();
         }
 
         OnPropertyChanged(nameof(OutputDirectoryEffectiveText));
@@ -1778,6 +1969,410 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // ===== 字幕样式默认值 =====
+
+    private bool _subtitleStyleLoading;
+
+    /// <summary>重建字幕样式下拉项：字体取系统已装字体，颜色取固定预设，位置对应 ASS 的 Alignment。</summary>
+    private void BuildSubtitleStyleOptions()
+    {
+        BuildSubtitleFontOptions();
+
+        SubtitleColorOptions.Clear();
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#FFFFFF", Localize("Opt.Color.White")));
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#FFF2A8", Localize("Opt.Color.LightYellow")));
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#FFD400", Localize("Opt.Color.Yellow")));
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#A8F0FF", Localize("Opt.Color.Cyan")));
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#B4FFC8", Localize("Opt.Color.Green")));
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#9DBCFF", Localize("Opt.Color.Blue")));
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#FFB3D9", Localize("Opt.Color.Pink")));
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#000000", Localize("Opt.Color.Black")));
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#3A3A3A", Localize("Opt.Color.DarkGray")));
+        SubtitleColorOptions.Add(new ParamOptionViewModel("#0B1C3A", Localize("Opt.Color.DeepBlue")));
+
+        SubtitleAlignmentOptions.Clear();
+        SubtitleAlignmentOptions.Add(new ParamOptionViewModel(nameof(SubtitleAlignment.Bottom),
+            Localize("Opt.Align.Bottom")));
+        SubtitleAlignmentOptions.Add(new ParamOptionViewModel(nameof(SubtitleAlignment.Middle),
+            Localize("Opt.Align.Middle")));
+        SubtitleAlignmentOptions.Add(new ParamOptionViewModel(nameof(SubtitleAlignment.Top),
+            Localize("Opt.Align.Top")));
+    }
+
+    /// <summary>系统已装字体作为下拉项：默认字体置顶，其余按名称排序。</summary>
+    private void BuildSubtitleFontOptions()
+    {
+        SubtitleFontOptions.Clear();
+
+        var names = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
+        try
+        {
+            foreach (var family in FontManager.Current.SystemFonts)
+            {
+                var name = family.Name;
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    names.Add(name.Trim());
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 字体枚举在无字体服务环境下可能失败，此时只保留默认字体。
+        }
+
+        var defaultName = SubtitleStyle.DefaultFontName;
+        SubtitleFontOptions.Add(new ParamOptionViewModel(defaultName, defaultName));
+        foreach (var name in names.Where(name => !string.Equals(name, defaultName,
+                     StringComparison.OrdinalIgnoreCase)))
+        {
+            SubtitleFontOptions.Add(new ParamOptionViewModel(name, name));
+        }
+    }
+
+    /// <summary>把字体名映射为下拉项；系统里没有该字体时临时补一项，避免丢配置。</summary>
+    private ParamOptionViewModel? FindFontOption(string? fontName)
+    {
+        var name = string.IsNullOrWhiteSpace(fontName) ? SubtitleStyle.DefaultFontName : fontName.Trim();
+        var existing = SubtitleFontOptions.FirstOrDefault(option =>
+            string.Equals(option.Value, name, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            return existing;
+        }
+
+        var fallback = new ParamOptionViewModel(name, name);
+        SubtitleFontOptions.Add(fallback);
+        return fallback;
+    }
+
+    /// <summary>把样式对象回填到首选项界面（启动加载与恢复默认共用）。</summary>
+    private void ApplySubtitleStyle(SubtitleStyle style)
+    {
+        var normalized = style.Normalized();
+        _subtitleStyleLoading = true;
+        try
+        {
+            SelectedSubtitleFont = FindFontOption(normalized.FontName);
+            SubtitleFontSize = normalized.FontSize;
+            SubtitleBold = normalized.Bold;
+            SubtitleOutlineWidth = normalized.OutlineWidth;
+            SubtitleMarginVertical = normalized.MarginVertical;
+            SelectedSubtitlePrimaryColor = FindColorOption(normalized.PrimaryColor);
+            SelectedSubtitleOutlineColor = FindColorOption(normalized.OutlineColor);
+            SelectedSubtitleAlignment = SubtitleAlignmentOptions
+                .FirstOrDefault(option => option.Value == normalized.Alignment.ToString());
+        }
+        finally
+        {
+            _subtitleStyleLoading = false;
+        }
+
+        PersistSubtitleStyle();
+    }
+
+    private ParamOptionViewModel? FindColorOption(string? color)
+    {
+        var normalized = SubtitleStyle.NormalizeColor(color);
+        return SubtitleColorOptions.FirstOrDefault(option =>
+                   string.Equals(option.Value, normalized, StringComparison.OrdinalIgnoreCase))
+               ?? SubtitleColorOptions.FirstOrDefault();
+    }
+
+    /// <summary>由界面当前值构建样式对象（已做区间收敛与颜色校验）。</summary>
+    private SubtitleStyle BuildSubtitleStyle() => new SubtitleStyle
+    {
+        FontName = SelectedSubtitleFont?.Value,
+        FontSize = (int)Math.Round(SubtitleFontSize),
+        Bold = SubtitleBold,
+        PrimaryColor = SelectedSubtitlePrimaryColor?.Value,
+        OutlineColor = SelectedSubtitleOutlineColor?.Value,
+        OutlineWidth = SubtitleOutlineWidth,
+        MarginVertical = (int)Math.Round(SubtitleMarginVertical),
+        Alignment = Enum.TryParse<SubtitleAlignment>(SelectedSubtitleAlignment?.Value, out var alignment)
+            ? alignment
+            : SubtitleAlignment.Bottom
+    }.Normalized();
+
+    private void PersistSubtitleStyle()
+    {
+        NotifySubtitlePreview();
+
+        if (_subtitleStyleLoading)
+        {
+            return;
+        }
+
+        var style = BuildSubtitleStyle();
+        if (style != _settings.Current.SubtitleStyle)
+        {
+            _settings.Current.SubtitleStyle = style;
+            _settings.Save();
+            NotifySettingsSaved();
+        }
+
+        // 输入框可能给了越界值：回写收敛后的值，保证界面与已保存值一致。
+        _subtitleStyleLoading = true;
+        try
+        {
+            if ((int)Math.Round(SubtitleFontSize) != style.FontSize)
+            {
+                SubtitleFontSize = style.FontSize;
+            }
+
+            if (Math.Abs(SubtitleOutlineWidth - style.OutlineWidth) > 0.001)
+            {
+                SubtitleOutlineWidth = style.OutlineWidth;
+            }
+
+            if ((int)Math.Round(SubtitleMarginVertical) != style.MarginVertical)
+            {
+                SubtitleMarginVertical = style.MarginVertical;
+            }
+        }
+        finally
+        {
+            _subtitleStyleLoading = false;
+        }
+    }
+
+    // ===== 字幕样式预览（按 1920×1080 画布等比缩放到预览条）=====
+
+    private const double PreviewScale = 0.4;
+
+    public double SubtitlePreviewFontSize => Math.Clamp(SubtitleFontSize * PreviewScale, 11, 44);
+
+    public FontFamily SubtitlePreviewFontFamily =>
+        new(SelectedSubtitleFont?.Value ?? SubtitleStyle.DefaultFontName);
+
+    public IBrush SubtitlePreviewForeground => ToBrush(SelectedSubtitlePrimaryColor?.Value, "#FFFFFF");
+
+    public IBrush SubtitlePreviewOutlineBrush => ToBrush(SelectedSubtitleOutlineColor?.Value, "#000000");
+
+    public FontWeight SubtitlePreviewFontWeight => SubtitleBold ? FontWeight.SemiBold : FontWeight.Normal;
+
+    public VerticalAlignment SubtitlePreviewAlignment => SelectedSubtitleAlignment?.Value switch
+    {
+        nameof(SubtitleAlignment.Top) => VerticalAlignment.Top,
+        nameof(SubtitleAlignment.Middle) => VerticalAlignment.Center,
+        _ => VerticalAlignment.Bottom
+    };
+
+    public Thickness SubtitlePreviewPadding => SelectedSubtitleAlignment?.Value switch
+    {
+        nameof(SubtitleAlignment.Top) => new Thickness(0, Math.Clamp(SubtitleMarginVertical * PreviewScale, 0, 40), 0, 0),
+        nameof(SubtitleAlignment.Middle) => default,
+        _ => new Thickness(0, 0, 0, Math.Clamp(SubtitleMarginVertical * PreviewScale, 0, 40))
+    };
+
+    public string SubtitlePreviewOutlineText => Localize("Pref.SubtitleStyle.PreviewOutline",
+        SelectedSubtitleOutlineColor?.Display ?? "-", SubtitleOutlineWidth);
+
+    /// <summary>描边宽度为 0 时不显示描边副本。</summary>
+    public bool SubtitlePreviewHasOutline => SubtitleOutlineWidth > 0;
+
+    /// <summary>
+    /// 预览字号远小于 ASS 画布字号，等比换算后描边常不足 1px，
+    /// 这里保底 1px 并保留一位小数，保证肉眼可见。
+    /// </summary>
+    private double PreviewOutlineOffset => SubtitleOutlineWidth <= 0
+        ? 0
+        : Math.Max(1, Math.Round(SubtitleOutlineWidth * PreviewScale, 1));
+
+    // TextBlock 不支持文字描边，用 8 个方向的描边色副本叠出均匀描边（ASS Outline 的等效做法）。
+    public TranslateTransform SubtitlePreviewShiftNW => new(-PreviewOutlineOffset, -PreviewOutlineOffset);
+
+    public TranslateTransform SubtitlePreviewShiftN => new(0, -PreviewOutlineOffset);
+
+    public TranslateTransform SubtitlePreviewShiftNE => new(PreviewOutlineOffset, -PreviewOutlineOffset);
+
+    public TranslateTransform SubtitlePreviewShiftW => new(-PreviewOutlineOffset, 0);
+
+    public TranslateTransform SubtitlePreviewShiftE => new(PreviewOutlineOffset, 0);
+
+    public TranslateTransform SubtitlePreviewShiftSW => new(-PreviewOutlineOffset, PreviewOutlineOffset);
+
+    public TranslateTransform SubtitlePreviewShiftS => new(0, PreviewOutlineOffset);
+
+    public TranslateTransform SubtitlePreviewShiftSE => new(PreviewOutlineOffset, PreviewOutlineOffset);
+
+    private void NotifySubtitlePreview()
+    {
+        OnPropertyChanged(nameof(SubtitlePreviewFontFamily));
+        OnPropertyChanged(nameof(SubtitlePreviewFontSize));
+        OnPropertyChanged(nameof(SubtitlePreviewForeground));
+        OnPropertyChanged(nameof(SubtitlePreviewOutlineBrush));
+        OnPropertyChanged(nameof(SubtitlePreviewHasOutline));
+        OnPropertyChanged(nameof(SubtitlePreviewShiftNW));
+        OnPropertyChanged(nameof(SubtitlePreviewShiftN));
+        OnPropertyChanged(nameof(SubtitlePreviewShiftNE));
+        OnPropertyChanged(nameof(SubtitlePreviewShiftW));
+        OnPropertyChanged(nameof(SubtitlePreviewShiftE));
+        OnPropertyChanged(nameof(SubtitlePreviewShiftSW));
+        OnPropertyChanged(nameof(SubtitlePreviewShiftS));
+        OnPropertyChanged(nameof(SubtitlePreviewShiftSE));
+        OnPropertyChanged(nameof(SubtitlePreviewFontWeight));
+        OnPropertyChanged(nameof(SubtitlePreviewAlignment));
+        OnPropertyChanged(nameof(SubtitlePreviewPadding));
+        OnPropertyChanged(nameof(SubtitlePreviewOutlineText));
+    }
+
+    private static IBrush ToBrush(string? hex, string fallback)
+    {
+        var normalized = SubtitleStyle.NormalizeColor(hex, fallback);
+        return Color.TryParse(normalized, out var color)
+            ? new SolidColorBrush(color)
+            : new SolidColorBrush(Colors.White);
+    }
+
+    /// <summary>把单个样式项恢复为内置默认值（供预览条旁的 ↺ 按钮使用）。</summary>
+    [RelayCommand]
+    private void ResetSubtitleStyleField(string? field)
+    {
+        var defaults = new SubtitleStyle();
+        switch (field)
+        {
+            case "font":
+                SelectedSubtitleFont = FindFontOption(defaults.FontName);
+                break;
+            case "fontSize":
+                SubtitleFontSize = defaults.FontSize;
+                break;
+            case "primary":
+                SelectedSubtitlePrimaryColor = FindColorOption(defaults.PrimaryColor);
+                break;
+            case "outline":
+                SelectedSubtitleOutlineColor = FindColorOption(defaults.OutlineColor);
+                break;
+            case "outlineWidth":
+                SubtitleOutlineWidth = defaults.OutlineWidth;
+                break;
+            case "margin":
+                SubtitleMarginVertical = defaults.MarginVertical;
+                break;
+            case "alignment":
+                SelectedSubtitleAlignment = SubtitleAlignmentOptions
+                    .FirstOrDefault(option => option.Value == defaults.Alignment.ToString());
+                break;
+            case "bold":
+                SubtitleBold = defaults.Bold;
+                break;
+        }
+    }
+
+    // ===== 首选项：搜索过滤与保存提示 =====
+
+    [ObservableProperty]
+    private string _preferencesSearchText = string.Empty;
+
+    [ObservableProperty]
+    private string _settingsSavedText = string.Empty;
+
+    [ObservableProperty]
+    private bool _showLocationsBlock = true;
+
+    [ObservableProperty]
+    private bool _showLanguageBlock = true;
+
+    [ObservableProperty]
+    private bool _showSubtitleStyleBlock = true;
+
+    [ObservableProperty]
+    private bool _showTtsBlock = true;
+
+    [ObservableProperty]
+    private bool _showAsrBlock = true;
+
+    [ObservableProperty]
+    private bool _showFfmpegBlock = true;
+
+    [ObservableProperty]
+    private bool _showNetworkBlock = true;
+
+    [ObservableProperty]
+    private bool _showDebugBlock = true;
+
+    [ObservableProperty]
+    private bool _showSearchEmptyHint;
+
+    partial void OnPreferencesSearchTextChanged(string value) => RefreshPreferencesSearch();
+
+    partial void OnActivePreferencesTabChanged(PreferencesTab value) => UpdateSearchEmptyHint();
+
+    private void RefreshPreferencesSearch()
+    {
+        var query = PreferencesSearchText.Trim();
+
+        if (query.Length == 0)
+        {
+            ShowLocationsBlock = true;
+            ShowLanguageBlock = true;
+            ShowSubtitleStyleBlock = true;
+            ShowTtsBlock = true;
+            ShowAsrBlock = true;
+            ShowFfmpegBlock = true;
+            ShowNetworkBlock = true;
+            ShowDebugBlock = true;
+            UpdateSearchEmptyHint();
+            return;
+        }
+
+        ShowLocationsBlock = Matches(query, "Pref.ModelsRoot.Title", "Pref.OutputDir.Title",
+            "Pref.OutputDir.Open");
+        ShowLanguageBlock = Matches(query, "Settings.Language", "Settings.LanguageHint");
+        ShowSubtitleStyleBlock = Matches(query, "Pref.SubtitleStyle.Title", "Pref.SubtitleStyle.Font",
+            "Pref.SubtitleStyle.Primary", "Pref.SubtitleStyle.Outline", "Pref.SubtitleStyle.Alignment");
+        ShowTtsBlock = Matches(query, "Pref.Tts.Title", "Pref.Tts.Device", "Param.TtsModel", "Param.Voice",
+            "Param.ReferenceText");
+        ShowAsrBlock = Matches(query, "Pref.Asr.Title", "Pref.Asr.DeviceHint");
+        ShowFfmpegBlock = Matches(query, "Pref.Video.Ffmpeg", "Pref.Video.Ffprobe", "Pref.Video.Hint");
+        ShowNetworkBlock = Matches(query, "Pref.Network.Title", "Pref.Network.Hint");
+        ShowDebugBlock = Matches(query, "Pref.Debug.Title", "Pref.Debug.Hint");
+
+        UpdateSearchEmptyHint();
+    }
+
+    /// <summary>当前页内一个区块都没命中时给出提示（其它页命中不算）。</summary>
+    private void UpdateSearchEmptyHint()
+    {
+        if (PreferencesSearchText.Trim().Length == 0)
+        {
+            ShowSearchEmptyHint = false;
+            return;
+        }
+
+        ShowSearchEmptyHint = ActivePreferencesTab switch
+        {
+            PreferencesTab.General => !(ShowLocationsBlock || ShowLanguageBlock),
+            PreferencesTab.Subtitle => !ShowSubtitleStyleBlock,
+            PreferencesTab.Engines => !(ShowTtsBlock || ShowAsrBlock),
+            PreferencesTab.Advanced => !(ShowFfmpegBlock || ShowNetworkBlock || ShowDebugBlock),
+            _ => false
+        };
+    }
+
+    private bool Matches(string query, params string[] labelKeys) =>
+        labelKeys.Any(key => Localize(key).Contains(query, StringComparison.OrdinalIgnoreCase));
+
+    private void NotifySettingsSaved() =>
+        SettingsSavedText = Localize("Pref.AutoSaved", DateTime.Now.ToString("HH:mm"));
+
+    partial void OnSelectedSubtitleFontChanged(ParamOptionViewModel? value) => PersistSubtitleStyle();
+
+    partial void OnSubtitleFontSizeChanged(double value) => PersistSubtitleStyle();
+
+    partial void OnSubtitleBoldChanged(bool value) => PersistSubtitleStyle();
+
+    partial void OnSubtitleOutlineWidthChanged(double value) => PersistSubtitleStyle();
+
+    partial void OnSubtitleMarginVerticalChanged(double value) => PersistSubtitleStyle();
+
+    partial void OnSelectedSubtitlePrimaryColorChanged(ParamOptionViewModel? value) => PersistSubtitleStyle();
+
+    partial void OnSelectedSubtitleOutlineColorChanged(ParamOptionViewModel? value) => PersistSubtitleStyle();
+
+    partial void OnSelectedSubtitleAlignmentChanged(ParamOptionViewModel? value) => PersistSubtitleStyle();
+
     partial void OnModelsRootTextChanged(string value) => PersistModelsRoot();
 
     private void PersistModelsRoot()
@@ -1789,6 +2384,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             _settings.Current.ModelsRoot = root;
             _settings.Save();
+            NotifySettingsSaved();
         }
 
         Models.Reload();
@@ -1860,6 +2456,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.Current.ProxyEnabled = ProxyEnabled;
         _settings.Current.ProxyUrl = url;
         _settings.Save();
+        NotifySettingsSaved();
     }
 
     partial void OnDebugModeChanged(bool value)
@@ -1871,11 +2468,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _settings.Current.DebugMode = value;
         _settings.Save();
+        NotifySettingsSaved();
     }
 
     private void NotifyFfmpegStatus()
     {
         OnPropertyChanged(nameof(FfmpegStatusText));
+        OnPropertyChanged(nameof(FfmpegVersionTip));
         OnPropertyChanged(nameof(IsFfmpegStatusOk));
         OnPropertyChanged(nameof(IsFfmpegStatusWarn));
         OnPropertyChanged(nameof(IsFfmpegStatusIdle));
@@ -2138,6 +2737,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _settings.Current.TtsModelId = value.Value;
         _settings.Save();
+        NotifySettingsSaved();
         NotifyTtsService();
     }
 
@@ -2174,6 +2774,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _settings.Current.TtsDevice = device.ToSetting();
         _settings.Save();
+        NotifySettingsSaved();
 
         // 设备变化会影响可用构建与「启动服务」的前置条件；引擎信息在后台刷新。
         NotifyTtsService();
@@ -2295,6 +2896,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _settings.Current.AsrDevice = setting;
         _settings.Save();
+        NotifySettingsSaved();
     }
 
     [RelayCommand]
@@ -2326,6 +2928,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _settings.Current.TtsVoicePath = path;
         _settings.Save();
+        NotifySettingsSaved();
         NotifyTtsService();
     }
 
@@ -2339,6 +2942,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _settings.Current.TtsReferenceText = text;
         _settings.Save();
+        NotifySettingsSaved();
         NotifyTtsService();
     }
 
@@ -2408,6 +3012,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             item.NotifyLanguageChanged();
         }
 
+        // 字幕样式的下拉项文案是本地化快照，切换语言后需要重建并恢复当前选择。
+        var subtitleStyle = BuildSubtitleStyle();
+        BuildSubtitleStyleOptions();
+        ApplySubtitleStyle(subtitleStyle);
+
         Models.NotifyLanguageChanged();
         SyncTtsDeviceOptions();
         SyncAsrDeviceOptions();
@@ -2415,6 +3024,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(ProxyStatusText));
         OnPropertyChanged(nameof(IsProxyInvalid));
         OnPropertyChanged(nameof(TaskLogSubtitle));
+        NotifySettingsSaved();
+        NotifySubtitlePreview();
+        RefreshPreferencesSearch();
 
         foreach (var file in _files)
         {
@@ -2893,7 +3505,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Trace: trace,
             EnginePath: enginePath,
             AlignerPath: alignerPath,
-            Device: device);
+            Device: device,
+            Format: settings.Format,
+            Style: _settings.Current.SubtitleStyle);
 
         var progress = new Progress<double>(value => ApplyStepProgress(task, stepIndex, value));
         var transcription = await _transcription.TranscribeAsync(request, progress, cancellationToken)

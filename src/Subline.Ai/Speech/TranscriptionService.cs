@@ -254,10 +254,11 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
         Directory.CreateDirectory(request.OutputDirectory);
 
         var stem = Path.GetFileNameWithoutExtension(request.SourcePath);
-        var subtitlePath = Path.Combine(request.OutputDirectory, stem + ".srt");
+        var subtitlePath = Path.Combine(request.OutputDirectory, stem + request.Format.Extension());
         var textPath = Path.Combine(request.OutputDirectory, stem + ".txt");
 
-        await SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, cancellationToken).ConfigureAwait(false);
+        await SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, request.Format, cancellationToken, request.Style)
+            .ConfigureAwait(false);
 
         progress?.Report(100);
         trace?.Write($"字幕已写出：{subtitlePath}（{cues.Count} 条，总计 {stopwatch.Elapsed.TotalSeconds:0.00}s）");

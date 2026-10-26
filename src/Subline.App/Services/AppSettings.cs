@@ -30,6 +30,9 @@ public sealed class AppSettings
     /// <summary>全局输出目录根；留空表示应用根目录下的 <c>output</c>。</summary>
     public string? OutputDirectory { get; set; }
 
+    /// <summary>字幕样式默认值（字体、字号、颜色、描边、位置）；为空表示使用内置默认样式。</summary>
+    public SubtitleStyle? SubtitleStyle { get; set; }
+
     public string? PreferencesTab { get; set; }
 
     /// <summary>

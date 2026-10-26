@@ -89,6 +89,10 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
     [RelayCommand]
     private void Enqueue() => _owner.EnqueueSingle(this);
 
+    /// <summary>在独立窗口里编辑该文件的字幕产物。</summary>
+    [RelayCommand]
+    private void EditSubtitle() => _owner.EditSubtitle(this);
+
     partial void OnIsCheckedChanged(bool value) => _owner.OnFileCheckChanged();
 
     partial void OnStatusChanged(BatchStatus value)

@@ -24,6 +24,10 @@ public static class BatchFileTypes
         "*.ass", "*.srt", "*.ssa", "*.vtt"
     };
 
+    /// <summary>音视频扩展名（不含字幕），用于「载入媒体」这类纯媒体选择场景。</summary>
+    public static IReadOnlyList<string> AudioVideoPatterns { get; } =
+        VideoExtensions.Concat(AudioExtensions).Select(extension => "*" + extension).ToList();
+
     public static BatchFileType? FromPath(string path)
     {
         var extension = Path.GetExtension(path);

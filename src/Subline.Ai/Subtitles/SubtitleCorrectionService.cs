@@ -372,7 +372,8 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
         var subtitlePath = Path.Combine(request.OutputDirectory, stem + suffix + ".srt");
         var textPath = Path.Combine(request.OutputDirectory, stem + suffix + ".txt");
 
-        await SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, cancellationToken).ConfigureAwait(false);
+        await SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, SubtitleFormat.Srt, cancellationToken)
+            .ConfigureAwait(false);
 
         return new SubtitleCorrectionResult(subtitlePath, textPath, cues.Count, changed, debugPath);
     }

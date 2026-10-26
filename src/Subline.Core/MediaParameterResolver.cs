@@ -107,7 +107,8 @@ public static class MediaParameterResolver
             MaxCharsPerLine: AsrModelCatalog.AutoMaxCharsPerLine,
             PunctuationWriteToText: writePunctuation,
             EnhanceSpeech: string.Equals(Value(group, overrides, "asrEnhance"), "true",
-                StringComparison.OrdinalIgnoreCase));
+                StringComparison.OrdinalIgnoreCase),
+            Format: SubtitleFormats.Parse(Value(group, overrides, "asrFormat")));
     }
 
     public static TranslateSettings ResolveTranslate(ParameterSet group, FileOverrides? overrides)

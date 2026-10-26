@@ -37,6 +37,8 @@ public partial class App : Application
 
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
         services.AddSingleton<IDialogService, FileDialogService>();
+        services.AddSingleton<IShellService, ShellService>();
+        services.AddSingleton<IAudioPlaybackFactory, AudioPlaybackFactory>();
 
         var settings = new JsonSettingsStore();
         services.AddSingleton<ISettingsStore>(settings);
@@ -61,6 +63,7 @@ public partial class App : Application
         services.AddSingleton<IPromptLibraryStore, PromptLibraryStore>();
 
         services.AddSingleton<Localizer>();
+        services.AddSingleton<ISubtitleEditorService, SubtitleEditorService>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
 

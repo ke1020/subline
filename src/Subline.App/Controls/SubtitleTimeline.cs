@@ -1,0 +1,774 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Media.TextFormatting;
+
+namespace Subline.Controls;
+
+/// <summary>时间轴上的一段字幕（ViewModel 组装的只读快照）。</summary>
+public readonly record struct TimelineCue(string Id, double Start, double End, string Text, bool IsSelected);
+
+/// <summary>拖动时间轴字幕块的结果：<paramref name="Mode"/> 0=整体移动，1=改开始，2=改结束。</summary>
+public readonly record struct TimelineCueAdjustment(string Id, int Mode, double Start, double End);
+
+/// <summary>时间轴缩放请求：<paramref name="Factor"/> &gt; 1 表示放大（可见区间变短）。</summary>
+public readonly record struct TimelineZoomRequest(double Factor, double AnchorSeconds);
+
+/// <summary>
+/// 字幕时间轴：标尺 + 字幕块 + 播放头。支持点击定位、拖动块移动、拖两侧改时长、滚轮缩放、Shift+滚轮平移。
+/// </summary>
+public sealed class SubtitleTimeline : Control
+{
+    private const double RulerHeight = 18;
+    private const double BlockPadding = 4;
+
+    /// <summary>刻度轴横条（时间码 + 小竖杠）与轨道之间的分界：这条线以上都算「点哪跳哪」。</summary>
+    private const double RulerBandHeight = RulerHeight + 2;
+    private const double HandleWidth = 9;
+    private const double ScrollbarHeight = 8;
+    private const double ScrollbarGap = 5;
+
+    /// <summary>刻度轴在可见区间内至少铺满这么多格，越大刻度越密。</summary>
+    private const int RulerTickCount = 12;
+
+    /// <summary>刻度步长候选（秒）。整数步长才能被 <see cref="FormatTick"/> 正确显示成 m:ss。</summary>
+    private static readonly double[] Steps =
+    {
+        0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 30, 60, 120, 300, 600
+    };
+
+    private static readonly IBrush RulerBrush = new SolidColorBrush(Color.Parse("#8A93A8"));
+    private static readonly IBrush EdgeBrush = new SolidColorBrush(Color.Parse("#242A38"));
+    private static readonly IBrush BlockBrush = new LinearGradientBrush
+    {
+        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+        GradientStops =
+        {
+            new GradientStop(Color.Parse("#C05B8CFF"), 0),
+            new GradientStop(Color.Parse("#8C3F6BE0"), 1)
+        }
+    };
+
+    private static readonly IBrush ActiveBlockBrush = new LinearGradientBrush
+    {
+        StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+        EndPoint = new RelativePoint(0, 1, RelativeUnit.Relative),
+        GradientStops =
+        {
+            new GradientStop(Color.Parse("#FF8AA6FF"), 0),
+            new GradientStop(Color.Parse("#FF5F7DFF"), 1)
+        }
+    };
+
+    private static readonly IBrush BlockTextBrush = new SolidColorBrush(Colors.White);
+    private static readonly IBrush HandleBrush = new SolidColorBrush(Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF));
+    private static readonly IBrush HandleSoftBrush = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
+    private static readonly IBrush PlayheadBrush = new SolidColorBrush(Color.Parse("#FF5C7A"));
+    private static readonly IBrush TrackBrush = new SolidColorBrush(Color.Parse("#141822"));
+    private static readonly IBrush ScrollTrackBrush = new SolidColorBrush(Color.Parse("#171B25"));
+    private static readonly IBrush ScrollThumbBrush = new SolidColorBrush(Color.Parse("#333B48"));
+    private static readonly Typeface LabelFace = new(FontFamily.Default);
+    private static readonly Typeface MonoFace = new("Consolas, Menlo, monospace");
+
+    private static readonly IBrush GrabFillBrush = new SolidColorBrush(Colors.White);
+    private static readonly IBrush GrabOutlineBrush = new SolidColorBrush(Color.Parse("#FF2A3140"));
+
+    private static readonly Cursor CrossCursor = new(StandardCursorType.Cross);
+    private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
+    private static readonly Cursor ResizeCursor = new(StandardCursorType.SizeWestEast);
+
+    /// <summary>悬停态：Icon.HandLeft，表示播放头/字幕块可以抓住。</summary>
+    private static readonly Cursor GrabCursor = CreateIconCursor("Icon.HandLeft", new PixelPoint(20, 16), 2);
+
+    /// <summary>按下拖动中：Icon.HandGrab，按下即生效，比张开手略小一圈。</summary>
+    private static readonly Cursor GrabbingCursor = CreateIconCursor("Icon.HandGrab", new PixelPoint(16, 16), 5);
+
+    private TimelineCue? _dragCue;
+    private int _dragMode;
+    private double _dragOriginX;
+    private double _dragStart;
+    private double _dragEnd;
+    private bool _scrubbing;
+    private bool _scrollDragging;
+    private double _scrollOriginX;
+    private string? _hoverCueId;
+    private bool _hoverPlayhead;
+
+    static SubtitleTimeline()
+    {
+        AffectsRender<SubtitleTimeline>(CuesProperty, DurationProperty, ViewStartProperty, ViewSpanProperty,
+            PositionProperty);
+    }
+
+    public SubtitleTimeline()
+    {
+        ClipToBounds = true;
+        Cursor = CrossCursor;
+    }
+
+    public static readonly StyledProperty<IReadOnlyList<TimelineCue>?> CuesProperty =
+        AvaloniaProperty.Register<SubtitleTimeline, IReadOnlyList<TimelineCue>?>(nameof(Cues));
+
+    public static readonly StyledProperty<double> DurationProperty =
+        AvaloniaProperty.Register<SubtitleTimeline, double>(nameof(Duration), 30d);
+
+    public static readonly StyledProperty<double> ViewStartProperty =
+        AvaloniaProperty.Register<SubtitleTimeline, double>(nameof(ViewStart));
+
+    public static readonly StyledProperty<double> ViewSpanProperty =
+        AvaloniaProperty.Register<SubtitleTimeline, double>(nameof(ViewSpan), 30d);
+
+    public static readonly StyledProperty<double> PositionProperty =
+        AvaloniaProperty.Register<SubtitleTimeline, double>(nameof(Position));
+
+    public IReadOnlyList<TimelineCue>? Cues
+    {
+        get => GetValue(CuesProperty);
+        set => SetValue(CuesProperty, value);
+    }
+
+    public double Duration
+    {
+        get => GetValue(DurationProperty);
+        set => SetValue(DurationProperty, value);
+    }
+
+    public double ViewStart
+    {
+        get => GetValue(ViewStartProperty);
+        set => SetValue(ViewStartProperty, value);
+    }
+
+    public double ViewSpan
+    {
+        get => GetValue(ViewSpanProperty);
+        set => SetValue(ViewSpanProperty, value);
+    }
+
+    public double Position
+    {
+        get => GetValue(PositionProperty);
+        set => SetValue(PositionProperty, value);
+    }
+
+    /// <summary>请求把播放头移到指定秒数（点击/拖拽空白处）。</summary>
+    public event EventHandler<double>? SeekRequested;
+
+    public event EventHandler<string>? CueSelected;
+
+    public event EventHandler<TimelineCueAdjustment>? CueAdjusted;
+
+    /// <summary>拖动字幕块结束（参数为块的 Id），用于提交时长重算。</summary>
+    public event EventHandler<string>? CueDragCompleted;
+
+    /// <summary>开始在空白轨道上擦洗定位（按下）。</summary>
+    public event EventHandler? ScrubStarted;
+
+    /// <summary>结束擦洗定位（松开或失去捕获）。</summary>
+    public event EventHandler? ScrubCompleted;
+
+    public event EventHandler<TimelineZoomRequest>? ZoomRequested;
+
+    /// <summary>Shift+滚轮平移：参数为要平移的秒数（正数向后）。</summary>
+    public event EventHandler<double>? PanRequested;
+
+    public override void Render(DrawingContext context)
+    {
+        var width = Bounds.Width;
+        var height = Bounds.Height;
+        if (width <= 0 || height <= 0)
+        {
+            return;
+        }
+
+        // 自绘控件的命中测试基于“实际绘制的像素”：先铺一层透明底，
+        // 否则刻度轴横条上时间码与小竖杠之间的空白处收不到指针事件，点击无法定位播放头。
+        context.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, width, height));
+
+        var scrollTop = height - ScrollbarHeight;
+        var trackTop = RulerBandHeight;
+        var trackHeight = Math.Max(0, scrollTop - ScrollbarGap - trackTop);
+        if (trackHeight <= 4)
+        {
+            return;
+        }
+
+        context.DrawRectangle(TrackBrush, null,
+            new RoundedRect(new Rect(0, trackTop, width, trackHeight), 8));
+
+        DrawRuler(context, width);
+
+        if (Cues is { Count: > 0 } cues)
+        {
+            foreach (var cue in cues)
+            {
+                DrawCue(context, cue, width, trackTop, trackHeight);
+            }
+        }
+
+        DrawPlayhead(context, width, trackTop + trackHeight);
+        DrawScrollbar(context, width, scrollTop);
+    }
+
+    private void DrawRuler(DrawingContext context, double width)
+    {
+        var span = Math.Max(0.001, ViewSpan);
+        // 取「仍能铺满 RulerTickCount 格的最大步长」：步长越小刻度越密，同时避免标签挤在一起。
+        var step = Steps.LastOrDefault(value => span / value >= RulerTickCount, Steps[0]);
+        var start = ViewStart;
+        var end = ViewStart + span;
+        var first = Math.Ceiling(start / step - 1e-9);
+
+        for (var i = first;; i++)
+        {
+            var time = i * step;
+            if (time > end + 1e-9)
+            {
+                break;
+            }
+
+            var x = (time - start) / span * width;
+            context.DrawRectangle(EdgeBrush, null, new Rect(x, RulerHeight - 4, 1, 4));
+
+            using var layout = new TextLayout(FormatTick(time, step), MonoFace, 10, RulerBrush);
+            layout.Draw(context, new Point(Math.Clamp(x + 3, 0, Math.Max(0, width - layout.Width)), 1));
+        }
+    }
+
+    private void DrawCue(DrawingContext context, TimelineCue cue, double width, double trackTop, double trackHeight)
+    {
+        var span = Math.Max(0.001, ViewSpan);
+        var left = (cue.Start - ViewStart) / span * width;
+        var right = (cue.End - ViewStart) / span * width;
+        if (right < 0 || left > width)
+        {
+            return;
+        }
+
+        var blockWidth = Math.Max(4, right - left);
+        var rect = new Rect(left, trackTop + BlockPadding, blockWidth,
+            Math.Max(6, trackHeight - BlockPadding * 2));
+
+        var radius = new CornerRadius(6);
+        context.DrawRectangle(cue.IsSelected ? ActiveBlockBrush : BlockBrush, null,
+            new RoundedRect(rect, radius));
+
+        if (cue.IsSelected)
+        {
+            context.DrawRectangle(null, new Pen(BlockTextBrush, 1.5), new RoundedRect(rect, radius));
+        }
+
+        // 左右拖拽手柄：选中时高亮显示，悬停时淡显，提示可拖动改起止时间。
+        var hovered = string.Equals(_hoverCueId, cue.Id, StringComparison.Ordinal);
+        if ((cue.IsSelected || hovered) && rect.Width >= 14)
+        {
+            DrawHandles(context, rect, cue.IsSelected ? HandleBrush : HandleSoftBrush, cue.IsSelected);
+        }
+
+        if (rect.Width < 24)
+        {
+            return;
+        }
+
+        using (context.PushClip(new Rect(rect.X + 8, rect.Y, Math.Max(0, rect.Width - 16), rect.Height)))
+        {
+            using var layout = new TextLayout(Shorten(cue.Text), LabelFace, 11, BlockTextBrush);
+            layout.Draw(context, new Point(rect.X + 8, rect.Y + (rect.Height - layout.Height) / 2));
+        }
+    }
+
+    /// <summary>绘制块左右两侧的竖向手柄（中间一条实心竖线）。</summary>
+    private static void DrawHandles(DrawingContext context, Rect rect, IBrush brush, bool emphasized)
+    {
+        var barHeight = rect.Height * (emphasized ? 0.54 : 0.42);
+        var top = rect.Y + (rect.Height - barHeight) / 2;
+        var barWidth = emphasized ? 2.5 : 2;
+
+        context.DrawRectangle(brush, null,
+            new RoundedRect(new Rect(rect.X + 3.5, top, barWidth, barHeight), barWidth / 2));
+        context.DrawRectangle(brush, null,
+            new RoundedRect(new Rect(rect.Right - 3.5 - barWidth, top, barWidth, barHeight), barWidth / 2));
+    }
+
+    private void DrawPlayhead(DrawingContext context, double width, double height)
+    {
+        var x = PlayheadX();
+        if (x < -8 || x > width + 8)
+        {
+            return;
+        }
+
+        // 悬停/拖动时加粗并补一个圆点，提示播放头本身可以被抓住拖动。
+        var emphasized = _hoverPlayhead || _scrubbing;
+        var lineWidth = emphasized ? 2.5 : 2;
+        var headHalf = emphasized ? 6 : 5;
+        var headHeight = emphasized ? 9 : 7;
+
+        context.DrawRectangle(PlayheadBrush, null, new Rect(x - lineWidth / 2, 0, lineWidth, height));
+
+        var head = new StreamGeometry();
+        using (var geometry = head.Open())
+        {
+            geometry.BeginFigure(new Point(x - headHalf, 0), true);
+            geometry.LineTo(new Point(x + headHalf, 0));
+            geometry.LineTo(new Point(x, headHeight));
+            geometry.EndFigure(true);
+        }
+
+        context.DrawGeometry(PlayheadBrush, null, head);
+
+        if (emphasized)
+        {
+            context.DrawEllipse(PlayheadBrush, null, new Point(x, height - 2), 4, 4);
+        }
+    }
+
+    protected override void OnPointerPressed(PointerPressedEventArgs e)
+    {
+        base.OnPointerPressed(e);
+
+        var point = e.GetPosition(this);
+        if (Bounds.Width <= 0)
+        {
+            return;
+        }
+
+        if (point.Y >= Bounds.Height - ScrollbarHeight)
+        {
+            Cursor = GrabCursor;
+            var (thumbX, thumbWidth) = GetScrollThumb(Bounds.Width);
+            if (point.X >= thumbX && point.X <= thumbX + thumbWidth)
+            {
+                _scrollDragging = true;
+                _scrollOriginX = point.X;
+                Cursor = GrabbingCursor;
+            }
+            else
+            {
+                var span = Math.Max(0.001, ViewSpan);
+                PanRequested?.Invoke(this, TimeAt(point.X) - span / 2 - ViewStart);
+            }
+
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
+
+        // 播放头优先于刻度轴与字幕块：它压在最上层，抓住后可直接拖动定位。
+        // 放在刻度轴判定之前，保证抓播放头（含顶部三角头）时仍保留抓取光标。
+        if (HitTestPlayhead(point))
+        {
+            // 按下即进入拖动态（Icon.HandGrab），不需要先移动。
+            SetHoverPlayhead(true);
+            StartScrub(e.Pointer, point.X, grabCursor: true);
+            e.Handled = true;
+            return;
+        }
+
+        // 刻度轴横条（时间码 + 小竖杠）：点哪跳哪，空白处同样生效；按住后可继续拖动定位。
+        if (point.Y < RulerBandHeight)
+        {
+            StartScrub(e.Pointer, point.X);
+            e.Handled = true;
+            return;
+        }
+
+        if (HitTestCue(point) is { } hit)
+        {
+            CueSelected?.Invoke(this, hit.Id);
+            _dragCue = hit;
+            _dragOriginX = point.X;
+            _dragStart = hit.Start;
+            _dragEnd = hit.End;
+            var span = Math.Max(0.001, ViewSpan);
+            var left = (hit.Start - ViewStart) / span * Bounds.Width;
+            var right = (hit.End - ViewStart) / span * Bounds.Width;
+            var edge = Math.Min(HandleWidth, Math.Max(4, (right - left) / 3));
+            _dragMode = point.X - left <= edge ? 1 : right - point.X <= edge ? 2 : 0;
+            Cursor = _dragMode == 0 ? GrabbingCursor : ResizeCursor;
+            e.Pointer.Capture(this);
+            e.Handled = true;
+            return;
+        }
+
+        // 轨道空白处按下＝直接定位播放头。
+        StartScrub(e.Pointer, point.X);
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// 开始擦洗定位：捕获指针、通知视图暂停，并按 <paramref name="x"/> 立即跳转播放头。
+    /// <paramref name="grabCursor"/> 为 <c>true</c> 时切换成抓取手形（仅抓住播放头时），刻度轴与轨道空白保持默认光标。
+    /// </summary>
+    private void StartScrub(IPointer pointer, double x, bool grabCursor = false)
+    {
+        _scrubbing = true;
+
+        if (grabCursor)
+        {
+            Cursor = GrabbingCursor;
+        }
+        pointer.Capture(this);
+        ScrubStarted?.Invoke(this, EventArgs.Empty);
+        SeekRequested?.Invoke(this, TimeAt(Math.Clamp(x, 0, Bounds.Width)));
+    }
+
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+
+        var width = Bounds.Width;
+        if (width <= 0)
+        {
+            return;
+        }
+
+        var point = e.GetPosition(this);
+        var span = Math.Max(0.001, ViewSpan);
+
+        if (_scrollDragging)
+        {
+            var step = (point.X - _scrollOriginX) / width * Math.Max(0.001, Duration);
+            _scrollOriginX = point.X;
+
+            if (Math.Abs(step) > 1e-6)
+            {
+                PanRequested?.Invoke(this, step);
+            }
+
+            return;
+        }
+
+        if (_scrubbing)
+        {
+            SeekRequested?.Invoke(this, TimeAt(point.X));
+            return;
+        }
+
+        if (_dragCue is not { } cue)
+        {
+            UpdateHover(point);
+            return;
+        }
+
+        var delta = (point.X - _dragOriginX) / width * span;
+        var length = _dragEnd - _dragStart;
+        var start = _dragStart;
+        var end = _dragEnd;
+
+        switch (_dragMode)
+        {
+            case 1:
+                start = Math.Max(0, _dragStart + delta);
+                start = Math.Min(start, end - 0.1);
+                break;
+            case 2:
+                end = Math.Max(start + 0.1, _dragEnd + delta);
+                break;
+            default:
+                start = Math.Max(0, _dragStart + delta);
+                end = start + length;
+                break;
+        }
+
+        CueAdjusted?.Invoke(this, new TimelineCueAdjustment(cue.Id, _dragMode, start, end));
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+
+        if (_dragCue is null && !_scrubbing && !_scrollDragging)
+        {
+            SetHoverCue(null);
+            SetHoverPlayhead(false);
+            Cursor = CrossCursor;
+        }
+    }
+
+    /// <summary>更新悬停块与光标：播放头/块中央为 Icon.HandLeft（可抓取），块两侧为左右调整光标。</summary>
+    private void UpdateHover(Point point)
+    {
+        var onScrollbar = point.Y >= Bounds.Height - ScrollbarHeight;
+        // 播放头贯穿刻度轴，顶部三角头也落在横条内，所以这里不按 RulerBandHeight 截断。
+        var onPlayhead = !onScrollbar && HitTestPlayhead(point);
+        var hit = !onScrollbar && !onPlayhead && point.Y >= RulerBandHeight ? HitTestCue(point) : null;
+
+        SetHoverCue(hit?.Id);
+        SetHoverPlayhead(onPlayhead);
+
+        if (hit is { } cue)
+        {
+            Cursor = IsOnEdge(point, cue) ? ResizeCursor : GrabCursor;
+        }
+        else if (onPlayhead || onScrollbar)
+        {
+            Cursor = GrabCursor;
+        }
+        else
+        {
+            // 刻度轴横条只是「点哪跳哪」，不显示手形，保持系统默认光标；
+            // 轨道空白处仍用十字，提示这里可以点击定位。
+            Cursor = point.Y < RulerBandHeight ? null : CrossCursor;
+        }
+    }
+
+    /// <summary>播放头命中区（±6px），比视觉线宽更宽容，便于抓取。</summary>
+    private bool HitTestPlayhead(Point point) =>
+        Math.Abs(point.X - PlayheadX()) <= 6;
+
+    private double PlayheadX()
+    {
+        var width = Bounds.Width;
+        var span = Math.Max(0.001, ViewSpan);
+        return (Position - ViewStart) / span * width;
+    }
+
+    private void SetHoverPlayhead(bool hovered)
+    {
+        if (_hoverPlayhead == hovered)
+        {
+            return;
+        }
+
+        _hoverPlayhead = hovered;
+        InvalidateVisual();
+    }
+
+    private void SetHoverCue(string? id)
+    {
+        if (string.Equals(_hoverCueId, id, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _hoverCueId = id;
+        InvalidateVisual();
+    }
+
+    private bool IsOnEdge(Point point, TimelineCue cue)
+    {
+        var span = Math.Max(0.001, ViewSpan);
+        var left = (cue.Start - ViewStart) / span * Bounds.Width;
+        var right = (cue.End - ViewStart) / span * Bounds.Width;
+        var edge = Math.Min(HandleWidth, Math.Max(4, (right - left) / 3));
+        return point.X - left <= edge || right - point.X <= edge;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+
+        var wasScrubbing = _scrubbing;
+        _scrubbing = false;
+        _scrollDragging = false;
+        var dragged = _dragCue;
+        _dragCue = null;
+        e.Pointer.Capture(null);
+
+        if (dragged is { } cue)
+        {
+            CueDragCompleted?.Invoke(this, cue.Id);
+        }
+
+        if (wasScrubbing)
+        {
+            ScrubCompleted?.Invoke(this, EventArgs.Empty);
+        }
+
+        UpdateHover(e.GetPosition(this));
+    }
+
+    protected override void OnPointerCaptureLost(PointerCaptureLostEventArgs e)
+    {
+        base.OnPointerCaptureLost(e);
+
+        var wasScrubbing = _scrubbing;
+        _scrubbing = false;
+        _scrollDragging = false;
+        var dragged = _dragCue;
+        _dragCue = null;
+        Cursor = CrossCursor;
+        SetHoverPlayhead(false);
+
+        if (dragged is { } cue)
+        {
+            CueDragCompleted?.Invoke(this, cue.Id);
+        }
+
+        if (wasScrubbing)
+        {
+            ScrubCompleted?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
+    {
+        base.OnPointerWheelChanged(e);
+
+        if (Bounds.Width <= 0)
+        {
+            return;
+        }
+
+        if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            var fraction = Math.Abs(e.Delta.Y) > 0.001 ? e.Delta.Y : e.Delta.X;
+            PanRequested?.Invoke(this, fraction * ViewSpan * 0.12);
+        }
+        else
+        {
+            var factor = Math.Pow(1.25, e.Delta.Y == 0 ? e.Delta.X : e.Delta.Y);
+            ZoomRequested?.Invoke(this, new TimelineZoomRequest(factor, TimeAt(e.GetPosition(this).X)));
+        }
+
+        e.Handled = true;
+    }
+
+    /// <summary>底部时间窗滚动条：总时长中当前可见区间的比例与位置。</summary>
+    private void DrawScrollbar(DrawingContext context, double width, double top)
+    {
+        var (thumbX, thumbWidth) = GetScrollThumb(width);
+
+        context.DrawRectangle(ScrollTrackBrush, null,
+            new RoundedRect(new Rect(0, top, width, ScrollbarHeight), ScrollbarHeight / 2));
+        context.DrawRectangle(ScrollThumbBrush, null,
+            new RoundedRect(new Rect(thumbX, top, thumbWidth, ScrollbarHeight), ScrollbarHeight / 2));
+    }
+
+    private (double X, double Width) GetScrollThumb(double width)
+    {
+        var duration = Math.Max(0.001, Duration);
+        var span = Math.Clamp(ViewSpan, 0.001, duration);
+        var thumbWidth = Math.Min(width, Math.Max(16, width * span / duration));
+        var x = Math.Clamp(width * ViewStart / duration, 0, Math.Max(0, width - thumbWidth));
+        return (x, thumbWidth);
+    }
+
+    /// <summary>把控件 x 坐标换算成时间（秒）。</summary>
+    public double TimeAt(double x)
+    {
+        var width = Bounds.Width;
+        if (width <= 0)
+        {
+            return ViewStart;
+        }
+
+        var ratio = Math.Clamp(x / width, 0, 1);
+        return ViewStart + ratio * ViewSpan;
+    }
+
+    private TimelineCue? HitTestCue(Point point)
+    {
+        if (Cues is not { Count: > 0 } cues)
+        {
+            return null;
+        }
+
+        // 只命中字幕块实际绘制的竖向区间：刻度轴横条与块下留白都算“空白处”，点它应定位播放头。
+        var trackTop = RulerBandHeight;
+        var trackHeight = Math.Max(0, Bounds.Height - ScrollbarHeight - ScrollbarGap - trackTop);
+        if (point.Y < trackTop + BlockPadding || point.Y > trackTop + trackHeight - BlockPadding)
+        {
+            return null;
+        }
+
+        var span = Math.Max(0.001, ViewSpan);
+        var width = Bounds.Width;
+
+        for (var i = cues.Count - 1; i >= 0; i--)
+        {
+            var cue = cues[i];
+            var left = (cue.Start - ViewStart) / span * width;
+            var right = (cue.End - ViewStart) / span * width;
+            if (point.X >= left - 2 && point.X <= Math.Max(right, left + 4) + 2)
+            {
+                return cue;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 用图标几何渲染一张手形光标（32×32，按墨迹范围等比居中，白底深边）；资源或渲染不可用时退回系统手形。
+    /// </summary>
+    private static Cursor CreateIconCursor(string resourceKey, PixelPoint hotspot, double padding)
+    {
+        const int pixelSize = 32;
+        const double outlinePixels = 1.1;
+
+        try
+        {
+            if (Application.Current is not { } app
+                || !app.TryFindResource(resourceKey, out var resource)
+                || resource is not Geometry geometry)
+            {
+                return HandCursor;
+            }
+
+            var bounds = geometry.Bounds;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                return HandCursor;
+            }
+
+            var scale = Math.Min((pixelSize - padding * 2) / bounds.Width,
+                (pixelSize - padding * 2) / bounds.Height);
+            var offsetX = (pixelSize - bounds.Width * scale) / 2 - bounds.X * scale;
+            var offsetY = (pixelSize - bounds.Height * scale) / 2 - bounds.Y * scale;
+
+            // 光标为进程级单例，位图随光标一直存活，不释放。
+            var bitmap = new RenderTargetBitmap(new PixelSize(pixelSize, pixelSize), new Vector(96, 96));
+
+            using (var context = bitmap.CreateDrawingContext())
+            {
+                var transform = Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offsetX, offsetY);
+                using (context.PushTransform(transform))
+                {
+                    // 笔宽换算回几何单位，保证像素级粗细一致。
+                    context.DrawGeometry(null, new Pen(GrabOutlineBrush, outlinePixels / scale), geometry);
+                    context.DrawGeometry(GrabFillBrush, null, geometry);
+                }
+            }
+
+            return new Cursor(bitmap, hotspot);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException
+                                       or ArgumentException or IOException)
+        {
+            return HandCursor;
+        }
+    }
+
+    private static string Shorten(string text)
+    {
+        var line = text.Replace('\n', ' ').Trim();
+        return line.Length <= 60 ? line : line[..60] + "…";
+    }
+
+    private static string FormatTick(double time, double step)
+    {
+        if (time < 0)
+        {
+            time = 0;
+        }
+
+        if (step < 1)
+        {
+            var minutes = Math.Floor(time / 60);
+            var seconds = time - minutes * 60;
+            var decimals = step < 0.1 ? 2 : 1;
+            return string.Create(CultureInfo.InvariantCulture,
+                $"{minutes:0}:{seconds.ToString($"F{decimals}", CultureInfo.InvariantCulture).PadLeft(decimals + 2, '0')}");
+        }
+
+        var totalMinutes = (int)Math.Floor(time / 60);
+        var rest = (int)Math.Floor(time % 60);
+        return string.Create(CultureInfo.InvariantCulture, $"{totalMinutes}:{rest:00}");
+    }
+}

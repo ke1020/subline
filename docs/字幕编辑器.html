@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>字幕编辑器</title>
+<style>
+  :root{
+    --bg:#0b0d12;
+    --panel:#12151d;
+    --panel-2:#171b25;
+    --panel-3:#1e2330;
+    --border:#242a38;
+    --text:#e8ebf2;
+    --muted:#8a93a8;
+    --accent:#6d8bff;
+    --accent-soft:rgba(109,139,255,.14);
+    --danger:#ff6b81;
+    --radius:12px;
+  }
+  [data-theme="light"]{
+    --bg:#f4f6fb;
+    --panel:#ffffff;
+    --panel-2:#f1f4fa;
+    --panel-3:#e6ecf7;
+    --border:#dde3ee;
+    --text:#1a1f2b;
+    --muted:#6b7488;
+    --accent:#4b6bff;
+    --accent-soft:rgba(75,107,255,.10);
+    --danger:#e5405a;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--text);overflow:hidden;
+    -webkit-font-smoothing:antialiased;
+  }
+  button,input,textarea,select{font-family:inherit}
+  ::-webkit-scrollbar{width:10px;height:10px}
+  ::-webkit-scrollbar-thumb{background:var(--panel-3);border-radius:10px;border:2px solid var(--panel)}
+  ::-webkit-scrollbar-thumb:hover{background:var(--border)}
+  ::-webkit-scrollbar-track{background:transparent}
+
+  .app{display:flex;flex-direction:column;height:100%}
+
+  /* ── 顶栏 ── */
+  .topbar{
+    display:flex;align-items:center;gap:16px;height:56px;padding:0 16px;
+    border-bottom:1px solid var(--border);background:var(--panel);flex:none;
+  }
+  .brand{display:flex;align-items:center;gap:9px;font-weight:650;font-size:15px;letter-spacing:.2px}
+  .brand .dot{width:10px;height:10px;border-radius:50%;
+    background:linear-gradient(135deg,var(--accent),#22d3ee);
+    box-shadow:0 0 12px rgba(109,139,255,.75)}
+  .spacer{flex:1}
+  .actions{display:flex;align-items:center;gap:8px}
+
+  .btn{
+    display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;
+    border-radius:9px;border:1px solid var(--border);background:var(--panel-2);
+    color:var(--text);font-size:13px;cursor:pointer;user-select:none;
+    transition:background .15s,border-color .15s,transform .08s;
+  }
+  .btn:hover{background:var(--panel-3);border-color:#39415a}
+  [data-theme="light"] .btn:hover{border-color:#c6d0e4}
+  .btn:active{transform:scale(.97)}
+  .btn.primary{background:var(--accent);border-color:transparent;color:#fff;font-weight:600}
+  .btn.primary:hover{filter:brightness(1.08)}
+  .btn.ghost{background:transparent}
+  .btn.icon{width:34px;padding:0;justify-content:center;font-size:15px}
+
+  /* ── 主体 ── */
+  main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 400px;gap:12px;padding:12px;min-height:0}
+
+  .stage{display:flex;flex-direction:column;min-width:0;min-height:0}
+  .video-wrap{
+    position:relative;flex:1;min-height:0;background:#000;border-radius:var(--radius);
+    overflow:hidden;border:1px solid var(--border);display:flex;align-items:center;justify-content:center;
+  }
+  video{width:100%;height:100%;object-fit:contain;display:block;background:#000}
+  .sub-overlay{
+    position:absolute;left:50%;bottom:6%;transform:translateX(-50%);width:88%;
+    text-align:center;font-size:clamp(15px,1.9vw,26px);line-height:1.45;
+    color:#fff;font-weight:500;white-space:pre-wrap;pointer-events:none;
+    text-shadow:0 2px 10px rgba(0,0,0,.95),0 0 3px rgba(0,0,0,.9);
+  }
+  .empty-hint{
+    position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;
+    align-items:center;justify-content:center;color:var(--muted);
+    font-size:14px;pointer-events:none;text-align:center;line-height:1.8;
+  }
+  .empty-hint b{color:var(--text);font-weight:600}
+  .empty-hint .kbd{
+    display:inline-block;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.1);
+    border:1px solid rgba(255,255,255,.16);font-size:11.5px;font-family:ui-monospace,monospace;
+  }
+
+  /* ── 播放控制 ── */
+  .transport{
+    display:flex;align-items:center;gap:14px;margin-top:10px;padding:10px 14px;
+    background:var(--panel);border:1px solid var(--border);border-radius:var(--radius);flex:none;
+  }
+  .play-btn{
+    width:38px;height:38px;flex:none;border-radius:50%;border:none;background:var(--accent);
+    color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center;
+    cursor:pointer;transition:filter .15s,transform .08s;line-height:1;
+  }
+  .play-btn:hover{filter:brightness(1.1)}
+  .play-btn:active{transform:scale(.94)}
+  .play-btn:disabled{opacity:.4;cursor:not-allowed}
+  .timecode{
+    font-variant-numeric:tabular-nums;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:12.5px;color:var(--muted);white-space:nowrap;letter-spacing:.2px;
+  }
+  input[type=range]{
+    -webkit-appearance:none;appearance:none;height:4px;border-radius:2px;
+    background:var(--panel-3);outline:none;cursor:pointer;flex:1;min-width:60px;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:13px;height:13px;border-radius:50%;
+    background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft);
+  }
+  input[type=range]::-moz-range-thumb{
+    width:13px;height:13px;border:none;border-radius:50%;background:var(--accent);
+  }
+  select.speed{
+    background:var(--panel-2);border:1px solid var(--border);color:var(--text);
+    border-radius:8px;height:30px;padding:0 8px;font-size:12.5px;cursor:pointer;outline:none;
+  }
+
+  /* ── 右侧面板 ── */
+  .panel{
+    display:flex;flex-direction:column;min-height:0;background:var(--panel);
+    border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;
+  }
+  .panel-head{
+    display:flex;align-items:center;gap:10px;padding:11px 14px;
+    border-bottom:1px solid var(--border);flex:none;
+  }
+  .panel-head .title{font-size:13px;font-weight:650;letter-spacing:.3px}
+  .badge{
+    font-size:11px;font-weight:600;color:var(--accent);background:var(--accent-soft);
+    padding:1px 8px;border-radius:20px;min-width:22px;text-align:center;
+  }
+  .panel-head .grow{flex:1}
+  .btn.small{height:28px;padding:0 10px;font-size:12px;border-radius:7px}
+
+  .cue-list{flex:1;overflow-y:auto;padding:8px;display:flex;flex-direction:column;gap:6px}
+
+  .cue{
+    border:1px solid transparent;border-radius:10px;padding:8px 10px;
+    background:var(--panel-2);transition:border-color .12s,background .12s;
+    display:flex;flex-direction:column;gap:5px;
+  }
+  .cue:hover{border-color:var(--border)}
+  .cue.active{border-color:var(--accent);background:var(--accent-soft)}
+  .cue-top{display:flex;align-items:center;gap:6px}
+  .idx{
+    font-size:11px;color:var(--muted);min-width:18px;text-align:center;
+    font-variant-numeric:tabular-nums;flex:none;
+  }
+  .t-time{
+    width:98px;background:transparent;border:1px solid var(--border);border-radius:6px;
+    color:var(--text);font-size:11.5px;padding:3px 5px;text-align:center;
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;outline:none;
+    transition:border-color .12s,background .12s;
+  }
+  .t-time:focus{border-color:var(--accent);background:var(--panel-3)}
+  .arrow{color:var(--muted);font-size:11px;flex:none}
+  .cue-btns{margin-left:auto;display:flex;gap:2px;opacity:0;transition:opacity .15s;flex:none}
+  .cue:hover .cue-btns,.cue.active .cue-btns{opacity:1}
+  .mini{
+    width:23px;height:23px;border-radius:6px;border:none;background:transparent;
+    color:var(--muted);cursor:pointer;font-size:12px;display:flex;
+    align-items:center;justify-content:center;transition:.12s;padding:0;
+  }
+  .mini:hover{background:var(--panel-3);color:var(--text)}
+  .mini.danger:hover{background:rgba(255,107,129,.16);color:var(--danger)}
+  .t-text{
+    width:100%;background:transparent;border:none;resize:none;color:var(--text);
+    font-size:13.5px;line-height:1.5;padding:1px 0 1px 24px;outline:none;
+    overflow:hidden;display:block;min-height:22px;
+  }
+  .t-text::placeholder{color:var(--muted);opacity:.7}
+
+  /* ── 时间轴 ── */
+  .timeline{
+    flex:none;height:172px;margin:0 12px 12px;background:var(--panel);
+    border:1px solid var(--border);border-radius:var(--radius);
+    padding:8px 14px 10px;display:flex;flex-direction:column;gap:6px;
+  }
+  .tl-tools{display:flex;align-items:center;gap:8px;flex:none;height:26px}
+  .mini-btn{
+    width:24px;height:24px;border-radius:7px;border:1px solid var(--border);
+    background:var(--panel-2);color:var(--text);cursor:pointer;font-size:14px;
+    display:flex;align-items:center;justify-content:center;padding:0;line-height:1;
+    transition:background .12s,border-color .12s,transform .08s;flex:none;
+  }
+  .mini-btn:hover{background:var(--panel-3);border-color:#39415a}
+  [data-theme="light"] .mini-btn:hover{border-color:#c6d0e4}
+  .mini-btn:active{transform:scale(.94)}
+  .tl-tools input[type=range]{flex:0 0 120px;width:120px;min-width:0;height:4px}
+  .zoom-val{
+    font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;
+    min-width:44px;text-align:center;letter-spacing:.2px;
+  }
+  .tl-hint{font-size:11px;color:var(--muted);opacity:.75;margin-left:auto;white-space:nowrap}
+
+  .ruler{position:relative;height:15px;flex:none}
+  .tick{
+    position:absolute;top:0;font-size:10px;color:var(--muted);
+    transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums;
+  }
+  .tick::after{
+    content:'';position:absolute;left:50%;top:14px;width:1px;height:5px;background:var(--border);
+  }
+  .track{
+    position:relative;flex:1;background:var(--panel-2);border-radius:8px;
+    overflow:hidden;cursor:crosshair;min-height:0;border:1px solid var(--border);
+    touch-action:none;
+  }
+  .blocks{position:absolute;inset:0}
+  .block{
+    position:absolute;top:8px;bottom:8px;border-radius:6px;display:flex;align-items:center;
+    overflow:hidden;padding:0 8px;font-size:11px;color:#fff;cursor:grab;user-select:none;
+    background:linear-gradient(180deg,rgba(109,139,255,.9),rgba(109,139,255,.55));
+    border:1px solid rgba(255,255,255,.2);min-width:18px;
+    transition:box-shadow .12s;
+  }
+  .block.active{padding:0 13px}
+  .block:hover{box-shadow:0 0 0 1px rgba(255,255,255,.4)}
+  .block.active{
+    background:linear-gradient(180deg,#8aa6ff,#5f7dff);
+    box-shadow:0 0 0 1.5px #fff inset;z-index:2;
+  }
+  .block.dragging{opacity:.92;cursor:grabbing;z-index:4}
+  .blabel{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;width:100%;pointer-events:none}
+
+  /* 左右拖动手柄（仅选中项显示） */
+  .handle{
+    position:absolute;top:0;bottom:0;width:9px;display:none;
+    align-items:center;justify-content:center;cursor:ew-resize;z-index:3;
+    touch-action:none;transition:background .12s;
+  }
+  .block.active .handle{display:flex}
+  .handle.left{left:0;border-radius:6px 0 0 6px}
+  .handle.right{right:0;border-radius:0 6px 6px 0}
+  .handle::before{
+    content:'';width:2px;height:55%;min-height:7px;border-radius:2px;
+    background:rgba(255,255,255,.72);
+    transition:background .12s,height .12s,box-shadow .12s;
+  }
+  .handle:hover{background:rgba(255,255,255,.16)}
+  .handle:hover::before{background:#fff;height:74%;box-shadow:0 0 6px rgba(255,255,255,.7)}
+  .block.dragging .handle::before{background:#fff;box-shadow:0 0 8px rgba(255,255,255,.9)}
+
+  .playhead{
+    position:absolute;top:0;bottom:0;width:2px;left:0;background:#ff5c7a;
+    pointer-events:none;z-index:3;box-shadow:0 0 8px rgba(255,92,122,.85);
+    transition:opacity .12s;
+  }
+  .playhead::before{
+    content:'';position:absolute;top:-1px;left:50%;transform:translateX(-50%);
+    border-left:5px solid transparent;border-right:5px solid transparent;
+    border-top:6px solid #ff5c7a;
+  }
+
+  .hscroll{
+    position:relative;height:8px;border-radius:4px;background:var(--panel-2);
+    flex:none;cursor:pointer;margin-top:1px;transition:opacity .15s;
+  }
+  .hthumb{
+    position:absolute;top:0;bottom:0;border-radius:4px;background:var(--border);
+    min-width:16px;cursor:grab;transition:background .12s;
+  }
+  .hthumb:hover{background:#3d465e}
+  .hthumb:active{cursor:grabbing;background:var(--accent)}
+
+  @media (max-width: 1100px){ .tl-hint{display:none} }
+  @media (max-width: 920px){
+    main{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 260px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <div class="brand"><span class="dot"></span>字幕编辑器</div>
+    <div class="spacer"></div>
+    <div class="actions">
+      <label class="btn">
+        <input type="file" id="videoInput" accept="video/*,audio/*" hidden>载入视频
+      </label>
+      <label class="btn">
+        <input type="file" id="subInput" accept=".srt,.vtt,.txt" hidden>导入字幕
+      </label>
+      <button class="btn primary" id="exportSrt">导出 SRT</button>
+      <button class="btn ghost" id="exportVtt">VTT</button>
+      <button class="btn icon" id="themeBtn" title="切换主题">🌙</button>
+    </div>
+  </header>
+
+  <!-- 主体 -->
+  <main>
+    <section class="stage">
+      <div class="video-wrap">
+        <video id="video" playsinline></video>
+        <div class="sub-overlay"><span id="overlayText"></span></div>
+        <div class="empty-hint" id="emptyHint">
+          <div><b>拖入视频或音频文件</b>开始编辑</div>
+          <div>也可以只导入字幕：点击右上角「导入字幕」</div>
+          <div style="margin-top:6px">
+            <span class="kbd">Space</span> 播放/暂停　
+            <span class="kbd">Enter</span> 新建下一条　
+            <span class="kbd">Shift+Enter</span> 换行
+          </div>
+        </div>
+      </div>
+
+      <div class="transport">
+        <button class="play-btn" id="playBtn" disabled>▶</button>
+        <span class="timecode" id="timeLabel">00:00:00,000 / 00:00:30,000</span>
+        <input type="range" id="seek" min="0" max="1000" value="0">
+        <select class="speed" id="speed">
+          <option value="0.5">0.5×</option>
+          <option value="0.75">0.75×</option>
+          <option value="1" selected>1×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+          <option value="2">2×</option>
+        </select>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <div class="panel-head">
+        <span class="title">字幕列表</span>
+        <span class="badge" id="cueCount">0</span>
+        <span class="grow"></span>
+        <button class="btn small" id="addBtn">＋ 添加</button>
+      </div>
+      <div class="cue-list" id="cueList"></div>
+    </aside>
+  </main>
+
+  <!-- 时间轴 -->
+  <footer class="timeline" id="timeline">
+    <div class="tl-tools">
+      <button class="mini-btn" id="zoomOut" title="缩小 (滚轮向下)">−</button>
+      <input type="range" id="zoomSlider" min="0" max="1000" value="0" title="时间轴缩放">
+      <button class="mini-btn" id="zoomIn" title="放大 (滚轮向上)">＋</button>
+      <span class="zoom-val" id="zoomVal">1.0×</span>
+      <button class="mini-btn" id="fitBtn" title="适配全部时间轴">⤢</button>
+      <span class="tl-hint">滚轮缩放 · Shift+滚轮平移 · 选中块后可拖动两侧手柄</span>
+    </div>
+    <div class="ruler" id="ruler"></div>
+    <div class="track" id="track">
+      <div class="blocks" id="blocks"></div>
+      <div class="playhead" id="playhead"></div>
+    </div>
+    <div class="hscroll" id="hscroll"><div class="hthumb" id="hthumb"></div></div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ═══════════ 工具函数 ═══════════ */
+  const $ = (s, r = document) => r.querySelector(s);
+  const pad = (n, l = 2) => String(n).padStart(l, '0');
+
+  function formatTime(t) {
+    if (!isFinite(t) || t < 0) t = 0;
+    let ms = Math.round(t * 1000);
+    const h = Math.floor(ms / 3600000); ms -= h * 3600000;
+    const m = Math.floor(ms / 60000);   ms -= m * 60000;
+    const s = Math.floor(ms / 1000);    ms -= s * 1000;
+    return `${pad(h)}:${pad(m)}:${pad(s)},${pad(ms, 3)}`;
+  }
+  const formatTimeDot = t => formatTime(t).replace(',', '.');
+
+  function shortTime(t) {
+    t = Math.max(0, t);
+    const m = Math.floor(t / 60), s = Math.floor(t % 60);
+    return `${m}:${pad(s)}`;
+  }
+
+  /** 宽松解析：支持 00:00:01,000 / 00:00:01.000 / 1:02.5 / 12.5 */
+  function parseTime(str) {
+    if (str == null) return null;
+    let s = String(str).trim().replace(',', '.');
+    if (!s) return null;
+    let neg = false;
+    if (s.startsWith('-')) { neg = true; s = s.slice(1); }
+    const parts = s.split(':');
+    if (parts.length > 3) return null;
+    const nums = parts.map(p => p === '' ? NaN : Number(p));
+    if (nums.some(n => !isFinite(n))) return null;
+    let h = 0, m = 0, sec = 0;
+    if (nums.length === 3) [h, m, sec] = nums;
+    else if (nums.length === 2) [m, sec] = nums;
+    else sec = nums[0];
+    const t = h * 3600 + m * 60 + sec;
+    return neg ? -t : t;
+  }
+
+  const escapeHtml = s => String(s).replace(/[&<>"']/g,
+    c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function autoGrow(ta) {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 180) + 'px';
+  }
+
+  function download(filename, content) {
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+  }
+
+  /* ═══════════ DOM 引用 ═══════════ */
+  const video       = $('#video');
+  const cueList     = $('#cueList');
+  const blocks      = $('#blocks');
+  const track       = $('#track');
+  const playhead    = $('#playhead');
+  const ruler       = $('#ruler');
+  const overlayText = $('#overlayText');
+  const timeLabel   = $('#timeLabel');
+  const seekBar     = $('#seek');
+  const playBtn     = $('#playBtn');
+  const cueCount    = $('#cueCount');
+  const emptyHint   = $('#emptyHint');
+  const timelineEl  = $('#timeline');
+  const zoomSlider  = $('#zoomSlider');
+  const zoomVal     = $('#zoomVal');
+  const hscroll     = $('#hscroll');
+  const hthumb      = $('#hthumb');
+
+  /* ═══════════ 状态 ═══════════ */
+  const state = {
+    cues: [],
+    duration: 30,
+    currentTime: 0,
+    selectedId: null,
+    seq: 1,
+    hasMedia: false,
+    /* 时间轴视图窗口：可见区间 [start, start + span] */
+    view: { start: 0, span: 30 },
+  };
+  const view = state.view;
+
+  const MAX_ZOOM = 80;               // 最大放大倍数
+  const getCue = id => state.cues.find(c => c.id === id);
+  const newId = () => 'c' + (state.seq++);
+
+  /* ═══════════ 视图 / 缩放 ═══════════ */
+  function minSpan() {
+    const d = state.duration || 1;
+    return Math.min(d, Math.max(0.25, d / MAX_ZOOM));
+  }
+
+  function clampView() {
+    const d = state.duration || 1;
+    view.span = Math.max(minSpan(), Math.min(view.span, d));
+    if (view.span >= d - 1e-6) { view.span = d; view.start = 0; return; }
+    view.start = Math.max(0, Math.min(view.start, d - view.span));
+  }
+
+  const xPercent = t => (t - view.start) / view.span * 100;
+
+  function timeAtClientX(clientX) {
+    const r = track.getBoundingClientRect();
+    if (!r.width) return view.start;
+    const ratio = Math.min(1, Math.max(0, (clientX - r.left) / r.width));
+    return view.start + ratio * view.span;
+  }
+
+  /** 缩放：保持 anchorTime 在屏幕上的相对位置不变 */
+  function setZoom(newSpan, anchorTime) {
+    const d = state.duration || 1;
+    newSpan = Math.max(minSpan(), Math.min(newSpan, d));
+    const anchor = (anchorTime == null) ? (view.start + view.span / 2) : anchorTime;
+    const ratio = (anchor - view.start) / view.span;
+    view.start = anchor - ratio * newSpan;
+    view.span = newSpan;
+    clampView();
+  }
+
+  function updateZoomUI() {
+    const d = state.duration || 1;
+    const z = d / view.span;
+    const v = Math.round(1000 * Math.log(z) / Math.log(MAX_ZOOM));
+    zoomSlider.value = Math.max(0, Math.min(1000, v));
+    zoomVal.textContent = (z >= 9.95 ? String(Math.round(z)) : z.toFixed(1)) + '×';
+  }
+
+  /** 保证某个时间点可见 */
+  function ensureVisible(t) {
+    if (t >= view.start && t <= view.start + view.span) return;
+    view.start = t - view.span * 0.5;
+    clampView();
+    renderRuler(); renderBlocks(); renderScrollbar(); updateZoomUI();
+  }
+
+  /** 播放时自动跟随播放头 */
+  function autoFollow(t) {
+    const end = view.start + view.span;
+    if (t >= view.start && t <= end - view.span * 0.08) return;
+    view.start = t - view.span * 0.15;
+    clampView();
+    renderRuler(); renderBlocks(); renderScrollbar();
+  }
+
+  /* ═══════════ 渲染：列表 ═══════════ */
+  function renderList() {
+    cueList.innerHTML = '';
+    state.cues.forEach((cue, i) => {
+      const row = document.createElement('div');
+      row.className = 'cue' + (cue.id === state.selectedId ? ' active' : '');
+      row.dataset.id = cue.id;
+      row.innerHTML = `
+        <div class="cue-top">
+          <span class="idx">${i + 1}</span>
+          <input class="t-time t-start" value="${formatTime(cue.start)}" spellcheck="false">
+          <span class="arrow">→</span>
+          <input class="t-time t-end" value="${formatTime(cue.end)}" spellcheck="false">
+          <div class="cue-btns">
+            <button class="mini" data-act="seek" title="跳到此处">⏱</button>
+            <button class="mini danger" data-act="del" title="删除">✕</button>
+          </div>
+        </div>
+        <textarea class="t-text" rows="1" spellcheck="false"
+          placeholder="输入字幕文本…">${escapeHtml(cue.text)}</textarea>
+      `;
+      cueList.appendChild(row);
+      autoGrow(row.querySelector('.t-text'));
+    });
+    cueCount.textContent = state.cues.length;
+  }
+
+  /* ═══════════ 渲染：时间轴块 ═══════════ */
+  function positionBlock(cue, el) {
+    el.style.left = xPercent(cue.start) + '%';
+    el.style.width = Math.max(0.35, (cue.end - cue.start) / view.span * 100) + '%';
+  }
+
+  function renderBlocks() {
+    blocks.innerHTML = '';
+    for (const cue of state.cues) {
+      const el = document.createElement('div');
+      el.className = 'block' + (cue.id === state.selectedId ? ' active' : '');
+      el.dataset.id = cue.id;
+      el.innerHTML = `
+        <span class="handle left" data-side="left" title="拖动调整开始时间"></span>
+        <span class="blabel">${escapeHtml(cue.text || '—')}</span>
+        <span class="handle right" data-side="right" title="拖动调整结束时间"></span>
+      `;
+      positionBlock(cue, el);
+      blocks.appendChild(el);
+    }
+  }
+
+  /* ═══════════ 渲染：标尺 ═══════════ */
+  function tickLabel(t, step) {
+    if (t < 0) t = 0;
+    if (step < 1) {
+      const m = Math.floor(t / 60);
+      const s = t - m * 60;
+      const dec = step < 0.1 ? 2 : 1;
+      return `${m}:${s.toFixed(dec).padStart(dec + 2, '0')}`;
+    }
+    return shortTime(t);
+  }
+
+  function renderRuler() {
+    ruler.innerHTML = '';
+    const steps = [0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
+    const step = steps.find(s => s >= view.span / 7) || 7200;
+    const end = view.start + view.span;
+    const firstIdx = Math.ceil(view.start / step - 1e-9);
+    for (let i = firstIdx; ; i++) {
+      const t = i * step;
+      if (t > end + 1e-9) break;
+      const el = document.createElement('div');
+      el.className = 'tick';
+      el.style.left = xPercent(t) + '%';
+      el.textContent = tickLabel(t, step);
+      ruler.appendChild(el);
+    }
+  }
+
+  /* ═══════════ 渲染：滚动条 ═══════════ */
+  function renderScrollbar() {
+    const d = state.duration || 1;
+    hthumb.style.width = Math.max(2.5, view.span / d * 100) + '%';
+    hthumb.style.left = (view.start / d * 100) + '%';
+    hscroll.style.opacity = view.span >= d - 1e-6 ? 0.35 : 1;
+  }
+
+  /* ═══════════ 渲染：整体 ═══════════ */
+  function renderTimeline() {
+    clampView();
+    renderRuler();
+    renderBlocks();
+    renderScrollbar();
+    updateZoomUI();
+    updatePlayhead();
+  }
+
+  /* ═══════════ 时长 ═══════════ */
+  function updateDuration() {
+    let d = 0;
+    if (state.hasMedia && isFinite(video.duration)) d = video.duration;
+    const last = state.cues.reduce((m, c) => Math.max(m, c.end), 0);
+    d = Math.max(d, last + 3, 20);
+    if (Math.abs(d - state.duration) > 0.001) {
+      const wasFull = view.span >= state.duration - 1e-6;
+      state.duration = d;
+      if (wasFull) { view.span = d; view.start = 0; }
+      clampView();
+      renderTimeline();
+      updateTimeLabel();
+    }
+  }
+
+  /* ═══════════ 播放相关 UI ═══════════ */
+  function updatePlayhead() {
+    const p = xPercent(state.currentTime);
+    playhead.style.left = p + '%';
+    playhead.style.opacity = (p < -0.3 || p > 100.3) ? 0 : 1;
+    seekBar.value = state.duration > 0 ? (state.currentTime / state.duration) * 1000 : 0;
+  }
+
+  function updateTimeLabel() {
+    timeLabel.textContent = `${formatTime(state.currentTime)} / ${formatTime(state.duration)}`;
+  }
+
+  function updateOverlay() {
+    const t = state.currentTime;
+    const txt = state.cues
+      .filter(c => t >= c.start && t < c.end)
+      .map(c => c.text)
+      .filter(Boolean)
+      .join('\n');
+    overlayText.textContent = txt;
+  }
+
+  function tick() {
+    if (state.hasMedia) state.currentTime = video.currentTime;
+    if (isPlaying() && !drag && !scrollDrag && !scrubbing) autoFollow(state.currentTime);
+    updatePlayhead();
+    updateTimeLabel();
+    updateOverlay();
+  }
+
+  let rafId = 0;
+  const isPlaying = () => state.hasMedia && !video.paused && !video.ended;
+  function loop() {
+    cancelAnimationFrame(rafId);
+    const step = () => {
+      tick();
+      if (isPlaying()) rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+  }
+
+  function seekTo(t) {
+    t = Math.max(0, Math.min(t, state.duration));
+    state.currentTime = t;
+    if (state.hasMedia) {
+      try { video.currentTime = t; } catch (e) { /* ignore */ }
+    }
+    ensureVisible(t);
+    updatePlayhead();
+    updateTimeLabel();
+    updateOverlay();
+  }
+
+  /* ═══════════ 选择 / 增删 ═══════════ */
+  function selectCue(id) {
+    state.selectedId = id;
+    [...cueList.children].forEach(r => r.classList.toggle('active', r.dataset.id === id));
+    [...blocks.children].forEach(b => b.classList.toggle('active', b.dataset.id === id));
+  }
+
+  function addCue(startTime) {
+    const start = Math.max(0, startTime != null ? startTime : state.currentTime);
+    const cue = { id: newId(), start, end: start + 2, text: '' };
+    state.cues.push(cue);
+    state.selectedId = cue.id;
+    ensureVisible(start);
+    renderList();
+    renderBlocks();
+    updateDuration();
+    updateOverlay();
+    const ta = cueList.querySelector(`.cue[data-id="${cue.id}"] .t-text`);
+    if (ta) {
+      ta.focus();
+      ta.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+  }
+
+  function removeCue(id) {
+    state.cues = state.cues.filter(c => c.id !== id);
+    if (state.selectedId === id) state.selectedId = null;
+    renderList();
+    renderBlocks();
+    updateDuration();
+    updateOverlay();
+  }
+
+  /* ═══════════ 列表交互 ═══════════ */
+  cueList.addEventListener('input', e => {
+    const ta = e.target.closest('.t-text');
+    if (!ta) return;
+    const row = ta.closest('.cue');
+    const cue = getCue(row.dataset.id);
+    if (!cue) return;
+    cue.text = ta.value;
+    autoGrow(ta);
+    const b = blocks.querySelector(`.block[data-id="${cue.id}"] .blabel`);
+    if (b) b.textContent = cue.text || '—';
+    updateOverlay();
+  });
+
+  cueList.addEventListener('change', e => {
+    const input = e.target.closest('.t-time');
+    if (!input) return;
+    const row = input.closest('.cue');
+    const cue = getCue(row.dataset.id);
+    if (!cue) return;
+    const isStart = input.classList.contains('t-start');
+    const val = parseTime(input.value);
+
+    if (val == null) {
+      input.value = formatTime(isStart ? cue.start : cue.end);
+      return;
+    }
+    if (isStart) cue.start = Math.max(0, Math.min(val, cue.end - 0.05));
+    else         cue.end   = Math.max(val, cue.start + 0.05);
+
+    input.value = formatTime(isStart ? cue.start : cue.end);
+    const el = blocks.querySelector(`.block[data-id="${cue.id}"]`);
+    if (el) positionBlock(cue, el);
+    updateDuration();
+    updateOverlay();
+  });
+
+  cueList.addEventListener('click', e => {
+    const row = e.target.closest('.cue');
+    if (!row) return;
+    const cue = getCue(row.dataset.id);
+    if (!cue) return;
+    const act = e.target.dataset.act;
+    if (act === 'del') { removeCue(cue.id); return; }
+    if (act === 'seek') { seekTo(cue.start); return; }
+    selectCue(cue.id);
+  });
+
+  cueList.addEventListener('focusin', e => {
+    const row = e.target.closest('.cue');
+    if (row) selectCue(row.dataset.id);
+  });
+
+  cueList.addEventListener('keydown', e => {
+    const ta = e.target.closest('.t-text');
+    if (!ta) return;
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      const row = ta.closest('.cue');
+      const cue = getCue(row.dataset.id);
+      addCue(cue ? cue.end : state.currentTime);
+    }
+  });
+
+  /* ═══════════ 时间轴拖拽 ═══════════ */
+  let drag = null;
+  let scrubbing = false;
+  let scrollDrag = null;
+
+  blocks.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.block');
+    if (!el) return;
+    const cue = getCue(el.dataset.id);
+    if (!cue) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    selectCue(cue.id);
+
+    const rect = el.getBoundingClientRect();
+    const handle = e.target.closest('.handle');
+
+    let mode = 'move';
+    if (handle) {
+      /* 明确点中左右拖动手柄 */
+      mode = handle.dataset.side === 'left' ? 'start' : 'end';
+    } else {
+      /* 兼容：点中块左右边缘也可调整 */
+      const offX = e.clientX - rect.left;
+      const edge = Math.min(9, rect.width / 3);
+      if (offX < edge) mode = 'start';
+      else if (offX > rect.width - edge) mode = 'end';
+    }
+
+    drag = { cue, el, mode, startX: e.clientX, oStart: cue.start, oEnd: cue.end };
+    el.classList.add('dragging');
+    el.classList.toggle('drag-start', mode === 'start');
+    el.classList.toggle('drag-end', mode === 'end');
+  });
+
+  track.addEventListener('pointerdown', e => {
+    if (e.target.closest('.block')) return;
+    scrubbing = true;
+    seekFromEvent(e);
+  });
+
+  function seekFromEvent(e) {
+    const r = track.getBoundingClientRect();
+    if (!r.width) return;
+    const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    seekTo(view.start + ratio * view.span);
+  }
+
+  window.addEventListener('pointermove', e => {
+    /* 滚动条拖动 */
+    if (scrollDrag) {
+      const d = state.duration || 1;
+      const dt = (e.clientX - scrollDrag.x) / (scrollDrag.w || 1) * d;
+      view.start = scrollDrag.start + dt;
+      renderTimeline();
+      return;
+    }
+    if (scrubbing) { seekFromEvent(e); return; }
+    if (!drag) return;
+
+    const w = track.getBoundingClientRect().width || 1;
+    const dt = (e.clientX - drag.startX) / w * view.span;
+    const { cue, mode, oStart, oEnd } = drag;
+    const len = oEnd - oStart;
+    const snap = v => Math.round(v * 100) / 100;
+
+    if (mode === 'move') {
+      let s = snap(oStart + dt);
+      s = Math.max(0, Math.min(s, state.duration - len));
+      cue.start = s;
+      cue.end = s + len;
+    } else if (mode === 'start') {
+      cue.start = Math.max(0, Math.min(snap(oStart + dt), cue.end - 0.1));
+    } else {
+      cue.end = Math.max(cue.start + 0.1, snap(oEnd + dt));
+    }
+
+    positionBlock(cue, drag.el);
+    const row = cueList.querySelector(`.cue[data-id="${cue.id}"]`);
+    if (row) {
+      row.querySelector('.t-start').value = formatTime(cue.start);
+      row.querySelector('.t-end').value = formatTime(cue.end);
+    }
+    updateOverlay();
+  });
+
+  window.addEventListener('pointerup', () => {
+    scrubbing = false;
+    scrollDrag = null;
+    if (!drag) return;
+    drag.el.classList.remove('dragging', 'drag-start', 'drag-end');
+    drag = null;
+    updateDuration();
+  });
+
+  /* ═══════════ 滚动条拖动 ═══════════ */
+  hscroll.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const r = hscroll.getBoundingClientRect();
+    const d = state.duration || 1;
+
+    if (e.target !== hthumb) {
+      const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+      view.start = ratio * d - view.span / 2;
+      clampView();
+      renderTimeline();
+    }
+    scrollDrag = { x: e.clientX, start: view.start, w: r.width };
+  });
+
+  /* ═══════════ 滚轮缩放 / 平移 ═══════════ */
+  timelineEl.addEventListener('wheel', e => {
+    if (e.target.closest('input')) return;
+    if (e.target.closest('.hscroll')) return;
+    e.preventDefault();
+
+    if (e.shiftKey) {
+      /* 平移 */
+      const delta = Math.abs(e.deltaY) > Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+      view.start += delta / 400 * view.span;
+      clampView();
+    } else {
+      /* 以鼠标位置为锚点缩放 */
+      const anchor = timeAtClientX(e.clientX);
+      const factor = Math.exp(e.deltaY * 0.0012);
+      setZoom(view.span * factor, anchor);
+    }
+    renderTimeline();
+  }, { passive: false });
+
+  /* ═══════════ 缩放控件 ═══════════ */
+  zoomSlider.addEventListener('input', () => {
+    const z = Math.pow(MAX_ZOOM, Number(zoomSlider.value) / 1000);
+    setZoom((state.duration || 1) / z, view.start + view.span / 2);
+    renderTimeline();
+  });
+
+  $('#zoomIn').addEventListener('click', () => {
+    setZoom(view.span / 1.6);
+    renderTimeline();
+  });
+
+  $('#zoomOut').addEventListener('click', () => {
+    setZoom(view.span * 1.6);
+    renderTimeline();
+  });
+
+  $('#fitBtn').addEventListener('click', () => {
+    view.span = state.duration || 1;
+    view.start = 0;
+    clampView();
+    renderTimeline();
+  });
+
+  /* ═══════════ 播放器 ═══════════ */
+  playBtn.addEventListener('click', () => {
+    if (!state.hasMedia) return;
+    if (video.paused) video.play().catch(() => {});
+    else video.pause();
+  });
+
+  video.addEventListener('play',  () => { playBtn.textContent = '❚❚'; loop(); });
+  video.addEventListener('pause', () => { playBtn.textContent = '▶'; cancelAnimationFrame(rafId); tick(); });
+  video.addEventListener('ended', () => { playBtn.textContent = '▶'; cancelAnimationFrame(rafId); tick(); });
+  video.addEventListener('timeupdate', () => { if (!isPlaying()) tick(); });
+  video.addEventListener('seeked', tick);
+  video.addEventListener('loadedmetadata', () => {
+    updateDuration();
+    seekTo(0);
+    playBtn.disabled = false;
+  });
+
+  seekBar.addEventListener('input', () => {
+    seekTo(Number(seekBar.value) / 1000 * state.duration);
+  });
+
+  $('#speed').addEventListener('change', e => {
+    video.playbackRate = Number(e.target.value);
+  });
+
+  /* ═══════════ 载入媒体 ═══════════ */
+  function loadMedia(file) {
+    if (!file) return;
+    if (video.src.startsWith('blob:')) URL.revokeObjectURL(video.src);
+    video.src = URL.createObjectURL(file);
+    state.hasMedia = true;
+    playBtn.disabled = false;
+    emptyHint.style.display = 'none';
+    video.load();
+  }
+
+  $('#videoInput').addEventListener('change', e => {
+    loadMedia(e.target.files[0]);
+    e.target.value = '';
+  });
+
+  /* ═══════════ 解析 / 导入字幕 ═══════════ */
+  const TIME_RE = '((?:\\d{1,3}:)?\\d{1,2}:\\d{2}[.,]\\d{1,3})';
+  const CUE_TIME_RE = new RegExp(TIME_RE + '\\s*-->\\s*' + TIME_RE);
+
+  function parseSubtitles(raw) {
+    const text = raw.replace(/\r\n?/g, '\n').replace(/^\uFEFF/, '');
+    const out = [];
+    for (const chunk of text.split(/\n{2,}/)) {
+      const lines = chunk.split('\n').map(l => l.trim()).filter(Boolean);
+      if (!lines.length) continue;
+      if (/^WEBVTT/i.test(lines[0])) continue;
+
+      let i = 0;
+      if (/^\d+$/.test(lines[0])) i = 1;
+      const m = (lines[i] || '').match(CUE_TIME_RE);
+      if (!m) continue;
+
+      const start = parseTime(m[1]);
+      const end = parseTime(m[2]);
+      if (start == null || end == null) continue;
+
+      const body = lines.slice(i + 1).join('\n')
+        .replace(/<[^>]+>/g, '')
+        .trim();
+
+      out.push({ start, end: Math.max(end, start + 0.1), text: body });
+    }
+    return out;
+  }
+
+  function importFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const cues = parseSubtitles(String(reader.result || ''));
+      if (!cues.length) { alert('未能从该文件中解析出字幕。'); return; }
+      state.cues = cues.map(c => ({ id: newId(), ...c }));
+      state.selectedId = null;
+      renderList();
+      renderBlocks();
+      updateDuration();
+      updateOverlay();
+    };
+    reader.readAsText(file, 'utf-8');
+  }
+
+  $('#subInput').addEventListener('change', e => {
+    importFile(e.target.files[0]);
+    e.target.value = '';
+  });
+
+  /* ═══════════ 导出 ═══════════ */
+  function sortedCues() {
+    return [...state.cues].sort((a, b) => a.start - b.start);
+  }
+
+  function toSRT() {
+    return sortedCues().map((c, i) =>
+      `${i + 1}\n${formatTime(c.start)} --> ${formatTime(c.end)}\n${c.text || ''}\n`
+    ).join('\n');
+  }
+
+  function toVTT() {
+    const body = sortedCues().map(c =>
+      `${formatTimeDot(c.start)} --> ${formatTimeDot(c.end)}\n${c.text || ''}\n`
+    ).join('\n');
+    return `WEBVTT\n\n${body}`;
+  }
+
+  $('#exportSrt').addEventListener('click', () => {
+    if (!state.cues.length) return alert('还没有字幕内容。');
+    download('subtitles.srt', toSRT());
+  });
+
+  $('#exportVtt').addEventListener('click', () => {
+    if (!state.cues.length) return alert('还没有字幕内容。');
+    download('subtitles.vtt', toVTT());
+  });
+
+  /* ═══════════ 添加按钮 ═══════════ */
+  $('#addBtn').addEventListener('click', () => addCue(state.currentTime));
+
+  /* ═══════════ 主题 ═══════════ */
+  const themeBtn = $('#themeBtn');
+  const applyTheme = t => {
+    document.documentElement.dataset.theme = t;
+    themeBtn.textContent = t === 'dark' ? '🌙' : '☀️';
+    try { localStorage.setItem('subeditor-theme', t); } catch (e) {}
+  };
+  applyTheme((() => {
+    try { return localStorage.getItem('subeditor-theme') || 'dark'; }
+    catch (e) { return 'dark'; }
+  })());
+  themeBtn.addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+
+  /* ═══════════ 快捷键 ═══════════ */
+  document.addEventListener('keydown', e => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    const editing = tag === 'input' || tag === 'textarea' || e.target.isContentEditable;
+
+    if (e.code === 'Space' && !editing) {
+      e.preventDefault();
+      playBtn.click();
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+      e.preventDefault();
+      if (state.cues.length) download('subtitles.srt', toSRT());
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.key === '=' || e.key === '+')) {
+      e.preventDefault(); setZoom(view.span / 1.6); renderTimeline(); return;
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === '-') {
+      e.preventDefault(); setZoom(view.span * 1.6); renderTimeline(); return;
+    }
+    if (e.key === 'Delete' && !editing && state.selectedId) {
+      e.preventDefault();
+      removeCue(state.selectedId);
+    }
+    if (e.key === 'ArrowLeft' && !editing) { e.preventDefault(); seekTo(state.currentTime - (e.shiftKey ? 5 : 1)); }
+    if (e.key === 'ArrowRight' && !editing) { e.preventDefault(); seekTo(state.currentTime + (e.shiftKey ? 5 : 1)); }
+  });
+
+  /* ═══════════ 拖放文件 ═══════════ */
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', e => {
+    e.preventDefault();
+    const f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    if (f.type.startsWith('video') || f.type.startsWith('audio')) loadMedia(f);
+    else if (/\.(srt|vtt|txt)$/i.test(f.name)) importFile(f);
+  });
+
+  /* ═══════════ 初始化 ═══════════ */
+  renderTimeline();
+  updateTimeLabel();
+  updateOverlay();
+})();
+</script>
+</body>
+</html>

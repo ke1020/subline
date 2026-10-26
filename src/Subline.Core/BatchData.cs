@@ -58,6 +58,7 @@ public static class BatchData
         Set(video, "subtitleMode", "copy");
         Set(video, "asrModel", "SenseVoice-Small");
         Set(video, "asrLang", "中文");
+        Set(video, "asrFormat", SubtitleFormats.SrtValue);
         Set(video, "asrEnhance", "false");
         video.Segments.Add(new SegmentRange("00:00:10", "00:00:42"));
         video.Segments.Add(new SegmentRange("00:02:15", "00:02:58"));
@@ -71,6 +72,7 @@ public static class BatchData
         Set(audio, "normalize", MediaParameterValues.Off);
         Set(audio, "asrModel", "SenseVoice-Small");
         Set(audio, "asrLang", "中文");
+        Set(audio, "asrFormat", SubtitleFormats.SrtValue);
         Set(audio, "asrEnhance", "false");
 
         Set(audio, "audioBitrate", "320");

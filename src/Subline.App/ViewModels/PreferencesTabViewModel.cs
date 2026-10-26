@@ -5,8 +5,17 @@ namespace Subline.ViewModels;
 
 public enum PreferencesTab
 {
+    /// <summary>通用：文件位置（模型 / 输出）、界面语言。</summary>
     General,
-    Video
+
+    /// <summary>字幕：默认字幕样式。</summary>
+    Subtitle,
+
+    /// <summary>引擎：识别与配音引擎及其运行状态。</summary>
+    Engines,
+
+    /// <summary>高级：FFmpeg 工具链、网络代理、调试模式。</summary>
+    Advanced
 }
 
 public sealed partial class PreferencesTabViewModel : ObservableObject
@@ -28,7 +37,13 @@ public sealed partial class PreferencesTabViewModel : ObservableObject
 
     public string Label => _localize(LabelKey);
 
-    public bool IsVideo => Tab == PreferencesTab.Video;
+    public bool IsGeneral => Tab == PreferencesTab.General;
+
+    public bool IsSubtitle => Tab == PreferencesTab.Subtitle;
+
+    public bool IsEngines => Tab == PreferencesTab.Engines;
+
+    public bool IsAdvanced => Tab == PreferencesTab.Advanced;
 
     public IRelayCommand SelectCommand { get; }
 

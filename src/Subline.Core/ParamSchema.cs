@@ -113,6 +113,9 @@ public static class ParamSchema
     private static readonly ParamSectionDef AsrSection = new("asr", "Param.Asr",
         Select("asrLang", "Param.Language",
             ("中文", "Opt.Chinese"), ("英文", "Opt.English"), ("自动检测", "Opt.AutoDetect")),
+        Select("asrFormat", "Param.SubtitleFormat",
+            (SubtitleFormats.SrtValue, "SRT"), (SubtitleFormats.AssValue, "ASS"),
+            (SubtitleFormats.VttValue, "VTT")),
         new ParamFieldDef("asrEnhance", "Param.SpeechEnhance", ParamFieldKind.Toggle,
             hintKey: "Param.SpeechEnhanceHint"));
 

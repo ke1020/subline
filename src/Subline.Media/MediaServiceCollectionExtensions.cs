@@ -17,6 +17,7 @@ public static class MediaServiceCollectionExtensions
         services.AddSingleton<IFFmpegEncoderCatalog, FFmpegEncoderCatalog>();
         services.AddSingleton<IMediaProbe, FFprobeService>();
         services.AddSingleton<IMediaJobPlanner, MediaJobPlanner>();
+        services.AddSingleton<IAudioTrackExtractor, FfmpegAudioTrackExtractor>();
         services.AddSingleton<IMediaProcessor, MediaProcessor>();
         return services;
     }

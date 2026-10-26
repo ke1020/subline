@@ -7,7 +7,52 @@ public sealed record AsrSettings(
     bool UseVad,
     int MaxCharsPerLine,
     bool PunctuationWriteToText = false,
-    bool EnhanceSpeech = false);
+    bool EnhanceSpeech = false,
+    SubtitleFormat Format = SubtitleFormat.Srt);
+
+/// <summary>转写字幕的输出格式。</summary>
+public enum SubtitleFormat
+{
+    Srt,
+    Ass,
+    Vtt
+}
+
+public static class SubtitleFormats
+{
+    public const string SrtValue = "SRT";
+
+    public const string AssValue = "ASS";
+
+    public const string VttValue = "VTT";
+
+    /// <summary>把参数值（SRT / ASS / VTT，大小写不敏感）解析成格式；未知值按 SRT 处理。</summary>
+    public static SubtitleFormat Parse(string? value)
+    {
+        if (string.Equals(value, AssValue, StringComparison.OrdinalIgnoreCase))
+        {
+            return SubtitleFormat.Ass;
+        }
+
+        return string.Equals(value, VttValue, StringComparison.OrdinalIgnoreCase)
+            ? SubtitleFormat.Vtt
+            : SubtitleFormat.Srt;
+    }
+
+    public static string ToValue(this SubtitleFormat format) => format switch
+    {
+        SubtitleFormat.Ass => AssValue,
+        SubtitleFormat.Vtt => VttValue,
+        _ => SrtValue
+    };
+
+    public static string Extension(this SubtitleFormat format) => format switch
+    {
+        SubtitleFormat.Ass => ".ass",
+        SubtitleFormat.Vtt => ".vtt",
+        _ => ".srt"
+    };
+}
 
 public enum AsrEngineKind
 {

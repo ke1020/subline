@@ -1,0 +1,561 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Subline.ViewModels"
+        xmlns:ctl="using:Subline.Controls"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d"
+        x:Class="Subline.Views.SubtitleEditorWindow"
+        x:DataType="vm:SubtitleEditorViewModel"
+        Title="{Binding WindowTitle}"
+        Width="1180" Height="780"
+        MinWidth="980" MinHeight="620"
+        Background="{DynamicResource BgBrush}"
+        WindowStartupLocation="CenterOwner">
+
+    <Window.Styles>
+        <!-- 预览舞台 -->
+        <Style Selector="Border.stage">
+            <Setter Property="Background" Value="#05070B" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+
+        <Style Selector="Border.sub-plate">
+            <Setter Property="Background" Value="#66000000" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="MaxWidth" Value="760" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Bottom" />
+            <Setter Property="Margin" Value="36,0,36,30" />
+            <Setter Property="IsHitTestVisible" Value="False" />
+        </Style>
+
+        <Style Selector="Border.sub-plate TextBlock">
+            <Setter Property="FontSize" Value="19" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+
+        <!-- 播放控制条 -->
+        <Style Selector="Border.transport">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="12,8" />
+        </Style>
+
+        <Style Selector="Button.play">
+            <Setter Property="Width" Value="34" />
+            <Setter Property="Height" Value="34" />
+            <Setter Property="CornerRadius" Value="17" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Button.play:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#6D9AFF" />
+            <Setter Property="TextElement.Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="ComboBox.speed">
+            <Setter Property="Width" Value="80" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <!-- 右侧字幕列表面板 -->
+        <Style Selector="Border.cue-panel">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+
+        <Style Selector="Border.cue-panel-head">
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+        </Style>
+
+        <Style Selector="Border.count-badge">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#475B8CFF" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="MinWidth" Value="22" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Border.count-badge TextBlock">
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="Foreground" Value="#9DBCFF" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Border.media-chip">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="MaxWidth" Value="240" />
+        </Style>
+
+        <Style Selector="Border.media-chip TextBlock">
+            <Setter Property="FontSize" Value="9.5" />
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+
+        <Style Selector="ListBox.cue-list">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="8" />
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+        </Style>
+
+        <Style Selector="ListBox.cue-list > ListBoxItem">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="8,7,8,8" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+
+        <Style Selector="ListBox.cue-list > ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        </Style>
+
+        <Style Selector="ListBox.cue-list > ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <Style Selector="ListBox.cue-list > ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#295B8CFF" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <Style Selector="TextBox.cue-time">
+            <Setter Property="Width" Value="96" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="TextBox.cue-text">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="{StaticResource ClearBrush}" />
+            <Setter Property="MinHeight" Value="26" />
+            <Setter Property="MaxHeight" Value="140" />
+            <Setter Property="Padding" Value="7,4" />
+            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="AcceptsReturn" Value="True" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+        </Style>
+
+        <Style Selector="Button.mini-icon">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Button.mini-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <Style Selector="Button.mini-icon.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource RedSoftBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource RedBrush}" />
+        </Style>
+
+        <!-- 时间轴 -->
+        <Style Selector="Border.timeline">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="12,8,12,10" />
+        </Style>
+
+        <!-- 读取 / 保存失败提示条 -->
+        <Style Selector="Border.editor-error">
+            <Setter Property="Background" Value="{DynamicResource RedSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#4DFF6B6B" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="11,7" />
+        </Style>
+
+        <Style Selector="Border.editor-error TextBlock">
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Foreground" Value="#FFB3B3" />
+        </Style>
+
+        <Style Selector="Button.tl-btn">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Width" Value="24" />
+            <Setter Property="Height" Value="24" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Button.tl-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}" />
+        </Style>
+
+        <Style Selector="Slider.tl-zoom">
+            <Setter Property="Width" Value="118" />
+            <Setter Property="MinHeight" Value="18" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="TextBlock.tl-hint">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
+        <!-- 顶部：品牌 + 文件信息 + 操作 -->
+        <Border Grid.Row="0" Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="16,10">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+                    <Border Classes="brand-mark" />
+                    <TextBlock Text="{DynamicResource L.SubtitleEditor.Title}" FontSize="14"
+                               FontWeight="SemiBold" VerticalAlignment="Center" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center" Margin="6,0">
+                    <TextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold"
+                               TextTrimming="CharacterEllipsis" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBlock Classes="mono" Text="{Binding FilePath}" FontSize="10"
+                                   Foreground="{DynamicResource Dim2Brush}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <Border Grid.Column="1" Classes="media-chip" IsVisible="{Binding HasAudio}">
+                            <TextBlock Text="{Binding MediaName}" />
+                        </Border>
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
+                            VerticalAlignment="Center">
+                    <Button Classes="btn sm" Command="{Binding OpenMediaCommand}"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.LoadMediaTitle}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource Icon.Video}" Width="12" Height="12"
+                                      VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.SubtitleEditor.LoadMedia}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="btn sm" Command="{Binding OpenCommand}"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.Open}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="12" Height="12"
+                                      VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.SubtitleEditor.Open}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="btn sm" Command="{Binding ReloadCommand}"
+                            IsEnabled="{Binding HasCues}"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.Reload}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="12" Height="12"
+                                      VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.SubtitleEditor.Reload}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="btn sm" Command="{Binding SaveAsCommand}"
+                            IsEnabled="{Binding HasCues}"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.SaveAs}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource Icon.SaveArrowRight}" Width="12" Height="12"
+                                      VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.SubtitleEditor.SaveAs}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="btn sm primary" Command="{Binding SaveCommand}"
+                            IsEnabled="{Binding HasCues}"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.Save}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource Icon.Save}" Width="12" Height="12"
+                                      VerticalAlignment="Center" />
+                            <TextBlock Text="{DynamicResource L.SubtitleEditor.Save}"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 主体：预览舞台 + 播放控制 / 字幕列表 -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,400" ColumnSpacing="12" Margin="12,12,12,0">
+            <Grid RowDefinitions="*,Auto" RowSpacing="10">
+                <Border Classes="stage">
+                    <Panel>
+                        <Border Classes="sub-plate" IsVisible="{Binding HasPreviewText}">
+                            <TextBlock Text="{Binding CurrentSubtitleText}" />
+                        </Border>
+
+                        <!-- 只有音频、没有视频画面：视频区域常驻占位提示，字幕叠加在其上方 -->
+                        <StackPanel Spacing="10" MaxWidth="360" Margin="0,0,0,72"
+                                    IsVisible="{Binding IsAudioPlaceholderVisible}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Panel HorizontalAlignment="Center">
+                                <Ellipse Width="104" Height="104" Fill="#0DFFFFFF" Stroke="#1FFFFFFF"
+                                         StrokeThickness="1" HorizontalAlignment="Center"
+                                         VerticalAlignment="Center" />
+                                <Ellipse Width="76" Height="76" Fill="#14FFFFFF"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                <PathIcon Data="{StaticResource Icon.VideoOff}" Width="26" Height="26"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{DynamicResource Dim2Brush}" />
+                            </Panel>
+                            <TextBlock Text="{Binding MediaName}" FontSize="12" MaxWidth="340"
+                                       HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource DimBrush}" />
+                            <TextBlock Text="{DynamicResource L.SubtitleEditor.AudioOnlyHint}"
+                                       FontSize="11" TextAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Dim2Brush}" />
+                        </StackPanel>
+
+                        <StackPanel Spacing="8" MaxWidth="330" IsVisible="{Binding ShowEmptyState}"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="26" Height="26"
+                                      Opacity="0.6" HorizontalAlignment="Center"
+                                      Foreground="{DynamicResource Dim2Brush}" />
+                            <TextBlock Text="{DynamicResource L.SubtitleEditor.Empty}" FontSize="13"
+                                       FontWeight="SemiBold" HorizontalAlignment="Center"
+                                       Foreground="{DynamicResource DimBrush}" />
+                            <TextBlock Text="{DynamicResource L.SubtitleEditor.EmptyHint}" FontSize="11"
+                                       TextAlignment="Center" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource Dim2Brush}" />
+                            <Button Classes="btn sm" Content="{DynamicResource L.SubtitleEditor.Open}"
+                                    Command="{Binding OpenCommand}" HorizontalAlignment="Center"
+                                    Margin="0,4,0,0" />
+                        </StackPanel>
+                    </Panel>
+                </Border>
+
+                <Border Grid.Row="1" Classes="transport">
+                    <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="12">
+                        <Button Classes="play" Command="{Binding TogglePlayCommand}"
+                                AutomationProperties.Name="PlayPause">
+                            <Panel>
+                                <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12"
+                                          Foreground="White" IsVisible="{Binding !IsPlaying}" />
+                                <PathIcon Data="{StaticResource Icon.Pause}" Width="12" Height="12"
+                                          Foreground="White" IsVisible="{Binding IsPlaying}" />
+                            </Panel>
+                        </Button>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                    VerticalAlignment="Center">
+                            <TextBlock Classes="mono" Text="{Binding PositionText}" FontSize="11.5"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource DimBrush}" />
+                            <ProgressBar IsIndeterminate="True" Width="42" Height="3" MinHeight="3"
+                                         IsVisible="{Binding IsAudioLoading}"
+                                         VerticalAlignment="Center"
+                                         ToolTip.Tip="{DynamicResource L.SubtitleEditor.LoadingAudio}" />
+                        </StackPanel>
+
+                        <Slider Grid.Column="2" Minimum="0" Maximum="{Binding Duration}"
+                                Value="{Binding Position, Mode=OneWay}"
+                                ValueChanged="OnSeekSliderValueChanged"
+                                PointerPressed="OnSeekSliderPointerPressed"
+                                PointerReleased="OnSeekSliderPointerReleased"
+                                PointerCaptureLost="OnSeekSliderPointerReleased"
+                                VerticalAlignment="Center" />
+                        <ComboBox Grid.Column="3" Classes="speed"
+                                  ItemsSource="{Binding SpeedOptions}"
+                                  SelectedItem="{Binding SelectedSpeed, Mode=TwoWay}"
+                                  IsEnabled="{Binding CanChangeSpeed}"
+                                  ToolTip.Tip="{DynamicResource L.SubtitleEditor.SpeedUnsupported}"
+                                  AutomationProperties.Name="PlaybackSpeed">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:SpeedOption">
+                                    <TextBlock Text="{Binding Label}" FontSize="11.5" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Border Grid.Column="1" Classes="cue-panel">
+                <Grid RowDefinitions="Auto,*">
+                    <Border Grid.Row="0" Classes="cue-panel-head">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="8">
+                            <TextBlock Text="{DynamicResource L.SubtitleEditor.CueList}" FontSize="12.5"
+                                       FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Border Grid.Column="1" Classes="count-badge">
+                                <TextBlock Text="{Binding CueCount}" />
+                            </Border>
+                            <Button Grid.Column="3" Classes="btn sm"
+                                    Command="{Binding AddCueCommand}"
+                                    AutomationProperties.Name="AddCue">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <PathIcon Data="{StaticResource Icon.Add}" Width="9" Height="9"
+                                              VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.SubtitleEditor.AddCue}"
+                                               FontSize="11" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <ListBox Grid.Row="1" Classes="cue-list"
+                             ItemsSource="{Binding Cues}"
+                             SelectedItem="{Binding SelectedCue, Mode=TwoWay}"
+                             GotFocus="OnCueListGotFocus">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SubtitleCueItemViewModel">
+                                <StackPanel Spacing="4">
+                                    <Grid ColumnDefinitions="20,Auto,Auto,Auto,*,Auto" ColumnSpacing="6">
+                                        <TextBlock Classes="mono" Text="{Binding Index}" FontSize="10.5"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Dim2Brush}" />
+
+                                        <TextBox Grid.Column="1" Classes="cue-time"
+                                                 Text="{Binding StartText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                 AutomationProperties.Name="SubtitleCueStart" />
+                                        <TextBlock Grid.Column="2" Text="→" FontSize="11"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource Dim2Brush}" />
+                                        <TextBox Grid.Column="3" Classes="cue-time"
+                                                 Text="{Binding EndText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                 AutomationProperties.Name="SubtitleCueEnd" />
+
+                                        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2"
+                                                    VerticalAlignment="Center">
+                                            <Button Classes="mini-icon" Command="{Binding SeekCommand}"
+                                                    ToolTip.Tip="{DynamicResource L.SubtitleEditor.SeekToCue}">
+                                                <PathIcon Data="{StaticResource Icon.Play}" Width="9" Height="9" />
+                                            </Button>
+                                            <Button Classes="mini-icon danger" Command="{Binding DeleteCommand}"
+                                                    ToolTip.Tip="{DynamicResource L.SubtitleEditor.Remove}">
+                                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="10" Height="10" />
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBox Classes="cue-text"
+                                             Text="{Binding Text, Mode=TwoWay}"
+                                             PlaceholderText="{DynamicResource L.SubtitleEditor.TextPlaceholder}"
+                                             AutomationProperties.Name="SubtitleCueText" />
+
+                                    <TextBlock Text="{DynamicResource L.SubtitleEditor.TimeInvalid}"
+                                               IsVisible="{Binding !HasValidTimes}"
+                                               FontSize="10" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource AmberBrush}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 时间轴 -->
+        <Border Grid.Row="2" Classes="timeline" Margin="12">
+            <Grid RowDefinitions="Auto,Auto" RowSpacing="4">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
+                    <Button Classes="tl-btn" Command="{Binding ZoomOutCommand}"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.ZoomOut}">
+                        <PathIcon Data="{StaticResource Icon.Subtract}" Width="10" Height="10" />
+                    </Button>
+                    <Slider Grid.Column="1" Classes="tl-zoom" Minimum="0" Maximum="1"
+                            Value="{Binding ZoomPosition, Mode=TwoWay}" />
+                    <Button Grid.Column="2" Classes="tl-btn" Command="{Binding ZoomInCommand}"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.ZoomIn}">
+                        <PathIcon Data="{StaticResource Icon.Add}" Width="10" Height="10" />
+                    </Button>
+                    <TextBlock Grid.Column="3" Classes="mono" Text="{Binding ZoomText}" FontSize="11"
+                               MinWidth="42" TextAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource DimBrush}" />
+                    <Button Grid.Column="4" Classes="tl-btn" Command="{Binding FitAllCommand}"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.Fit}">
+                        <PathIcon Data="{StaticResource Icon.ArrowFit}" Width="11" Height="11" />
+                    </Button>
+                    <Button Grid.Column="5" Classes="tl-btn" Command="{Binding AddCueCommand}"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.InsertCueHere}">
+                        <PathIcon Data="{StaticResource Icon.Subtitle}" Width="11" Height="11" />
+                    </Button>
+                    <TextBlock Grid.Column="6" Classes="tl-hint"
+                               Text="{DynamicResource L.SubtitleEditor.TimelineHint}" />
+                </Grid>
+
+                <ctl:SubtitleTimeline Grid.Row="1" Name="Timeline" Height="118"
+                                      Cues="{Binding TimelineCues}"
+                                      Duration="{Binding Duration}"
+                                      ViewStart="{Binding ViewStart}"
+                                      ViewSpan="{Binding ViewSpan}"
+                                      Position="{Binding Position}" />
+            </Grid>
+        </Border>
+
+        <!-- 仅在读取 / 保存失败时出现的提示条 -->
+        <Border Grid.Row="3" Classes="editor-error" Margin="12,8,12,0"
+                IsVisible="{Binding HasError}">
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+        </Border>
+    </Grid>
+</Window>
