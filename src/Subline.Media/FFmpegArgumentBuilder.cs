@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using Subline.Core;
 
 namespace Subline.Media;
@@ -97,6 +98,10 @@ public static class FFmpegArgumentBuilder
                 AppendAudioEncoding(args, step.Audio ?? throw Missing(nameof(step.Audio)));
                 break;
 
+            case MediaStepKind.Merge:
+                AppendMerge(args, step, availableEncoders);
+                break;
+
             case MediaStepKind.CutSegment:
                 if (step.Video is not null)
                 {
@@ -155,6 +160,300 @@ public static class FFmpegArgumentBuilder
             args.Add("-x265-params");
             args.Add(string.Join(':', x265Params));
         }
+    }
+
+    /// <summary>
+    /// 音视频合并：多输入 + filter_complex。
+    /// 视频滤镜顺序固定为「烧录字幕 → 文字水印 → Logo 叠加」，音频在「保留 / 替换 / 混音」间三选一。
+    /// </summary>
+    private static void AppendMerge(List<string> args, MediaJobStep step, IReadOnlySet<string>? availableEncoders)
+    {
+        var render = step.Merge ?? throw new ArgumentException("合并步骤缺少参数", nameof(step));
+        var job = render.Job;
+        var watermark = job.Watermark;
+
+        // 额外输入：附加音轨（循环模式可无限补长）→ Logo → 外挂字幕。
+        var audioIndex = -1;
+        if (job.HasAudioTrack)
+        {
+            if (job.LoopAudio)
+            {
+                args.Add("-stream_loop");
+                args.Add("-1");
+            }
+
+            args.Add("-i");
+            args.Add(job.AudioPath!);
+            audioIndex = 1;
+        }
+
+        var logoIndex = -1;
+        if (watermark.HasLogo)
+        {
+            args.Add("-i");
+            args.Add(watermark.LogoPath!);
+            logoIndex = audioIndex >= 0 ? audioIndex + 1 : 1;
+        }
+
+        var subtitleIndex = -1;
+        if (job.EmbedsSubtitles)
+        {
+            args.Add("-i");
+            args.Add(job.SubtitlePath!);
+            subtitleIndex = logoIndex >= 0 ? logoIndex + 1 : audioIndex >= 0 ? audioIndex + 1 : 1;
+        }
+
+        var video = MergeVideoSettings(job);
+        var encoder = ResolveEncoder(job.Encoder, availableEncoders);
+        var x265Params = new List<string>();
+
+        // 没有画面叠加时直接 copy 视频流：换/混音轨是最常见的用法，没必要整片重编码。
+        var reencode = job.NeedsFilters;
+        args.Add("-c:v");
+        args.Add(reencode ? encoder : "copy");
+
+        if (reencode)
+        {
+            AppendRateControl(args, encoder, video, x265Params);
+            AppendProfile(args, encoder, video, x265Params);
+            AppendPixelFormat(args, encoder, video);
+            AppendTiming(args, video);
+        }
+
+        // 视频滤镜链：烧录字幕 → 文字水印 → Logo（Logo 需要独立输入，因此走 filter_complex）。
+        var filters = new List<string>();
+        if (job.BurnsSubtitles)
+        {
+            filters.Add($"subtitles={EscapeFilterPath(Path.GetFullPath(job.SubtitlePath!))}");
+        }
+
+        var textFile = ResolveFontFile();
+        if (watermark.HasText && textFile is not null)
+        {
+            filters.Add(BuildDrawText(watermark, textFile, Math.Max(16, render.VideoHeight * watermark.MarginPercent / 100)));
+        }
+
+        var graph = new List<string>();
+        string videoOut;
+        if (logoIndex < 0)
+        {
+            if (filters.Count > 0)
+            {
+                graph.Add($"[0:v]{string.Join(',', filters)}[v]");
+                videoOut = "[v]";
+            }
+            else
+            {
+                videoOut = "0:v";
+            }
+        }
+        else
+        {
+            var logoWidth = render.VideoWidth > 0
+                ? Math.Max(16, render.VideoWidth * watermark.LogoScalePercent / 100)
+                : 0;
+            var scale = logoWidth > 0
+                ? $"scale={logoWidth}:-1"
+                : $"scale=iw*{watermark.LogoScalePercent}/100:-1";
+            var alpha = (watermark.LogoOpacityPercent / 100d).ToString("0.##", CultureInfo.InvariantCulture);
+            graph.Add($"[{logoIndex}:v]format=rgba,{scale},colorchannelmixer=aa={alpha}[wm]");
+
+            if (filters.Count > 0)
+            {
+                graph.Add($"[0:v]{string.Join(',', filters)}[base]");
+            }
+
+            var margin = Math.Max(0, render.VideoWidth * watermark.MarginPercent / 100);
+            var (x, y) = OverlayExpressions(watermark.LogoCorner, margin);
+            graph.Add($"{(filters.Count > 0 ? "[base]" : "[0:v]")}[wm]overlay={x}:{y}:format=auto[v]");
+            videoOut = "[v]";
+        }
+
+        // 音频：混音需要进滤镜图，替换/保留用 -map。
+        string? audioOut = null;
+        if (job.HasAudioTrack && job.AudioMode == MergeAudioMode.Mix)
+        {
+            var sourceWeight = (job.SourceVolumePercent / 100d).ToString("0.##", CultureInfo.InvariantCulture);
+            var addedWeight = (job.AddedVolumePercent / 100d).ToString("0.##", CultureInfo.InvariantCulture);
+            graph.Add($"[0:a]volume={sourceWeight}[main]");
+            graph.Add($"[{audioIndex}:a]volume={addedWeight}[add]");
+            graph.Add("[main][add]amix=inputs=2:duration=first:dropout_transition=0[a]");
+            audioOut = "[a]";
+        }
+
+        if (graph.Count > 0)
+        {
+            args.Add("-filter_complex");
+            args.Add(string.Join(';', graph));
+        }
+
+        args.Add("-map");
+        args.Add(videoOut);
+
+        if (audioOut is not null)
+        {
+            args.Add("-map");
+            args.Add(audioOut);
+        }
+        else if (job.HasAudioTrack && job.AudioMode == MergeAudioMode.Replace)
+        {
+            args.Add("-map");
+            args.Add($"{audioIndex}:a:0");
+        }
+        else
+        {
+            args.Add("-map");
+            args.Add("0:a?");
+        }
+
+        if (subtitleIndex >= 0)
+        {
+            args.Add("-map");
+            args.Add($"{subtitleIndex}:s:0");
+            args.Add("-c:s");
+            args.Add(video.SupportsSubtitleTracks
+                ? video.ContainerExtension switch
+                {
+                    "mkv" => "copy",
+                    "webm" => "webvtt",
+                    _ => "mov_text"
+                }
+                : "copy");
+        }
+
+        AppendMergeAudioCodec(args, job);
+
+        if (video.UseFastStart && video.SupportsFastStart)
+        {
+            args.Add("-movflags");
+            args.Add("+faststart");
+        }
+
+        if (job.LoopAudio)
+        {
+            // 循环音轨是无限输入，必须由视频长度收尾。
+            args.Add("-shortest");
+        }
+
+        if (reencode && encoder is "libx265" or "hevc_nvenc" && x265Params.Count > 0)
+        {
+            args.Add("-x265-params");
+            args.Add(string.Join(':', x265Params));
+        }
+    }
+
+    /// <summary>合并步骤复用转码的码率控制：只是把界面参数包成一份 <see cref="VideoTranscodeSettings"/>。</summary>
+    private static VideoTranscodeSettings MergeVideoSettings(MergeJob job) => new(
+        job.ContainerExtension,
+        job.Encoder,
+        job.QualityCrf,
+        null,
+        null);
+
+    private static void AppendMergeAudioCodec(List<string> args, MergeJob job)
+    {
+        if (!job.HasAudioTrack || job.AudioMode == MergeAudioMode.Keep)
+        {
+            args.Add("-c:a");
+            args.Add("copy");
+            return;
+        }
+
+        var codec = DefaultAudioCodec(job.ContainerExtension);
+        args.Add("-c:a");
+        args.Add(codec);
+        args.Add("-b:a");
+        args.Add(codec == "libopus" ? "128k" : "192k");
+    }
+
+    /// <summary>drawtext 滤镜：用 fontfile + 转义后的 text，位置按九宫格换算。</summary>
+    private static string BuildDrawText(WatermarkSettings watermark, string fontFile, int margin)
+    {
+        var color = ToFfmpegColor(watermark.TextColor, watermark.TextOpacityPercent);
+        var text = EscapeDrawText(watermark.Text!.Trim());
+        var (x, y) = OverlayExpressions(watermark.TextCorner, margin, textWidth: "tw", textHeight: "th");
+
+        var builder = new StringBuilder();
+        builder.Append("drawtext=");
+        builder.Append($"fontfile={EscapeFilterPath(fontFile)}:");
+        builder.Append($"text='{text}':");
+        builder.Append($"fontsize={watermark.TextSize}:");
+        builder.Append($"fontcolor={color}:");
+        builder.Append($"x={x}:y={y}");
+
+        if (watermark.TextBoxed)
+        {
+            builder.Append(":box=1:boxcolor=black@0.35:boxborderw=10");
+        }
+
+        return builder.ToString();
+    }
+
+    private static (string X, string Y) OverlayExpressions(OverlayCorner corner, int margin,
+        string textWidth = "w", string textHeight = "h") => corner switch
+    {
+        OverlayCorner.TopLeft => ($"{margin}", $"{margin}"),
+        OverlayCorner.TopCenter => ($"(W-{textWidth})/2", $"{margin}"),
+        OverlayCorner.TopRight => ($"W-{textWidth}-{margin}", $"{margin}"),
+        OverlayCorner.MiddleLeft => ($"{margin}", $"(H-{textHeight})/2"),
+        OverlayCorner.Center => ($"(W-{textWidth})/2", $"(H-{textHeight})/2"),
+        OverlayCorner.MiddleRight => ($"W-{textWidth}-{margin}", $"(H-{textHeight})/2"),
+        OverlayCorner.BottomLeft => ($"{margin}", $"H-{textHeight}-{margin}"),
+        OverlayCorner.BottomCenter => ($"(W-{textWidth})/2", $"H-{textHeight}-{margin}"),
+        _ => ($"W-{textWidth}-{margin}", $"H-{textHeight}-{margin}")
+    };
+
+    /// <summary>#RRGGBB → 0xRRGGBB@alpha（ffmpeg 的颜色写法）。</summary>
+    private static string ToFfmpegColor(string hex, int opacityPercent)
+    {
+        var value = string.IsNullOrWhiteSpace(hex) ? "#FFFFFF" : hex.Trim();
+        if (value.StartsWith('#'))
+        {
+            value = value[1..];
+        }
+
+        if (value.Length != 6)
+        {
+            value = "FFFFFF";
+        }
+
+        var alpha = (Math.Clamp(opacityPercent, 0, 100) / 100d).ToString("0.##", CultureInfo.InvariantCulture);
+        return $"0x{value}@{alpha}";
+    }
+
+    /// <summary>drawtext 的 text 值需要转义逗号、冒号、单引号、百分号等滤镜元字符。</summary>
+    private static string EscapeDrawText(string text)
+    {
+        var builder = new StringBuilder(text.Length + 8);
+        foreach (var ch in text.Replace("\r", " ").Replace("\n", " "))
+        {
+            if (ch is '\\' or '\'' or ':' or ',' or '%' or '[' or ']' or ';')
+            {
+                builder.Append('\\');
+            }
+
+            builder.Append(ch);
+        }
+
+        return builder.ToString();
+    }
+
+    /// <summary>文字水印需要字体文件：优先系统中文字体，找不到时跳过文字水印。</summary>
+    private static string? ResolveFontFile()
+    {
+        string[] candidates = OperatingSystem.IsWindows()
+            ? new[]
+            {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "msyh.ttc"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "msyhbd.ttc"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "simhei.ttf"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "arial.ttf")
+            }
+            : OperatingSystem.IsMacOS()
+                ? new[] { "/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/Supplemental/Arial.ttf" }
+                : new[] { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc" };
+
+        return candidates.FirstOrDefault(File.Exists);
     }
 
     private static void AppendRateControl(List<string> args, string encoder, VideoTranscodeSettings video,

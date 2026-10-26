@@ -74,6 +74,43 @@ public static class MediaParameterValues
     public const string TtsAlignHybrid = "hybrid";
     public const string TtsAlignSubtitle = "subtitle";
     public const string TtsAlignAudio = "audio";
+
+    /// <summary>把「视频编码」选项值还原成编码器枚举；未知值按 NVENC H.264 处理（与转码默认一致）。</summary>
+    public static VideoEncoderKind ParseEncoder(string? value) => value switch
+    {
+        VideoH265Nvenc => VideoEncoderKind.HevcNvenc,
+        VideoH264Software => VideoEncoderKind.H264Software,
+        VideoH265Software => VideoEncoderKind.HevcSoftware,
+        VideoVp9 => VideoEncoderKind.Vp9,
+        VideoAv1 => VideoEncoderKind.Av1,
+        VideoMpeg4 => VideoEncoderKind.Mpeg4,
+        VideoProRes => VideoEncoderKind.ProRes422,
+        VideoProResHq => VideoEncoderKind.ProRes422Hq,
+        VideoProRes4444 => VideoEncoderKind.ProRes4444,
+        VideoDnxHrSq => VideoEncoderKind.DnxHrSq,
+        VideoDnxHrHq => VideoEncoderKind.DnxHrHq,
+        VideoFfv1 => VideoEncoderKind.Ffv1,
+        _ => VideoEncoderKind.H264Nvenc
+    };
+
+    /// <summary>把「输出格式」选项值还原成容器扩展名；未知值按 mp4 处理。</summary>
+    public static string ParseContainerExtension(string? value) => value switch
+    {
+        ContainerMkv => VideoContainerRules.Mkv,
+        ContainerMov => VideoContainerRules.Mov,
+        ContainerAvi => VideoContainerRules.Avi,
+        ContainerWebm => VideoContainerRules.Webm,
+        ContainerMxf => VideoContainerRules.Mxf,
+        _ => VideoContainerRules.Mp4
+    };
+
+    /// <summary>把「质量」选项值还原成 CRF：高 18 / 均衡 23 / 小体积 28。</summary>
+    public static int ParseQualityCrf(string? value) => value switch
+    {
+        QualityHigh => 18,
+        QualitySmall => 28,
+        _ => 23
+    };
 }
 
 public static class MediaParameterResolver
@@ -150,43 +187,14 @@ public static class MediaParameterResolver
 
     public static VideoTranscodeSettings ResolveVideo(ParameterSet group, FileOverrides? overrides)
     {
-        var encoder = Value(group, overrides, "vcodec") switch
-        {
-            MediaParameterValues.VideoH265Nvenc => VideoEncoderKind.HevcNvenc,
-            MediaParameterValues.VideoH264Software => VideoEncoderKind.H264Software,
-            MediaParameterValues.VideoH265Software => VideoEncoderKind.HevcSoftware,
-            MediaParameterValues.VideoVp9 => VideoEncoderKind.Vp9,
-            MediaParameterValues.VideoAv1 => VideoEncoderKind.Av1,
-            MediaParameterValues.VideoMpeg4 => VideoEncoderKind.Mpeg4,
-            MediaParameterValues.VideoProRes => VideoEncoderKind.ProRes422,
-            MediaParameterValues.VideoProResHq => VideoEncoderKind.ProRes422Hq,
-            MediaParameterValues.VideoProRes4444 => VideoEncoderKind.ProRes4444,
-            MediaParameterValues.VideoDnxHrSq => VideoEncoderKind.DnxHrSq,
-            MediaParameterValues.VideoDnxHrHq => VideoEncoderKind.DnxHrHq,
-            MediaParameterValues.VideoFfv1 => VideoEncoderKind.Ffv1,
-            _ => VideoEncoderKind.H264Nvenc
-        };
-
-        var requestedExtension = Value(group, overrides, "container") switch
-        {
-            MediaParameterValues.ContainerMkv => VideoContainerRules.Mkv,
-            MediaParameterValues.ContainerMov => VideoContainerRules.Mov,
-            MediaParameterValues.ContainerAvi => VideoContainerRules.Avi,
-            MediaParameterValues.ContainerWebm => VideoContainerRules.Webm,
-            MediaParameterValues.ContainerMxf => VideoContainerRules.Mxf,
-            _ => VideoContainerRules.Mp4
-        };
+        var encoder = MediaParameterValues.ParseEncoder(Value(group, overrides, "vcodec"));
 
         // 收敛非法组合（如 WebM + H.264、MOV + VP9），保证扩展名与编码器始终匹配。
-        var (extension, resolvedEncoder) = VideoContainerRules.Normalize(requestedExtension, encoder);
+        var (extension, resolvedEncoder) = VideoContainerRules.Normalize(
+            MediaParameterValues.ParseContainerExtension(Value(group, overrides, "container")), encoder);
         encoder = resolvedEncoder;
 
-        var crf = Value(group, overrides, "quality") switch
-        {
-            MediaParameterValues.QualityHigh => 18,
-            MediaParameterValues.QualitySmall => 28,
-            _ => 23
-        };
+        var crf = MediaParameterValues.ParseQualityCrf(Value(group, overrides, "quality"));
 
         var (width, height) = Value(group, overrides, "scale") switch
         {

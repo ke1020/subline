@@ -1,0 +1,55 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="using:Subline.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             x:Class="Subline.Controls.WindowTitleBar">
+
+    <Border Classes="titlebar" MinHeight="46" PointerPressed="OnTitleBarPointerPressed">
+        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="14,0,6,0">
+
+            <Border Classes="brand-mark" VerticalAlignment="Center" />
+
+            <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0"
+                       FontSize="13.5" FontWeight="SemiBold"
+                       Text="{Binding $parent[ctl:WindowTitleBar].Title}" />
+
+            <Border Grid.Column="2" Width="1" Height="18" Margin="10,0"
+                    Background="{DynamicResource BorderBrush}"
+                    IsVisible="{Binding $parent[ctl:WindowTitleBar].HasCaption}" />
+
+            <Grid Grid.Column="3" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                <TextBlock VerticalAlignment="Center" Margin="0,0,12,0" FontSize="11"
+                           Classes="dim2" TextTrimming="CharacterEllipsis"
+                           Text="{Binding $parent[ctl:WindowTitleBar].Caption}"
+                           IsVisible="{Binding $parent[ctl:WindowTitleBar].HasCaption}" />
+
+                <ContentPresenter Grid.Column="1" VerticalAlignment="Center"
+                                  Content="{Binding $parent[ctl:WindowTitleBar].Center}" />
+            </Grid>
+
+            <ContentPresenter Grid.Column="4" VerticalAlignment="Center" Margin="8,0,0,0"
+                              Content="{Binding $parent[ctl:WindowTitleBar].Actions}" />
+
+            <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2"
+                        VerticalAlignment="Center" Margin="8,0,0,0">
+                <Button Classes="win-btn" Click="OnMinimizeClick"
+                        AutomationProperties.Name="MinimizeWindow"
+                        ToolTip.Tip="{DynamicResource L.Window.MinimizeWindow}">
+                    <PathIcon Data="{StaticResource Icon.Subtract}" Width="10" Height="10" />
+                </Button>
+                <Button Classes="win-btn" Click="OnMaximizeClick"
+                        AutomationProperties.Name="MaximizeWindow"
+                        ToolTip.Tip="{DynamicResource L.Window.Maximize}">
+                    <PathIcon Data="{StaticResource Icon.Square}" Width="9" Height="9" />
+                </Button>
+                <Button Classes="win-btn" Click="OnCloseClick"
+                        AutomationProperties.Name="CloseWindow"
+                        ToolTip.Tip="{DynamicResource L.Window.CloseWindow}">
+                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="10" Height="10" />
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

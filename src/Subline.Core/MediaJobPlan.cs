@@ -5,7 +5,10 @@ public enum MediaStepKind
     VideoTranscode,
     AudioTranscode,
     ExtractAudio,
-    CutSegment
+    CutSegment,
+
+    /// <summary>音视频合并：多输入 + 滤镜（换/混音轨、烧录字幕、Logo/文字水印）。</summary>
+    Merge
 }
 
 public enum VideoEncoderKind
@@ -258,11 +261,15 @@ public sealed record MediaJobStep(
     VideoTranscodeSettings? Video = null,
     AudioEncodingSettings? Audio = null,
     TimeSpan? Start = null,
-    TimeSpan? End = null)
+    TimeSpan? End = null,
+    MergeRenderSettings? Merge = null)
 {
     public TimeSpan? TargetDuration => Start is { } start && End is { } end && end > start
         ? end - start
         : null;
+
+    /// <summary>合并步骤的主输入是视频文件本身，其余输入在 <see cref="MergeRenderSettings"/> 里。</summary>
+    public string? MergeVideoPath => Merge?.Job.VideoPath;
 }
 
 public sealed record MediaJobPlan(string SourcePath, string OutputDirectory, IReadOnlyList<MediaJobStep> Steps);

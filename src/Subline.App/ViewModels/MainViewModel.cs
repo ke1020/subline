@@ -32,12 +32,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IDialogService _dialogs;
     private readonly IShellService _shell;
     private readonly ISubtitleEditorService _subtitleEditor;
+    private readonly IMergePlanner _mergePlanner;
     private readonly IMediaProbe _probe;
     private readonly IMediaJobPlanner _jobPlanner;
     private readonly IMediaProcessor _mediaProcessor;
     private readonly Localizer _localizer;
     private readonly FfmpegOptions _ffmpegOptions;
     private readonly IFFmpegLocator _ffmpegLocator;
+    private readonly IGpuProbe _gpuProbe;
     private readonly ISettingsStore _settings;
     private readonly NetworkOptions _network;
     private readonly IModelInstaller _modelInstaller;
@@ -93,6 +95,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private bool _isFileMode;
+
+    /// <summary>是否停留在「音视频合并」页面；false 表示显示文件列表页。</summary>
+    [ObservableProperty]
+    private bool _isMergePage;
+
+    /// <summary>合并页面的编辑态：每次进入页面重建，避免残留上一次的输入。</summary>
+    [ObservableProperty]
+    private MergeViewModel? _mergePage;
 
     [ObservableProperty]
     private BatchFileItemViewModel? _activeFile;
@@ -245,27 +255,34 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private FfmpegStatus _ffmpegStatus = FfmpegStatus.NotChecked;
     private string? _ffmpegVersion;
 
+    /// <summary>显卡探测：启动时后台进行一次，结果只用于状态栏。</summary>
+    private GpuInfo? _gpuInfo;
+    private bool _gpuProbing = true;
+
     public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IShellService shell, IMediaProbe probe,
         IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
-        Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, ISettingsStore settings,
+        Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, IGpuProbe gpuProbe,
+        ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
         ISubtitleCorrectionService subtitleCorrection, ITtsService ttsService, ICrispAsrTtsHost ttsHost,
         CrispAsrManifest crispAsrManifest, CrispAsrInstaller crispAsrInstaller,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
-        ISubtitleEditorService subtitleEditor)
+        ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
         _shell = shell;
         _subtitleEditor = subtitleEditor;
+        _mergePlanner = mergePlanner;
         _probe = probe;
         _jobPlanner = jobPlanner;
         _mediaProcessor = mediaProcessor;
         _localizer = localizer;
         _ffmpegOptions = ffmpegOptions;
         _ffmpegLocator = ffmpegLocator;
+        _gpuProbe = gpuProbe;
         _settings = settings;
         _network = network;
         _modelInstaller = modelInstaller;
@@ -350,6 +367,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ttsHost.StatusChanged += OnTtsServiceStatusChanged;
 
         _timer = new Timer(_ => _dispatcher.Post(Tick), null, 220, 220);
+
+        // 状态栏环境信息（真实 ffmpeg 版本 / 显卡型号）后台探测，不阻塞首屏。
+        _ = RefreshEnvironmentBadgesAsync();
     }
 
     public ObservableCollection<LanguageOptionViewModel> LanguageOptions { get; } = new();
@@ -457,6 +477,130 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         return token.Length is 0 or > 40 ? text[..Math.Min(text.Length, 40)] : token;
     }
 
+    /// <summary>状态栏右侧的 ffmpeg 徽标：真实版本号，找不到时退化为提示文案。</summary>
+    public string FfmpegBadgeText => _ffmpegStatus switch
+    {
+        FfmpegStatus.Found when !string.IsNullOrWhiteSpace(_ffmpegVersion)
+            => $"ffmpeg {ShortFfmpegVersion(_ffmpegVersion)}",
+        FfmpegStatus.Found => "ffmpeg",
+        FfmpegStatus.NotFound => Localize("Status.FfmpegMissing"),
+        _ => Localize("Status.FfmpegDetecting")
+    };
+
+    public IBrush FfmpegBadgeDotBrush => _ffmpegStatus switch
+    {
+        FfmpegStatus.Found => GreenDotBrush,
+        FfmpegStatus.NotFound => AmberDotBrush,
+        _ => AccentDotBrush
+    };
+
+    public string? FfmpegBadgeTip => FfmpegVersionTip;
+
+    /// <summary>状态栏右侧的显卡徽标：型号（+ 驱动版本），探测不到时显示提示。</summary>
+    public string GpuBadgeText
+    {
+        get
+        {
+            if (_gpuProbing)
+            {
+                return Localize("Status.GpuDetecting");
+            }
+
+            if (_gpuInfo is null)
+            {
+                return Localize("Status.GpuMissing");
+            }
+
+            var name = ShortenGpuName(_gpuInfo.Name);
+            return string.IsNullOrWhiteSpace(_gpuInfo.DriverVersion)
+                ? name
+                : $"{name} · {_gpuInfo.DriverVersion}";
+        }
+    }
+
+    public IBrush GpuBadgeDotBrush => _gpuProbing
+        ? AccentDotBrush
+        : _gpuInfo is null ? StoppedDotBrush : GreenDotBrush;
+
+    public string? GpuBadgeTip => _gpuInfo is null
+        ? null
+        : string.IsNullOrWhiteSpace(_gpuInfo.DriverVersion)
+            ? $"{_gpuInfo.Name} · {_gpuInfo.Backend}"
+            : $"{_gpuInfo.Name} · 驱动 {_gpuInfo.DriverVersion} · {_gpuInfo.Backend}";
+
+    /// <summary>
+    /// 去掉厂商前缀，避免状态栏被「NVIDIA GeForce RTX 4070 Ti」这类长名称撑开。
+    /// </summary>
+    private static string ShortenGpuName(string raw)
+    {
+        var text = raw.Trim();
+        foreach (var prefix in new[] { "NVIDIA ", "AMD ", "Intel(R) ", "GeForce ", "Radeon " })
+        {
+            if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                text = text[prefix.Length..].Trim();
+            }
+        }
+
+        // 只剥一层厂商前缀时保留辨识度，例如 "Radeon RX 7900 XTX" → "RX 7900 XTX"。
+        if (text.StartsWith("GeForce ", StringComparison.OrdinalIgnoreCase))
+        {
+            text = text["GeForce ".Length..].Trim();
+        }
+
+        return text.Length <= 34 ? text : text[..33] + "…";
+    }
+
+    /// <summary>
+    /// 启动时在后台补齐状态栏的 ffmpeg / 显卡信息：两件事互不依赖，一起等；
+    /// 失败只让徽标退化为提示文案，不影响主流程。
+    /// </summary>
+    private async Task RefreshEnvironmentBadgesAsync()
+    {
+        FFmpegToolchain? toolchain = null;
+        GpuInfo? gpu = null;
+
+        try
+        {
+            toolchain = await _ffmpegLocator.ResolveAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // 探测失败按「未找到」处理。
+        }
+
+        try
+        {
+            gpu = await _gpuProbe.DetectAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            gpu = null;
+        }
+
+        _dispatcher.Post(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_ffmpegStatus == FfmpegStatus.NotChecked)
+            {
+                _ffmpegVersion = toolchain?.Version;
+                _ffmpegStatus = toolchain is null ? FfmpegStatus.NotFound : FfmpegStatus.Found;
+            }
+
+            _gpuInfo = gpu;
+            _gpuProbing = false;
+
+            NotifyFfmpegStatus();
+            OnPropertyChanged(nameof(GpuBadgeText));
+            OnPropertyChanged(nameof(GpuBadgeDotBrush));
+            OnPropertyChanged(nameof(GpuBadgeTip));
+        });
+    }
+
     public bool IsFfmpegStatusOk => _ffmpegStatus == FfmpegStatus.Found;
 
     public bool IsFfmpegStatusWarn => _ffmpegStatus == FfmpegStatus.NotFound;
@@ -507,16 +651,20 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public string Localize(string key, params object?[] args) => _localizer.Format(key, args);
 
     /// <summary>标题栏主标题：跟随左侧筛选，始终与列表内容一致。</summary>
-    public string ProjectTitle => Filter switch
-    {
-        "video" => Localize("Side.Video"),
-        "audio" => Localize("Side.Audio"),
-        "subtitle" => Localize("Side.Subtitle"),
-        _ => Localize("Side.All")
-    };
+    public string ProjectTitle => IsMergePage
+        ? Localize("Merge.Title")
+        : Filter switch
+        {
+            "video" => Localize("Side.Video"),
+            "audio" => Localize("Side.Audio"),
+            "subtitle" => Localize("Side.Subtitle"),
+            _ => Localize("Side.All")
+        };
 
-    public string ProjectSummary => Localize("Project.Summary", _files.Count,
-        CountOf(BatchFileType.Video), CountOf(BatchFileType.Audio), CountOf(BatchFileType.Subtitle));
+    public string ProjectSummary => IsMergePage
+        ? Localize("Merge.Summary")
+        : Localize("Project.Summary", _files.Count,
+            CountOf(BatchFileType.Video), CountOf(BatchFileType.Audio), CountOf(BatchFileType.Subtitle));
 
     public string AllCountText => _files.Count.ToString(CultureInfo.InvariantCulture);
     public string VideoCountText => CountOf(BatchFileType.Video).ToString(CultureInfo.InvariantCulture);
@@ -528,10 +676,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<ParamSectionViewModel> Sections { get; } = new();
     public ObservableCollection<QueueTaskViewModel> QueueTasks { get; } = new();
 
-    public bool IsAllFilter => Filter == "all";
-    public bool IsVideoFilter => Filter == "video";
-    public bool IsAudioFilter => Filter == "audio";
-    public bool IsSubtitleFilter => Filter == "subtitle";
+    public bool IsFilePage => !IsMergePage;
+
+    // 侧栏同一时刻只允许一个菜单处于激活态：进合并页时文件筛选全部让位。
+    public bool IsAllFilter => !IsMergePage && Filter == "all";
+    public bool IsVideoFilter => !IsMergePage && Filter == "video";
+    public bool IsAudioFilter => !IsMergePage && Filter == "audio";
+    public bool IsSubtitleFilter => !IsMergePage && Filter == "subtitle";
 
     public bool IsGroupTabActive => !IsFileMode;
     public bool IsFileTabActive => IsFileMode;
@@ -707,6 +858,73 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         _subtitleEditor.Open(subtitlePath, ResolveMediaForEdit(file));
+    }
+
+    /// <summary>切到「音视频合并」页面新建任务。</summary>
+    [RelayCommand]
+    private void OpenMergePage() => ShowMergePage(null);
+
+    /// <summary>从队列恢复编辑：带上该任务保存的合并参数回到合并页面。</summary>
+    public void EditMergeTask(QueueTaskViewModel task)
+    {
+        if (task.Merge is { } job)
+        {
+            // 合并现在是页面而不是窗口，收起队列弹窗才看得见编辑内容。
+            IsQueueOpen = false;
+            ShowMergePage(job);
+        }
+    }
+
+    /// <summary>进入合并页面：新建时复用已有编辑态，从队列编辑时按任务参数重建。</summary>
+    private void ShowMergePage(MergeJob? job)
+    {
+        if (job is null && MergePage is not null)
+        {
+            IsMergePage = true;
+            return;
+        }
+
+        var page = new MergeViewModel(_dialogs, _localizer, _settings, EnqueueMerge, job);
+        page.CloseRequested += OnMergePageCloseRequested;
+
+        MergePage = page;
+        IsMergePage = true;
+    }
+
+    /// <summary>合并页面「取消」或「加入任务队列」后回到文件列表页。</summary>
+    private void OnMergePageCloseRequested(object? sender, EventArgs e)
+    {
+        if (sender is MergeViewModel page)
+        {
+            page.CloseRequested -= OnMergePageCloseRequested;
+        }
+
+        IsMergePage = false;
+    }
+
+    /// <summary>把合并编辑结果加入任务队列，由队列以 <see cref="MediaStepKind.Merge"/> 执行。</summary>
+    public void EnqueueMerge(MergeJob job)
+    {
+        if (string.IsNullOrWhiteSpace(job.VideoPath) || !File.Exists(job.VideoPath))
+        {
+            ShowToast(Localize("Toast.MergeNeedsVideo"));
+            return;
+        }
+
+        var normalized = job.Normalized();
+        var task = new QueueTaskViewModel(
+            Guid.NewGuid().ToString("N"),
+            Localize("Merge.QueueName", normalized.SourceStem),
+            BatchFileType.Video,
+            new[] { new QueueStepViewModel(this, "Step.Merge") },
+            this,
+            normalized);
+
+        _queue.Add(task);
+        task.AddLog(Localize("TaskLog.Source", normalized.VideoPath));
+        RefreshQueue();
+        IsQueueOpen = true;
+        ShowToast(Localize("Toast.MergeEnqueued", normalized.SourceStem));
     }
 
     /// <summary>取用于播放对轴的媒体文件：源文件本身是音视频时才返回。</summary>
@@ -1119,6 +1337,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void SelectFilter(string? filter)
     {
         Filter = filter ?? "all";
+        IsMergePage = false;
         RebuildGroups();
         RefreshSelectionCounts();
     }
@@ -2136,6 +2355,129 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    // ===== 全局水印（音视频合并任务默认套用）=====
+
+    private WatermarkSettings WatermarkConfig => _settings.Current.Watermark ??= WatermarkSettings.Default;
+
+    public IReadOnlyList<string> CornerOptions => new[]
+    {
+        Localize("Corner.TopLeft"), Localize("Corner.TopCenter"), Localize("Corner.TopRight"),
+        Localize("Corner.MiddleLeft"), Localize("Corner.Center"), Localize("Corner.MiddleRight"),
+        Localize("Corner.BottomLeft"), Localize("Corner.BottomCenter"), Localize("Corner.BottomRight")
+    };
+
+    public bool WatermarkEnabled
+    {
+        get => WatermarkConfig.Enabled;
+        set => SetWatermark(value == WatermarkEnabled,
+            config => config with { Enabled = value }, nameof(WatermarkEnabled));
+    }
+
+    public string WatermarkLogoText
+    {
+        get => WatermarkConfig.LogoPath ?? string.Empty;
+        set => SetWatermark(string.Equals(value ?? string.Empty, WatermarkLogoText, StringComparison.Ordinal),
+            config => config with { LogoPath = string.IsNullOrWhiteSpace(value) ? null : value },
+            nameof(WatermarkLogoText));
+    }
+
+    public string WatermarkText
+    {
+        get => WatermarkConfig.Text ?? string.Empty;
+        set => SetWatermark(string.Equals(value ?? string.Empty, WatermarkText, StringComparison.Ordinal),
+            config => config with { Text = string.IsNullOrWhiteSpace(value) ? null : value },
+            nameof(WatermarkText));
+    }
+
+    public string WatermarkTextColor
+    {
+        get => WatermarkConfig.TextColor;
+        set => SetWatermark(string.Equals(value, WatermarkTextColor, StringComparison.OrdinalIgnoreCase),
+            config => config with { TextColor = value }, nameof(WatermarkTextColor));
+    }
+
+    public int WatermarkLogoCornerIndex
+    {
+        get => (int)WatermarkConfig.LogoCorner;
+        set => SetWatermark(value == WatermarkLogoCornerIndex,
+            config => config with { LogoCorner = (OverlayCorner)Math.Clamp(value, 0, 8) },
+            nameof(WatermarkLogoCornerIndex));
+    }
+
+    public int WatermarkTextCornerIndex
+    {
+        get => (int)WatermarkConfig.TextCorner;
+        set => SetWatermark(value == WatermarkTextCornerIndex,
+            config => config with { TextCorner = (OverlayCorner)Math.Clamp(value, 0, 8) },
+            nameof(WatermarkTextCornerIndex));
+    }
+
+    public double WatermarkLogoScale
+    {
+        get => WatermarkConfig.LogoScalePercent;
+        set => SetWatermark(Math.Abs(value - WatermarkLogoScale) < 0.01,
+            config => config with { LogoScalePercent = (int)Math.Round(value) }, nameof(WatermarkLogoScale));
+    }
+
+    public double WatermarkLogoOpacity
+    {
+        get => WatermarkConfig.LogoOpacityPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkLogoOpacity) < 0.01,
+            config => config with { LogoOpacityPercent = (int)Math.Round(value) }, nameof(WatermarkLogoOpacity));
+    }
+
+    public double WatermarkMargin
+    {
+        get => WatermarkConfig.MarginPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkMargin) < 0.01,
+            config => config with { MarginPercent = (int)Math.Round(value) }, nameof(WatermarkMargin));
+    }
+
+    public double WatermarkTextSize
+    {
+        get => WatermarkConfig.TextSize;
+        set => SetWatermark(Math.Abs(value - WatermarkTextSize) < 0.01,
+            config => config with { TextSize = (int)Math.Round(value) }, nameof(WatermarkTextSize));
+    }
+
+    public double WatermarkTextOpacity
+    {
+        get => WatermarkConfig.TextOpacityPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkTextOpacity) < 0.01,
+            config => config with { TextOpacityPercent = (int)Math.Round(value) }, nameof(WatermarkTextOpacity));
+    }
+
+    public bool WatermarkTextBoxed
+    {
+        get => WatermarkConfig.TextBoxed;
+        set => SetWatermark(value == WatermarkTextBoxed,
+            config => config with { TextBoxed = value }, nameof(WatermarkTextBoxed));
+    }
+
+    [RelayCommand]
+    private async Task BrowseWatermarkLogoAsync()
+    {
+        var path = await _dialogs.PickImageAsync(Localize("Pref.Watermark.PickLogo")).ConfigureAwait(true);
+        if (!string.IsNullOrEmpty(path))
+        {
+            WatermarkLogoText = path;
+        }
+    }
+
+    /// <summary>水印设置写入即存盘：<paramref name="unchanged"/> 为真时不重复保存。</summary>
+    private void SetWatermark(bool unchanged, Func<WatermarkSettings, WatermarkSettings> change, string propertyName)
+    {
+        if (unchanged)
+        {
+            return;
+        }
+
+        _settings.Current.Watermark = change(WatermarkConfig).Normalized();
+        _settings.Save();
+        NotifySettingsSaved();
+        OnPropertyChanged(propertyName);
+    }
+
     // ===== 字幕样式预览（按 1920×1080 画布等比缩放到预览条）=====
 
     private const double PreviewScale = 0.4;
@@ -2479,6 +2821,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsFfmpegStatusWarn));
         OnPropertyChanged(nameof(IsFfmpegStatusIdle));
         OnPropertyChanged(nameof(IsFfmpegDetecting));
+        OnPropertyChanged(nameof(FfmpegBadgeText));
+        OnPropertyChanged(nameof(FfmpegBadgeDotBrush));
+        OnPropertyChanged(nameof(FfmpegBadgeTip));
     }
 
     /// <summary>常驻 TTS 服务的当前状态快照。</summary>
@@ -3023,6 +3368,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NotifyTtsService();
         OnPropertyChanged(nameof(ProxyStatusText));
         OnPropertyChanged(nameof(IsProxyInvalid));
+        OnPropertyChanged(nameof(FfmpegBadgeText));
+        OnPropertyChanged(nameof(GpuBadgeText));
         OnPropertyChanged(nameof(TaskLogSubtitle));
         NotifySettingsSaved();
         NotifySubtitlePreview();
@@ -3088,6 +3435,28 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         try
         {
+            // 合并任务不挂在文件列表上，直接按队列里保存的编辑态生成计划。
+            if (task.Merge is { } mergeJob)
+            {
+                var mergePlan = _mergePlanner.CreatePlan(mergeJob, _settings.Current.OutputDirectory);
+                if (trace is not null)
+                {
+                    debugPath = InitializeMergeTrace(trace, task, mergePlan);
+                }
+
+                task.AddLog(Localize("TaskLog.Source", mergePlan.SourcePath));
+                task.AddLog(Localize("TaskLog.Output", mergePlan.OutputDirectory));
+
+                await RunMediaAsync(task, mergePlan, trace, cancellationToken).ConfigureAwait(true);
+
+                if (task.Status == BatchStatus.Running)
+                {
+                    FinishTask(task);
+                }
+
+                return;
+            }
+
             var file = FindFile(task.FileId);
             var plan = file?.SourcePath is { Length: > 0 } sourcePath
                 ? _jobPlanner.CreatePlan(file.Type, sourcePath, _groupParams[file.Type], file.Overrides,
@@ -3222,6 +3591,18 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// 调试模式：把任务元信息、运行环境与参数写入日志，并返回日志落盘路径。
     /// 源文件缺失时返回 null，此时只有任务日志面板可见本次采集内容。
     /// </summary>
+    /// <summary>合并任务的调试日志路径：没有文件项，直接从计划里取输出目录。</summary>
+    private static string InitializeMergeTrace(DebugTrace trace, QueueTaskViewModel task, MediaJobPlan plan)
+    {
+        trace.Section("任务");
+        trace.Write($"名称：{task.Name}");
+        trace.Section("合并");
+        trace.Write($"视频：{plan.SourcePath}");
+        trace.Write($"输出目录：{plan.OutputDirectory}");
+        trace.Write($"输出：{plan.Steps.FirstOrDefault()?.OutputPath}");
+        return TaskDebugLog.ResolvePath(plan.OutputDirectory, plan.SourcePath);
+    }
+
     private string? InitializeTaskTrace(DebugTrace trace, QueueTaskViewModel task, BatchFileItemViewModel? file,
         MediaJobPlan? plan)
     {
@@ -4742,6 +5123,28 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsFileTabActive));
     }
 
+    partial void OnIsMergePageChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsFilePage));
+        OnPropertyChanged(nameof(ProjectTitle));
+        OnPropertyChanged(nameof(ProjectSummary));
+        OnPropertyChanged(nameof(IsAllFilter));
+        OnPropertyChanged(nameof(IsVideoFilter));
+        OnPropertyChanged(nameof(IsAudioFilter));
+        OnPropertyChanged(nameof(IsSubtitleFilter));
+    }
+
+    partial void OnMergePageChanging(MergeViewModel? oldValue, MergeViewModel? newValue)
+    {
+        if (oldValue is null || ReferenceEquals(oldValue, newValue))
+        {
+            return;
+        }
+
+        oldValue.CloseRequested -= OnMergePageCloseRequested;
+        oldValue.Dispose();
+    }
+
     partial void OnIsInspectorCollapsedChanged(bool value)
         => OnPropertyChanged(nameof(InspectorWidth));
 
@@ -4772,6 +5175,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _toastCts?.Dispose();
         _runCts?.Cancel();
         _runCts?.Dispose();
+        MergePage?.Dispose();
     }
 
     private enum FfmpegStatus

@@ -62,7 +62,14 @@
                 </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
                     <Slider Classes="param" Minimum="{Binding Minimum}" Maximum="{Binding Maximum}"
-                            Value="{Binding Value, Mode=TwoWay}" />
+                            Value="{Binding Value, Mode=TwoWay}">
+                        <!-- 紧凑行高：缩小模板的上/下留白，而不是压 Slider 的 Height（否则手柄被裁半圆） -->
+                        <Slider.Resources>
+                            <GridLength x:Key="SliderPreContentMargin">2</GridLength>
+                            <GridLength x:Key="SliderPostContentMargin">2</GridLength>
+                            <x:Double x:Key="SliderHorizontalHeight">18</x:Double>
+                        </Slider.Resources>
+                    </Slider>
                     <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Display}" FontSize="10.5"
                                Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
                 </Grid>
@@ -158,19 +165,22 @@
 
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
                     <TextBlock Text="{Binding ProjectTitle}" FontSize="12.5" FontWeight="Medium" />
-                    <TextBlock Text="{Binding ProjectSummary}" FontSize="10.5" Classes="dim2" />
+                    <TextBlock Text="{Binding ProjectSummary}" FontSize="10.5" Classes="dim2"
+                               TextTrimming="CharacterEllipsis" />
                 </StackPanel>
 
                 <TextBlock Grid.Column="4" Text="{Binding QueueStatusText}" FontSize="11" Classes="dim2"
                            VerticalAlignment="Center" Margin="0,0,10,0" />
 
-                <Button Grid.Column="5" Classes="tb-btn"
-                        Command="{Binding AddFilesCommand}" VerticalAlignment="Center">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
-                        <TextBlock Text="{DynamicResource L.Top.AddFiles}" />
-                    </StackPanel>
-                </Button>
+                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Classes="tb-btn"
+                            Command="{Binding AddFilesCommand}" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
+                            <TextBlock Text="{DynamicResource L.Top.AddFiles}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
 
                 <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="8,0,0,0">
                     <Button Classes="win-btn" Click="Minimize_Click"
@@ -264,6 +274,24 @@
                             </Button>
 
                         </StackPanel>
+
+                        <!-- 工具：不属于文件分类的独立页面 -->
+                        <TextBlock Classes="side-label" Text="{DynamicResource L.Side.Tools}" Margin="16,14,0,8" />
+                        <StackPanel Spacing="2" Margin="8,0">
+                            <Button Classes="side-btn" Classes.active="{Binding IsMergePage}"
+                                    Command="{Binding OpenMergePageCommand}"
+                                    AutomationProperties.Name="SideMerge"
+                                    ToolTip.Tip="{DynamicResource L.Merge.ToolbarTip}">
+                                <Grid ColumnDefinitions="3,18,*" ColumnSpacing="8">
+                                    <Border Width="3" Height="16" CornerRadius="0,3,3,0"
+                                            Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsMergePage}" />
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Video}" Width="12" Height="12"
+                                              VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Merge.Toolbar}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Spacing="2" Margin="8,0">
@@ -320,6 +348,16 @@
                             <PathIcon Data="{StaticResource Icon.Subtitle}" Width="13" Height="13"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
+
+                        <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,6,4,4" />
+
+                        <Button Classes="side-icon" Classes.active="{Binding IsMergePage}"
+                                Command="{Binding OpenMergePageCommand}"
+                                AutomationProperties.Name="SideIconMerge"
+                                ToolTip.Tip="{DynamicResource L.Merge.Toolbar}">
+                            <PathIcon Data="{StaticResource Icon.Video}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Spacing="2" Margin="8,0">
@@ -356,12 +394,14 @@
                 </Panel>
             </Button>
 
-            <!-- 主区 -->
-            <Grid Grid.Column="1" RowDefinitions="44,*">
+            <!-- 主区：文件列表页 / 合并页 二选一 -->
+            <Panel Grid.Column="1">
+            <Grid RowDefinitions="44,*" IsVisible="{Binding IsFilePage}">
                 <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
                     <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="12" Margin="16,0">
                         <CheckBox Grid.Column="0" Content="{DynamicResource L.Toolbar.SelectAll}" Classes="row-check"
+                                  Padding="6,0,0,0"
                                   IsChecked="{Binding IsAllChecked, Mode=TwoWay}" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                                     Margin="4,0,0,0">
@@ -369,13 +409,31 @@
                             <TextBlock Text="{Binding SelectedCount}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
                             <TextBlock Text="{DynamicResource L.Toolbar.Items}" FontSize="11.5" Classes="dim2" />
                         </StackPanel>
-                        <Button Grid.Column="3" Classes="btn sm ghost" Content="{DynamicResource L.Toolbar.ClearList}"
+                        <Button Grid.Column="3" Classes="btn sm ghost"
                                 Command="{Binding ClearFilesCommand}" VerticalAlignment="Center"
-                                AutomationProperties.Name="ClearList" />
-                        <Button Grid.Column="4" Classes="btn sm ghost" Content="{DynamicResource L.Toolbar.RemoveSelected}"
-                                Command="{Binding RemoveSelectedCommand}" VerticalAlignment="Center" />
-                        <Button Grid.Column="5" Classes="btn sm primary" Content="{DynamicResource L.Toolbar.Enqueue}"
-                                Command="{Binding EnqueueSelectedCommand}" VerticalAlignment="Center" />
+                                AutomationProperties.Name="ClearList">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <PathIcon Data="{StaticResource Icon.DismissCircle}" Width="11" Height="11"
+                                          VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Toolbar.ClearList}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="4" Classes="btn sm ghost"
+                                Command="{Binding RemoveSelectedCommand}" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <PathIcon Data="{StaticResource Icon.SubtractCircle}" Width="11" Height="11"
+                                          VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Toolbar.RemoveSelected}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="5" Classes="btn sm primary"
+                                Command="{Binding EnqueueSelectedCommand}" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <PathIcon Data="{StaticResource Icon.AddCircle}" Width="12" Height="12"
+                                          VerticalAlignment="Center" />
+                                <TextBlock Text="{DynamicResource L.Toolbar.Enqueue}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
                     </Grid>
                 </Border>
 
@@ -396,8 +454,14 @@
                                         <TextBlock Grid.Column="3" Text="{Binding DoneText}" FontSize="10.5"
                                                    Classes="dim2" VerticalAlignment="Center" />
                                         <Button Grid.Column="5" Classes="btn sm ghost"
-                                                Content="{DynamicResource L.Group.SharedParams}"
-                                                Command="{Binding OpenParamsCommand}" VerticalAlignment="Center" />
+                                                Command="{Binding OpenParamsCommand}" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.Settings}" Width="11" Height="11"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Group.SharedParams}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
                                     </Grid>
 
                                     <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0,4,8" />
@@ -406,7 +470,7 @@
                                              SelectedItem="{Binding SelectedFile, Mode=TwoWay}">
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="vm:BatchFileItemViewModel">
-                                                <Grid ColumnDefinitions="14,26,*,Auto,104,28,32" ColumnSpacing="10">
+                                                <Grid ColumnDefinitions="16,26,*,Auto,104,28,32" ColumnSpacing="10">
                                                     <CheckBox Grid.Column="0" Classes="row-check"
                                                               IsChecked="{Binding IsChecked, Mode=TwoWay}" />
                                                     <Border Grid.Column="1" Width="26" Height="26" CornerRadius="7"
@@ -473,7 +537,7 @@
                                                     <Button Grid.Column="6" Classes="mini-btn"
                                                             Command="{Binding EnqueueCommand}"
                                                             ToolTip.Tip="{DynamicResource L.Toolbar.Enqueue}">
-                                                        <PathIcon Data="{StaticResource Icon.Add}" Width="10" Height="10" />
+                                                        <PathIcon Data="{StaticResource Icon.AddCircle}" Width="11" Height="11" />
                                                     </Button>
                                                 </Grid>
                                             </DataTemplate>
@@ -497,8 +561,14 @@
                 </StackPanel>
             </Grid>
 
+                <Panel IsVisible="{Binding IsMergePage}">
+                    <views:MergeView DataContext="{Binding MergePage}" />
+                </Panel>
+            </Panel>
+
             <!-- 参数面板 -->
             <Border Grid.Column="2" Classes="inspector" Width="{Binding InspectorWidth}"
+                    IsVisible="{Binding IsFilePage}"
                     Background="{DynamicResource PanelBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" ClipToBounds="True">
                 <Grid>
@@ -701,8 +771,24 @@
                                Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                 </StackPanel>
                 <Border Grid.Column="3" Width="1" Height="16" Background="{DynamicResource BorderBrush}" Margin="14,0" />
-                <TextBlock Grid.Column="4" Classes="mono" Text="ffmpeg 6.1 · CUDA 12.4" FontSize="10.5"
-                           Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                <!-- 真实环境信息：显卡型号（+驱动版本）与 ffmpeg 版本，启动后台探测 -->
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                ToolTip.Tip="{Binding GpuBadgeTip}">
+                        <Ellipse Width="6" Height="6" Fill="{Binding GpuBadgeDotBrush}" VerticalAlignment="Center" />
+                        <TextBlock Classes="mono" Text="{Binding GpuBadgeText}" FontSize="10.5"
+                                   MaxWidth="240" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Border Width="1" Height="12" Background="{DynamicResource BorderBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                ToolTip.Tip="{Binding FfmpegBadgeTip}">
+                        <Ellipse Width="6" Height="6" Fill="{Binding FfmpegBadgeDotBrush}" VerticalAlignment="Center" />
+                        <TextBlock Classes="mono" Text="{Binding FfmpegBadgeText}" FontSize="10.5"
+                                   MaxWidth="160" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -795,7 +881,7 @@
                                         <Border Classes="q-row" Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
                                                 Classes.dragging="{Binding IsDragging}" Classes.drop-target="{Binding IsDropTarget}">
                                             <Panel>
-                                                <Grid ColumnDefinitions="22,20,*,110,74,26,30" ColumnSpacing="9">
+                                                <Grid ColumnDefinitions="22,20,*,110,74,26,26,30" ColumnSpacing="9">
                                                     <Border Classes="q-handle"
                                                             AutomationProperties.Name="{DynamicResource L.Queue.DragHandle}"
                                                             ToolTip.Tip="{DynamicResource L.Queue.DragHandle}"
@@ -838,6 +924,14 @@
                                                         <PathIcon Data="{StaticResource Icon.Logs}" Width="10" Height="10" />
                                                     </Button>
                                                     <Button Grid.Column="6" Classes="mini-btn"
+                                                            Command="{Binding EditMergeCommand}"
+                                                            IsVisible="{Binding CanEditMerge}"
+                                                            HorizontalAlignment="Right" VerticalAlignment="Center"
+                                                            AutomationProperties.Name="{DynamicResource L.Merge.EditFromQueue}"
+                                                            ToolTip.Tip="{DynamicResource L.Merge.EditFromQueue}">
+                                                        <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="10" Height="10" />
+                                                    </Button>
+                                                    <Button Grid.Column="7" Classes="mini-btn"
                                                             Command="{Binding RemoveTaskCommand}"
                                                             IsEnabled="{Binding CanRemove}"
                                                             HorizontalAlignment="Right" VerticalAlignment="Center"
@@ -988,6 +1082,104 @@
                             <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
                             <Panel Margin="20,12,20,18">
                                 <StackPanel Spacing="10" IsVisible="{Binding IsGeneralTabActive}">
+                                    <!-- 全局水印：音视频合并任务默认套用 -->
+                                    <Border Classes="pref-card">
+                                        <StackPanel Spacing="11">
+                                            <StackPanel Spacing="5">
+                                                <TextBlock Classes="pref-title"
+                                                           Text="{DynamicResource L.Pref.Watermark.Title}" />
+                                                <TextBlock Classes="pref-desc"
+                                                           Text="{DynamicResource L.Pref.Watermark.Hint}" />
+                                                <CheckBox Content="{DynamicResource L.Pref.Watermark.Enable}"
+                                                          IsChecked="{Binding WatermarkEnabled, Mode=TwoWay}" />
+                                            </StackPanel>
+
+                                            <Border Classes="pref-sep" />
+
+                                            <StackPanel Spacing="5">
+                                                <TextBlock Classes="pref-title"
+                                                           Text="{DynamicResource L.Pref.Watermark.Logo}" />
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <TextBox Text="{Binding WatermarkLogoText, Mode=TwoWay}"
+                                                             PlaceholderText="{DynamicResource L.Pref.Watermark.LogoPlaceholder}"
+                                                             AutomationProperties.Name="WatermarkLogoPath" />
+                                                    <Button Grid.Column="1" Classes="btn sm"
+                                                            Content="{DynamicResource L.Pref.Video.Browse}"
+                                                            Command="{Binding BrowseWatermarkLogoCommand}" />
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                                    <StackPanel>
+                                                        <TextBlock Classes="pref-desc"
+                                                                   Text="{DynamicResource L.Pref.Watermark.Position}" />
+                                                        <ComboBox ItemsSource="{Binding CornerOptions}"
+                                                                  SelectedIndex="{Binding WatermarkLogoCornerIndex, Mode=TwoWay}"
+                                                                  HorizontalAlignment="Stretch" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Classes="pref-desc"
+                                                                   Text="{DynamicResource L.Pref.Watermark.Scale}" />
+                                                        <Slider Minimum="2" Maximum="60"
+                                                                Value="{Binding WatermarkLogoScale, Mode=TwoWay}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Classes="pref-desc"
+                                                                   Text="{DynamicResource L.Pref.Watermark.Opacity}" />
+                                                        <Slider Minimum="0" Maximum="100"
+                                                                Value="{Binding WatermarkLogoOpacity, Mode=TwoWay}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+
+                                            <Border Classes="pref-sep" />
+
+                                            <StackPanel Spacing="5">
+                                                <TextBlock Classes="pref-title"
+                                                           Text="{DynamicResource L.Pref.Watermark.Text}" />
+                                                <TextBox Text="{Binding WatermarkText, Mode=TwoWay}"
+                                                         PlaceholderText="{DynamicResource L.Pref.Watermark.TextPlaceholder}"
+                                                         AutomationProperties.Name="WatermarkText" />
+                                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+                                                    <StackPanel>
+                                                        <TextBlock Classes="pref-desc"
+                                                                   Text="{DynamicResource L.Pref.Watermark.Position}" />
+                                                        <ComboBox ItemsSource="{Binding CornerOptions}"
+                                                                  SelectedIndex="{Binding WatermarkTextCornerIndex, Mode=TwoWay}"
+                                                                  HorizontalAlignment="Stretch" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Classes="pref-desc"
+                                                                   Text="{DynamicResource L.Pref.Watermark.FontSize}" />
+                                                        <Slider Minimum="8" Maximum="96"
+                                                                Value="{Binding WatermarkTextSize, Mode=TwoWay}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Classes="pref-desc"
+                                                                   Text="{DynamicResource L.Pref.Watermark.Opacity}" />
+                                                        <Slider Minimum="0" Maximum="100"
+                                                                Value="{Binding WatermarkTextOpacity, Mode=TwoWay}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                                    <StackPanel>
+                                                        <TextBlock Classes="pref-desc"
+                                                                   Text="{DynamicResource L.Pref.Watermark.Color}" />
+                                                        <TextBox Text="{Binding WatermarkTextColor, Mode=TwoWay}"
+                                                                 AutomationProperties.Name="WatermarkColor" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Classes="pref-desc"
+                                                                   Text="{DynamicResource L.Pref.Watermark.Margin}" />
+                                                        <Slider Minimum="0" Maximum="20" Width="120"
+                                                                Value="{Binding WatermarkMargin, Mode=TwoWay}" />
+                                                    </StackPanel>
+                                                    <CheckBox Grid.Column="2" VerticalAlignment="Bottom"
+                                                              Content="{DynamicResource L.Pref.Watermark.Boxed}"
+                                                              IsChecked="{Binding WatermarkTextBoxed, Mode=TwoWay}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
                                     <!-- 文件位置：模型目录 + 输出目录 -->
                                     <Border Classes="pref-card" IsVisible="{Binding ShowLocationsBlock}">
                                         <StackPanel Spacing="11">
@@ -1221,7 +1413,13 @@
                                                         <Slider Classes="param" Minimum="24" Maximum="96"
                                                                 TickFrequency="1" IsSnapToTickEnabled="True"
                                                                 Value="{Binding SubtitleFontSize, Mode=TwoWay}"
-                                                                AutomationProperties.Name="SubtitleStyleFontSize" />
+                                                                AutomationProperties.Name="SubtitleStyleFontSize">
+                                                            <Slider.Resources>
+                                                                <GridLength x:Key="SliderPreContentMargin">2</GridLength>
+                                                                <GridLength x:Key="SliderPostContentMargin">2</GridLength>
+                                                                <x:Double x:Key="SliderHorizontalHeight">18</x:Double>
+                                                            </Slider.Resources>
+                                                        </Slider>
                                                         <TextBox Grid.Column="1" Classes="pref-num"
                                                                  Text="{Binding SubtitleFontSize, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                                  AutomationProperties.Name="SubtitleStyleFontSizeInput" />

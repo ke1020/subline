@@ -1,0 +1,140 @@
+namespace Subline.Core;
+
+public enum MergeAudioMode
+{
+    /// <summary>保留源视频的音轨。</summary>
+    Keep,
+
+    /// <summary>用附加音轨替换源音轨。</summary>
+    Replace,
+
+    /// <summary>附加音轨与源音轨混音。</summary>
+    Mix
+}
+
+public enum MergeSubtitleMode
+{
+    /// <summary>不处理字幕。</summary>
+    None,
+
+    /// <summary>作为可开关的软字幕轨内嵌。</summary>
+    Embed,
+
+    /// <summary>烧录进画面（硬字幕）。</summary>
+    Burn
+}
+
+/// <summary>九宫格定位，水印 Logo 与文字共用。</summary>
+public enum OverlayCorner
+{
+    TopLeft,
+    TopCenter,
+    TopRight,
+    MiddleLeft,
+    Center,
+    MiddleRight,
+    BottomLeft,
+    BottomCenter,
+    BottomRight
+}
+
+/// <summary>
+/// 全局水印设置：在首选项里统一配置，合并任务默认套用，单个任务可选择不使用。
+/// 可序列化进 <c>settings.json</c>（只用简单属性）。
+/// </summary>
+public sealed record WatermarkSettings(
+    bool Enabled = false,
+    string? LogoPath = null,
+    OverlayCorner LogoCorner = OverlayCorner.TopRight,
+    int LogoScalePercent = 15,
+    int LogoOpacityPercent = 85,
+    int MarginPercent = 3,
+    string? Text = null,
+    OverlayCorner TextCorner = OverlayCorner.BottomLeft,
+    int TextSize = 28,
+    string TextColor = "#FFFFFF",
+    int TextOpacityPercent = 80,
+    bool TextBoxed = true)
+{
+    public bool HasLogo => Enabled && !string.IsNullOrWhiteSpace(LogoPath);
+
+    public bool HasText => Enabled && !string.IsNullOrWhiteSpace(Text);
+
+    public static WatermarkSettings Default { get; } = new();
+
+    /// <summary>把越界的数值收敛回可用区间，避免首选项里手改出非法值。</summary>
+    public WatermarkSettings Normalized() => this with
+    {
+        LogoScalePercent = Math.Clamp(LogoScalePercent, 2, 80),
+        LogoOpacityPercent = Math.Clamp(LogoOpacityPercent, 0, 100),
+        MarginPercent = Math.Clamp(MarginPercent, 0, 30),
+        TextSize = Math.Clamp(TextSize, 8, 160),
+        TextOpacityPercent = Math.Clamp(TextOpacityPercent, 0, 100)
+    };
+}
+
+/// <summary>一次「音视频合并」任务的编辑态：入队后原样保存，便于从队列恢复编辑。</summary>
+public sealed record MergeJob(
+    string VideoPath,
+    string? AudioPath,
+    MergeAudioMode AudioMode,
+    int SourceVolumePercent,
+    int AddedVolumePercent,
+    bool LoopAudio,
+    MergeSubtitleMode SubtitleMode,
+    string? SubtitlePath,
+    WatermarkSettings Watermark,
+    string ContainerExtension,
+    VideoEncoderKind Encoder,
+    int QualityCrf)
+{
+    /// <summary>是否真的有附加音轨参与（选了替换/混音且路径有效）。</summary>
+    public bool HasAudioTrack => AudioMode != MergeAudioMode.Keep
+        && !string.IsNullOrWhiteSpace(AudioPath);
+
+    public bool BurnsSubtitles => SubtitleMode == MergeSubtitleMode.Burn
+        && !string.IsNullOrWhiteSpace(SubtitlePath);
+
+    public bool EmbedsSubtitles => SubtitleMode == MergeSubtitleMode.Embed
+        && !string.IsNullOrWhiteSpace(SubtitlePath);
+
+    /// <summary>是否需要重编码（有滤镜或烧录字幕时不能直接 copy 视频流）。</summary>
+    public bool NeedsFilters => BurnsSubtitles || Watermark.HasLogo || Watermark.HasText;
+
+    public string SourceStem => Path.GetFileNameWithoutExtension(VideoPath);
+
+    /// <summary>输出文件名：<c>{stem}_merge.{ext}</c>。</summary>
+    public string OutputFileName => $"{SourceStem}_merge.{ContainerExtension}";
+
+    /// <summary>随容器收敛音轨编码与字幕轨处理，避免 WebM/AVI 拿到 AAC + mov_text。</summary>
+    public MergeJob Normalized()
+    {
+        var (extension, encoder) = VideoContainerRules.Normalize(ContainerExtension, Encoder);
+
+        // AVI / MXF 放不下通用字幕轨：能烧录就改烧录，否则直接丢弃字幕。
+        var subtitleMode = SubtitleMode;
+        if (subtitleMode == MergeSubtitleMode.Embed && extension is "avi" or "mxf")
+        {
+            subtitleMode = string.IsNullOrWhiteSpace(SubtitlePath) ? MergeSubtitleMode.None : MergeSubtitleMode.Burn;
+        }
+
+        return this with
+        {
+            SubtitleMode = subtitleMode,
+            ContainerExtension = extension,
+            Encoder = encoder,
+            QualityCrf = Math.Clamp(QualityCrf, 0, 51),
+            SourceVolumePercent = Math.Clamp(SourceVolumePercent, 0, 200),
+            AddedVolumePercent = Math.Clamp(AddedVolumePercent, 0, 200),
+            Watermark = Watermark.Normalized()
+        };
+    }
+}
+
+/// <summary>交给 ffmpeg 构建器的合并参数：携带源视频尺寸，用于按百分比换算 Logo 像素宽度。</summary>
+public sealed record MergeRenderSettings(MergeJob Job, int VideoWidth, int VideoHeight)
+{
+    public static MergeRenderSettings Create(MergeJob job) => new(job, 0, 0);
+
+    public bool NeedsVideoSize => Job.Watermark.HasLogo && (VideoWidth <= 0 || VideoHeight <= 0);
+}

@@ -90,7 +90,8 @@ public sealed partial class QueueTaskViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusLabel), nameof(StatusBrush), nameof(IsRunning), nameof(IsDone),
-        nameof(IsPending), nameof(IsFailed), nameof(IsStale), nameof(CanDrag), nameof(CanRemove))]
+        nameof(IsPending), nameof(IsFailed), nameof(IsStale), nameof(CanDrag), nameof(CanRemove),
+        nameof(CanEditMerge))]
     private BatchStatus _status;
 
     [ObservableProperty]
@@ -112,19 +113,27 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     private bool _isDropAfter;
 
     public QueueTaskViewModel(string fileId, string name, BatchFileType type,
-        IEnumerable<QueueStepViewModel> steps, MainViewModel owner)
+        IEnumerable<QueueStepViewModel> steps, MainViewModel owner, MergeJob? merge = null)
     {
         _owner = owner;
         FileId = fileId;
         Name = name;
         Type = type;
         Steps = new ObservableCollection<QueueStepViewModel>(steps);
+        Merge = merge;
     }
 
     public string FileId { get; }
     public string Name { get; }
     public BatchFileType Type { get; }
     public ObservableCollection<QueueStepViewModel> Steps { get; }
+
+    /// <summary>合并任务的编辑态；普通文件任务为 <c>null</c>。</summary>
+    public MergeJob? Merge { get; }
+
+    public bool IsMerge => Merge is not null;
+
+    public bool CanEditMerge => IsMerge && Status != BatchStatus.Running;
 
     public ObservableCollection<TaskLogEntryViewModel> Logs { get; } = new();
 
@@ -181,6 +190,10 @@ public sealed partial class QueueTaskViewModel : ObservableObject
 
     [RelayCommand]
     private void ShowLog() => _owner.OpenTaskLog(this);
+
+    /// <summary>从队列恢复编辑：重新打开合并窗口并带入该任务的参数。</summary>
+    [RelayCommand]
+    private void EditMerge() => _owner.EditMergeTask(this);
 
     public IBrush AccentBrush => FileVisuals.Accent(Type);
     public IBrush StatusBrush => FileVisuals.Status(Status);

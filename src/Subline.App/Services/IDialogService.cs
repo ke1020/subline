@@ -15,5 +15,11 @@ public interface IDialogService
     /// <summary>选择单个音视频文件（不含字幕过滤）。用户取消时返回 <c>null</c>。</summary>
     Task<string?> PickMediaAsync(string title, CancellationToken cancellationToken = default);
 
+    /// <summary>选择单个图片文件（水印 Logo）。用户取消时返回 <c>null</c>。</summary>
+    Task<string?> PickImageAsync(string title, CancellationToken cancellationToken = default);
+
+    /// <summary>选择单个字幕文件（srt/ass/ssa/vtt）。用户取消时返回 <c>null</c>。</summary>
+    Task<string?> PickSubtitleAsync(string title, CancellationToken cancellationToken = default);
+
     Task<string?> PickFolderAsync(string title, CancellationToken cancellationToken = default);
 }

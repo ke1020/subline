@@ -1,0 +1,262 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Subline.ViewModels"
+             xmlns:ctl="using:Subline.Controls"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             mc:Ignorable="d"
+             x:Class="Subline.Views.MergeView"
+             x:DataType="vm:MergeViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="14,12" />
+        </Style>
+
+        <Style Selector="TextBlock.label">
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+
+        <Style Selector="TextBlock.card-title">
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,10" />
+        </Style>
+
+        <Style Selector="TextBlock.pct">
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="Width" Value="38" />
+            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Border.stage">
+            <Setter Property="Background" Value="#05070B" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto" Margin="16,14" RowSpacing="12">
+
+        <!-- 标题在窗口标题栏里，正文只留一句说明 -->
+        <TextBlock Grid.Row="0" Text="{DynamicResource L.Merge.Subtitle}" FontSize="11.5"
+                   Classes="dim2" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
+
+        <!-- 左：素材 → 字幕 → 输出；右：水印预览（随窗口高度伸缩） -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,360" ColumnSpacing="14">
+
+            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="12">
+
+                    <!-- 输入 -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="{DynamicResource L.Merge.SectionInput}" Classes="card-title" />
+
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource L.Merge.Video}" Classes="label" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <TextBox Classes="param" Text="{Binding VideoPath, Mode=TwoWay}" />
+                                    <Button Grid.Column="1" Classes="btn sm"
+                                            Command="{Binding BrowseVideoCommand}"
+                                            ToolTip.Tip="{DynamicResource L.Merge.Browse}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="11" Height="11"
+                                                      VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.Merge.Browse}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource L.Merge.Audio}" Classes="label" />
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <TextBox Classes="param" Text="{Binding AudioPath, Mode=TwoWay}"
+                                             IsEnabled="{Binding IsAudioPathEnabled}" />
+                                    <Button Grid.Column="1" Classes="btn sm"
+                                            Command="{Binding BrowseAudioCommand}"
+                                            ToolTip.Tip="{DynamicResource L.Merge.Browse}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="11" Height="11"
+                                                      VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.Merge.Browse}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </StackPanel>
+
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource L.Merge.AudioMode}" Classes="label" />
+                                    <ComboBox Classes="param" HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding AudioModeLabels}"
+                                              SelectedIndex="{Binding AudioModeIndex, Mode=TwoWay}" />
+                                </StackPanel>
+                                <CheckBox Grid.Column="1" VerticalAlignment="Bottom" Margin="0,0,0,4"
+                                          Content="{DynamicResource L.Merge.LoopAudio}"
+                                          IsChecked="{Binding LoopAudio, Mode=TwoWay}" />
+                            </Grid>
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource L.Merge.SourceVolume}" Classes="label" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <Slider Minimum="0" Maximum="200" TickFrequency="5"
+                                                Value="{Binding SourceVolume, Mode=TwoWay}" />
+                                        <TextBlock Grid.Column="1" Classes="pct" Text="{Binding SourceVolumeText}" />
+                                    </Grid>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{DynamicResource L.Merge.AddedVolume}" Classes="label" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <Slider Minimum="0" Maximum="200" TickFrequency="5"
+                                                Value="{Binding AddedVolume, Mode=TwoWay}"
+                                                IsEnabled="{Binding IsAudioPathEnabled}" />
+                                        <TextBlock Grid.Column="1" Classes="pct" Text="{Binding AddedVolumeText}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 字幕 -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="{DynamicResource L.Merge.SectionSubtitle}" Classes="card-title" />
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource L.Merge.SubtitleMode}" Classes="label" />
+                                    <ComboBox Classes="param" HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding SubtitleModeLabels}"
+                                              SelectedIndex="{Binding SubtitleModeIndex, Mode=TwoWay}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{DynamicResource L.Merge.SubtitleFile}" Classes="label" />
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <TextBox Classes="param" Text="{Binding SubtitlePath, Mode=TwoWay}"
+                                                 IsEnabled="{Binding IsSubtitlePathEnabled}" />
+                                        <Button Grid.Column="1" Classes="btn sm"
+                                                Command="{Binding BrowseSubtitleCommand}"
+                                                ToolTip.Tip="{DynamicResource L.Merge.Browse}">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="11" Height="11"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Merge.Browse}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 输出 -->
+                    <Border Classes="card">
+                        <StackPanel Spacing="10">
+                            <TextBlock Text="{DynamicResource L.Merge.SectionOutput}" Classes="card-title" />
+
+                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                <StackPanel>
+                                    <TextBlock Text="{DynamicResource L.Param.OutputFormat}" Classes="label" />
+                                    <ComboBox Classes="param" HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding ContainerLabels}"
+                                              SelectedIndex="{Binding ContainerIndex, Mode=TwoWay}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{DynamicResource L.Param.VideoCodec}" Classes="label" />
+                                    <ComboBox Classes="param" HorizontalAlignment="Stretch"
+                                              ItemsSource="{Binding EncoderLabels}"
+                                              SelectedIndex="{Binding EncoderIndex, Mode=TwoWay}" />
+                                </StackPanel>
+                            </Grid>
+
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource L.Param.Quality}" Classes="label" />
+                                <ComboBox Classes="param" HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding QualityLabels}"
+                                          SelectedIndex="{Binding QualityIndex, Mode=TwoWay}" />
+                            </StackPanel>
+
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource L.Merge.OutputPath}" Classes="label" />
+                                <TextBlock Text="{Binding OutputPathPreview}" FontSize="11"
+                                           Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- 水印预览：高度随内容走，不随右栏剩余空间拉伸 -->
+            <Border Grid.Column="1" Classes="card" VerticalAlignment="Top">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
+                    <TextBlock Grid.Row="0" Text="{DynamicResource L.Merge.Preview}" Classes="card-title"
+                               Margin="0" />
+
+                    <ctl:AspectRatioDecorator Grid.Row="1" Ratio="1.7777778">
+                        <Border Classes="stage">
+                            <Grid RowDefinitions="*,*,*" ColumnDefinitions="*,*,*">
+                                <TextBlock Grid.Row="{Binding TextRow}" Grid.Column="{Binding TextColumn}"
+                                           Text="{Binding PreviewText}"
+                                           IsVisible="{Binding HasPreviewText}"
+                                           Foreground="{Binding PreviewTextBrush}"
+                                           FontSize="{Binding PreviewFontSize}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                           Margin="14" TextWrapping="Wrap" MaxWidth="220" />
+                                <Image Grid.Row="{Binding LogoRow}" Grid.Column="{Binding LogoColumn}"
+                                       Source="{Binding PreviewLogo}"
+                                       IsVisible="{Binding HasPreviewLogo}"
+                                       Width="{Binding LogoWidth}" Stretch="Uniform"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Margin="10" />
+                            </Grid>
+                        </Border>
+                    </ctl:AspectRatioDecorator>
+
+                    <CheckBox Grid.Row="2" Content="{DynamicResource L.Merge.UseWatermark}"
+                              IsChecked="{Binding UseWatermark, Mode=TwoWay}" />
+                    <TextBlock Grid.Row="3" Text="{Binding WatermarkSummary}" FontSize="11.5"
+                               Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="4" Text="{DynamicResource L.Merge.WatermarkHint}" FontSize="11"
+                               Foreground="{DynamicResource Dim2Brush}" TextWrapping="Wrap" />
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- 底部：状态 + 操作 -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBlock Text="{Binding Status}" VerticalAlignment="Center" FontSize="11.5"
+                       Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                <Button Classes="btn sm" Command="{Binding CloseCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.DismissCircle}" Width="11" Height="11"
+                                  VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Merge.Cancel}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="btn sm primary" Command="{Binding EnqueueCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.AddCircle}" Width="12" Height="12"
+                                  VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Merge.Enqueue}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</UserControl>

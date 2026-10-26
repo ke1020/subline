@@ -117,6 +117,66 @@ public sealed class FileDialogService : IDialogService
         return files[0].TryGetLocalPath();
     }
 
+    public async Task<string?> PickImageAsync(string title, CancellationToken cancellationToken = default)
+    {
+        var topLevel = ResolveTopLevel();
+        if (topLevel?.StorageProvider is not { CanOpen: true } storage)
+        {
+            return null;
+        }
+
+        var options = new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType(_localizer["Picker.ImageFiles"])
+                {
+                    Patterns = new List<string> { "*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp" }
+                }
+            }
+        };
+
+        var files = await storage.OpenFilePickerAsync(options).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested || files.Count == 0)
+        {
+            return null;
+        }
+
+        return files[0].TryGetLocalPath();
+    }
+
+    public async Task<string?> PickSubtitleAsync(string title, CancellationToken cancellationToken = default)
+    {
+        var topLevel = ResolveTopLevel();
+        if (topLevel?.StorageProvider is not { CanOpen: true } storage)
+        {
+            return null;
+        }
+
+        var options = new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = new[]
+            {
+                new FilePickerFileType(_localizer["Picker.SubtitleFiles"])
+                {
+                    Patterns = new List<string> { "*.srt", "*.ass", "*.ssa", "*.vtt" }
+                }
+            }
+        };
+
+        var files = await storage.OpenFilePickerAsync(options).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested || files.Count == 0)
+        {
+            return null;
+        }
+
+        return files[0].TryGetLocalPath();
+    }
+
     public async Task<string?> PickSaveFileAsync(
         string title,
         string suggestedFileName,

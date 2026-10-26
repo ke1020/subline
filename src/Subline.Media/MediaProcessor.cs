@@ -101,6 +101,24 @@ public sealed class MediaProcessor : IMediaProcessor
 
             TraceStep(trace, index + 1, plan.Steps.Count, step);
 
+            // 合并步骤要用源视频宽度换算 Logo 的百分比宽度。
+            if (step.Merge is { NeedsVideoSize: true } mergeInfo)
+            {
+                var probeInfo = await _probe.ProbeAsync(plan.SourcePath, cancellationToken).ConfigureAwait(false);
+                if (probeInfo is { Width: > 0, Height: > 0 })
+                {
+                    step = step with
+                    {
+                        Merge = mergeInfo with
+                        {
+                            VideoWidth = probeInfo.Width.Value,
+                            VideoHeight = probeInfo.Height.Value
+                        }
+                    };
+                    trace?.Write($"合并基准尺寸：{probeInfo.Width}×{probeInfo.Height}");
+                }
+            }
+
             IReadOnlyList<string> arguments;
             try
             {

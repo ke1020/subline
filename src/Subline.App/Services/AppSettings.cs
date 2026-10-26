@@ -33,6 +33,9 @@ public sealed class AppSettings
     /// <summary>字幕样式默认值（字体、字号、颜色、描边、位置）；为空表示使用内置默认样式。</summary>
     public SubtitleStyle? SubtitleStyle { get; set; }
 
+    /// <summary>全局水印设置（Logo / 文字 / 位置 / 透明度），音视频合并任务默认套用。</summary>
+    public WatermarkSettings? Watermark { get; set; }
+
     public string? PreferencesTab { get; set; }
 
     /// <summary>
