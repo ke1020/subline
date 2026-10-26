@@ -163,6 +163,15 @@ public static class FFmpegArgumentBuilder
         var hardware = encoder is "h264_nvenc" or "hevc_nvenc";
         var software265 = encoder == "libx265";
         var software264 = encoder == "libx264";
+        var vp9 = encoder is "libvpx-vp9" or "libvpx";
+        var av1 = encoder is "libsvtav1" or "libaom-av1";
+
+        // VP9 / AV1 / MPEG-4 的量化与速度参数跟 x264 完全不同，单独走一套。
+        if (vp9 || av1 || encoder == "mpeg4")
+        {
+            AppendOpenCodecRateControl(args, encoder, video, vp9, encoder == "mpeg4");
+            return;
+        }
 
         if (video.IsProRes || video.IsDnxHr || encoder == "ffv1")
         {
@@ -205,25 +214,8 @@ public static class FFmpegArgumentBuilder
         if (video.RateControl is VideoRateControl.Vbr or VideoRateControl.Cbr
             && (video.TargetBitrateKbps is not null || video.MaxBitrateKbps is not null))
         {
-            var target = video.TargetBitrateKbps ?? video.MaxBitrateKbps!.Value;
-            var max = video.RateControl == VideoRateControl.Cbr
-                ? target
-                : video.MaxBitrateKbps ?? (int)Math.Round(target * 1.5);
-            var buffer = video.BufferSizeKbps ?? max * 2;
-
-            args.Add("-b:v");
-            args.Add($"{target}k");
-
-            if (video.RateControl == VideoRateControl.Cbr)
-            {
-                args.Add("-minrate");
-                args.Add($"{target}k");
-            }
-
-            args.Add("-maxrate");
-            args.Add($"{max}k");
-            args.Add("-bufsize");
-            args.Add($"{buffer}k");
+            var (_, max, buffer) = BitrateWindow(video);
+            AppendBitrateWindow(args, video);
 
             if (hardware)
             {
@@ -274,9 +266,134 @@ public static class FFmpegArgumentBuilder
         args.Add("medium");
     }
 
+    /// <summary>
+    /// VP9 / AV1 / MPEG-4 的码率控制：这三者的质量刻度与 x264 的 CRF 不一样，
+    /// 需要把界面上的「高/均衡/小体积」换算成各自的量化参数。
+    /// </summary>
+    private static void AppendOpenCodecRateControl(List<string> args, string encoder,
+        VideoTranscodeSettings video, bool vp9, bool mpeg4)
+    {
+        var hasBitrate = video.TargetBitrateKbps is not null || video.MaxBitrateKbps is not null;
+
+        if (mpeg4)
+        {
+            if (hasBitrate)
+            {
+                AppendBitrateWindow(args, video);
+            }
+            else
+            {
+                // x264 的 CRF 18 / 23 / 28 大致对应 MPEG-4 的 qscale 3 / 4 / 5。
+                var qscale = Math.Clamp((int)Math.Round(video.QualityCrf / 6d), 1, 31);
+                args.Add("-qscale:v");
+                args.Add(qscale.ToString(CultureInfo.InvariantCulture));
+            }
+
+            return;
+        }
+
+        if (video.RateControl == VideoRateControl.Lossless)
+        {
+            if (vp9)
+            {
+                args.Add("-lossless");
+                args.Add("1");
+            }
+            else
+            {
+                args.Add("-crf");
+                args.Add("0");
+                args.Add("-b:v");
+                args.Add("0");
+            }
+
+            AppendOpenCodecSpeed(args, encoder, vp9);
+            return;
+        }
+
+        if (video.RateControl is VideoRateControl.Vbr or VideoRateControl.Cbr && hasBitrate)
+        {
+            AppendBitrateWindow(args, video);
+            AppendOpenCodecSpeed(args, encoder, vp9);
+            return;
+        }
+
+        // CRF 模式：VP9 / AV1 是 0–63 量程，x264 的 18 / 23 / 28 约等于 27 / 32 / 37。
+        args.Add("-crf");
+        args.Add(Math.Clamp(video.QualityCrf + 9, 0, 63).ToString(CultureInfo.InvariantCulture));
+        args.Add("-b:v");
+        args.Add("0");
+        AppendOpenCodecSpeed(args, encoder, vp9);
+    }
+
+    /// <summary>VP9 / AV1 的速度档位：软件编码很慢，默认给一个偏快的平衡档。</summary>
+    private static void AppendOpenCodecSpeed(List<string> args, string encoder, bool vp9)
+    {
+        if (vp9)
+        {
+            args.Add("-row-mt");
+            args.Add("1");
+            args.Add("-deadline");
+            args.Add("good");
+            args.Add("-cpu-used");
+            args.Add("2");
+            return;
+        }
+
+        if (encoder == "libsvtav1")
+        {
+            args.Add("-preset");
+            args.Add("8");
+            return;
+        }
+
+        if (encoder == "libaom-av1")
+        {
+            args.Add("-cpu-used");
+            args.Add("6");
+            args.Add("-row-mt");
+            args.Add("1");
+        }
+    }
+
+    private static (int Target, int Max, int Buffer) BitrateWindow(VideoTranscodeSettings video)
+    {
+        var target = video.TargetBitrateKbps ?? video.MaxBitrateKbps!.Value;
+        var max = video.RateControl == VideoRateControl.Cbr
+            ? target
+            : video.MaxBitrateKbps ?? (int)Math.Round(target * 1.5);
+        var buffer = video.BufferSizeKbps ?? max * 2;
+        return (target, max, buffer);
+    }
+
+    private static void AppendBitrateWindow(List<string> args, VideoTranscodeSettings video)
+    {
+        var (target, max, buffer) = BitrateWindow(video);
+
+        args.Add("-b:v");
+        args.Add($"{target}k");
+
+        if (video.RateControl == VideoRateControl.Cbr)
+        {
+            args.Add("-minrate");
+            args.Add($"{target}k");
+        }
+
+        args.Add("-maxrate");
+        args.Add($"{max}k");
+        args.Add("-bufsize");
+        args.Add($"{buffer}k");
+    }
+
     private static void AppendProfile(List<string> args, string encoder, VideoTranscodeSettings video,
         List<string> x265Params)
     {
+        // VP9 / AV1 / MPEG-4 不使用 x264/x265 那套 profile / level 取值。
+        if (encoder is "libvpx-vp9" or "libvpx" or "libsvtav1" or "libaom-av1" or "mpeg4")
+        {
+            return;
+        }
+
         if (video.IsProRes)
         {
             args.Add("-profile:v");
@@ -339,8 +456,10 @@ public static class FFmpegArgumentBuilder
         {
             return;
         }
-        else if (encoder is "libx264" or "libx265" && pixelFormat is null)
+        else if (pixelFormat is null && encoder is "libx264" or "libx265" or "libvpx-vp9" or "libvpx"
+                     or "libsvtav1" or "libaom-av1" or "mpeg4")
         {
+            // 这些编码器 + 常见播放器的最稳组合是 8bit 4:2:0。
             pixelFormat = "yuv420p";
         }
 
@@ -459,13 +578,15 @@ public static class FFmpegArgumentBuilder
             VideoAudioCodec.Ac3 => "ac3",
             VideoAudioCodec.Pcm16 => "pcm_s16le",
             VideoAudioCodec.Pcm24 => "pcm_s24le",
-            _ => video.ContainerExtension == "mxf" ? "pcm_s24le" : "aac"
+            VideoAudioCodec.Opus => "libopus",
+            VideoAudioCodec.Mp3 => "libmp3lame",
+            _ => DefaultAudioCodec(video.ContainerExtension)
         };
 
         args.Add("-c:a");
         args.Add(codec);
 
-        if (codec is "aac" or "ac3")
+        if (codec is "aac" or "ac3" or "libopus" or "libmp3lame")
         {
             args.Add("-b:a");
             args.Add($"{audio.BitrateKbps}k");
@@ -480,15 +601,29 @@ public static class FFmpegArgumentBuilder
 
     private static void AppendSubtitleTracks(List<string> args, VideoTranscodeSettings video)
     {
-        if (video.Subtitles == SubtitleTrackMode.Remove || video.ContainerExtension == "mxf")
+        // AVI / MXF 没有通用的文本字幕轨，WebM 只接受 WebVTT。
+        if (video.Subtitles == SubtitleTrackMode.Remove || !video.SupportsSubtitleTracks)
         {
             args.Add("-sn");
             return;
         }
 
         args.Add("-c:s");
-        args.Add(video.ContainerExtension == "mkv" ? "copy" : "mov_text");
+        args.Add(video.ContainerExtension switch
+        {
+            "mkv" => "copy",
+            "webm" => "webvtt",
+            _ => "mov_text"
+        });
     }
+
+    private static string DefaultAudioCodec(string extension) => extension switch
+    {
+        "mxf" => "pcm_s24le",
+        "webm" => "libopus",
+        "avi" => "libmp3lame",
+        _ => "aac"
+    };
 
     private static void AppendAudioEncoding(List<string> args, AudioEncodingSettings audio)
     {
@@ -599,6 +734,10 @@ public static class FFmpegArgumentBuilder
             VideoEncoderKind.H264Nvenc => Has(available, "h264_nvenc") ? "h264_nvenc" : "libx264",
             VideoEncoderKind.HevcSoftware => "libx265",
             VideoEncoderKind.H264Software => "libx264",
+            VideoEncoderKind.Vp9 => Has(available, "libvpx-vp9") ? "libvpx-vp9" : "libvpx",
+            VideoEncoderKind.Av1 => Has(available, "libsvtav1") ? "libsvtav1"
+                : Has(available, "libaom-av1") ? "libaom-av1" : "libsvtav1",
+            VideoEncoderKind.Mpeg4 => "mpeg4",
             VideoEncoderKind.ProRes422 or VideoEncoderKind.ProRes422Hq
                 or VideoEncoderKind.ProRes4444 => "prores_ks",
             VideoEncoderKind.DnxHrSq or VideoEncoderKind.DnxHrHq => "dnxhd",

@@ -7,12 +7,17 @@ public static class MediaParameterValues
     public const string ContainerMp4 = "MP4";
     public const string ContainerMkv = "MKV";
     public const string ContainerMov = "MOV";
+    public const string ContainerAvi = "AVI";
+    public const string ContainerWebm = "WebM";
     public const string ContainerMxf = "MXF";
 
     public const string VideoH264Nvenc = "H.264 · NVENC（硬件）";
     public const string VideoH265Nvenc = "H.265 · NVENC（硬件）";
     public const string VideoH264Software = "H.264 · libx264（软件）";
     public const string VideoH265Software = "H.265 · libx265（软件）";
+    public const string VideoVp9 = "VP9 · libvpx-vp9（软件）";
+    public const string VideoAv1 = "AV1 · libsvtav1（软件）";
+    public const string VideoMpeg4 = "MPEG-4（Xvid 兼容）";
     public const string VideoProRes = "ProRes 422";
     public const string VideoProResHq = "ProRes 422 HQ";
     public const string VideoProRes4444 = "ProRes 4444";
@@ -150,6 +155,9 @@ public static class MediaParameterResolver
             MediaParameterValues.VideoH265Nvenc => VideoEncoderKind.HevcNvenc,
             MediaParameterValues.VideoH264Software => VideoEncoderKind.H264Software,
             MediaParameterValues.VideoH265Software => VideoEncoderKind.HevcSoftware,
+            MediaParameterValues.VideoVp9 => VideoEncoderKind.Vp9,
+            MediaParameterValues.VideoAv1 => VideoEncoderKind.Av1,
+            MediaParameterValues.VideoMpeg4 => VideoEncoderKind.Mpeg4,
             MediaParameterValues.VideoProRes => VideoEncoderKind.ProRes422,
             MediaParameterValues.VideoProResHq => VideoEncoderKind.ProRes422Hq,
             MediaParameterValues.VideoProRes4444 => VideoEncoderKind.ProRes4444,
@@ -159,19 +167,19 @@ public static class MediaParameterResolver
             _ => VideoEncoderKind.H264Nvenc
         };
 
-        var extension = encoder switch
+        var requestedExtension = Value(group, overrides, "container") switch
         {
-            VideoEncoderKind.ProRes422 or VideoEncoderKind.ProRes422Hq or VideoEncoderKind.ProRes4444 => "mov",
-            VideoEncoderKind.DnxHrSq or VideoEncoderKind.DnxHrHq => "mxf",
-            VideoEncoderKind.Ffv1 => "mkv",
-            _ => Value(group, overrides, "container") switch
-            {
-                MediaParameterValues.ContainerMkv => "mkv",
-                MediaParameterValues.ContainerMov => "mov",
-                MediaParameterValues.ContainerMxf => "mxf",
-                _ => "mp4"
-            }
+            MediaParameterValues.ContainerMkv => VideoContainerRules.Mkv,
+            MediaParameterValues.ContainerMov => VideoContainerRules.Mov,
+            MediaParameterValues.ContainerAvi => VideoContainerRules.Avi,
+            MediaParameterValues.ContainerWebm => VideoContainerRules.Webm,
+            MediaParameterValues.ContainerMxf => VideoContainerRules.Mxf,
+            _ => VideoContainerRules.Mp4
         };
+
+        // 收敛非法组合（如 WebM + H.264、MOV + VP9），保证扩展名与编码器始终匹配。
+        var (extension, resolvedEncoder) = VideoContainerRules.Normalize(requestedExtension, encoder);
+        encoder = resolvedEncoder;
 
         var crf = Value(group, overrides, "quality") switch
         {
@@ -233,9 +241,14 @@ public static class MediaParameterResolver
             "ac3" => VideoAudioCodec.Ac3,
             "pcm16" => VideoAudioCodec.Pcm16,
             "pcm24" => VideoAudioCodec.Pcm24,
+            "opus" => VideoAudioCodec.Opus,
+            "mp3" => VideoAudioCodec.Mp3,
             "copy" => VideoAudioCodec.Copy,
             _ => VideoAudioCodec.Aac
         };
+
+        // 音轨同样按容器收敛：WebM 必须 Opus，AVI 默认 MP3，MXF 固定 PCM。
+        videoAudioCodec = VideoContainerRules.NormalizeAudio(extension, videoAudioCodec);
 
         var videoAudioBitrate = ParsePositiveInt(Value(group, overrides, "videoAudioBitrate")) ?? 320;
         var videoAudioChannels = ParsePositiveInt(Value(group, overrides, "videoAudioChannels")) ?? 0;

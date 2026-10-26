@@ -69,7 +69,7 @@ public sealed class MediaProcessor : IMediaProcessor
         }
 
         IReadOnlySet<string>? encoders = null;
-        if (plan.Steps.Any(s => s.Video is { IsHardware: true }))
+        if (plan.Steps.Any(s => s.Video is { NeedsEncoderCatalog: true }))
         {
             encoders = await _encoders.GetAsync(cancellationToken).ConfigureAwait(false);
         }

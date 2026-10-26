@@ -143,13 +143,17 @@ public static class ParamSchema
             hintKey: "Param.AlignModeHint"));
 
     private static readonly ParamSectionDef VideoTranscodeSection = new("transcode", "Param.Transcode",
-        Select("container", "Param.OutputFormat",
-            ("MP4", "MP4"), ("MKV", "MKV"), ("MOV", "MOV"), ("MXF", "Opt.ContainerMxf")),
+        SelectWithHint("container", "Param.OutputFormat", "Param.ContainerCompatHint",
+            ("MP4", "MP4"), ("MKV", "MKV"), ("MOV", "MOV"), ("AVI", "AVI"),
+            ("WebM", "WebM"), ("MXF", "Opt.ContainerMxf")),
         Select("vcodec", "Param.VideoCodec",
             ("H.264 · NVENC（硬件）", "Opt.H264Nvenc"),
             ("H.265 · NVENC（硬件）", "Opt.H265Nvenc"),
             ("H.264 · libx264（软件）", "Opt.H264Libx264"),
             ("H.265 · libx265（软件）", "Opt.H265Libx265"),
+            ("VP9 · libvpx-vp9（软件）", "Opt.Vp9"),
+            ("AV1 · libsvtav1（软件）", "Opt.Av1"),
+            ("MPEG-4（Xvid 兼容）", "Opt.Mpeg4"),
             ("ProRes 422", "Opt.ProRes422"),
             ("ProRes 422 HQ", "Opt.ProRes422Hq"),
             ("ProRes 4444", "Opt.ProRes4444"),
@@ -176,7 +180,8 @@ public static class ParamSchema
             ("1:1", "Opt.Crop11"), ("4:5", "Opt.Crop45")),
 
         Select("videoAudioCodec", "Param.VideoAudioCodec",
-            ("aac", "AAC"), ("ac3", "AC-3"), ("copy", "Opt.CopySource")),
+            ("aac", "AAC"), ("ac3", "AC-3"), ("opus", "Opus"), ("mp3", "MP3"),
+            ("copy", "Opt.CopySource")),
         Select("videoAudioBitrate", "Param.VideoAudioBitrate",
             ("96", "96 kbps"), ("128", "128 kbps"), ("192", "192 kbps"),
             ("256", "256 kbps"), ("320", "320 kbps")),
@@ -242,6 +247,11 @@ public static class ParamSchema
     private static ParamFieldDef Select(string key, string labelKey, params (string Value, string LabelKey)[] options)
         => new(key, labelKey, ParamFieldKind.Select,
             options.Select(o => new ParamOption(o.Value, o.LabelKey)).ToArray());
+
+    private static ParamFieldDef SelectWithHint(string key, string labelKey, string hintKey,
+        params (string Value, string LabelKey)[] options)
+        => new(key, labelKey, ParamFieldKind.Select,
+            options.Select(o => new ParamOption(o.Value, o.LabelKey)).ToArray(), hintKey: hintKey);
 
     private static ParamFieldDef Toggle(string key, string labelKey)
         => new(key, labelKey, ParamFieldKind.Toggle);
