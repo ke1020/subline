@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using Avalonia;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -73,6 +74,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     /// <summary>临时提示的显示时长。</summary>
     private static readonly TimeSpan ToastLifetime = TimeSpan.FromMilliseconds(2600);
+
+    /// <summary>
+    /// 带「撤销」的提示用更长的显示时长：普通提示 2.6s 内用户来不及读到「撤销」并点中它，
+    /// 那等于撤销入口不存在。
+    /// </summary>
+    private static readonly TimeSpan UndoToastLifetime = TimeSpan.FromSeconds(10);
 
     /// <summary>每条临时提示各自的过期计时器，合并计数时重置（U7）。</summary>
     private readonly Dictionary<ToastViewModel, CancellationTokenSource> _toastTimers = new();
@@ -3850,6 +3857,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(TrayHintText));
         OnPropertyChanged(nameof(TrayHintHideText));
         OnPropertyChanged(nameof(TrayHintExitText));
+        OnPropertyChanged(nameof(ResetSettingsTitle));
+        OnPropertyChanged(nameof(ResetSettingsText));
+        OnPropertyChanged(nameof(ResetSettingsConfirmText));
         NotifySettingsSaved();
         NotifySubtitlePreview();
 
@@ -5684,7 +5694,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// 超出时先挤掉最旧的临时提示，常驻提示（失败）保留。
     /// </summary>
     private ToastViewModel ShowToast(string message, ToastLevel level, string? detail = null,
-        bool persistent = false)
+        bool persistent = false, TimeSpan? lifetime = null)
     {
         var existing = Toasts.FirstOrDefault(toast =>
             toast.Level == level && string.Equals(toast.Message, message, StringComparison.Ordinal));
@@ -5692,7 +5702,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (existing is not null)
         {
             existing.Count++;
-            RescheduleToast(existing, persistent || existing.IsPersistent);
+            RescheduleToast(existing, persistent || existing.IsPersistent, lifetime);
             return existing;
         }
 
@@ -5705,7 +5715,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             DismissToast(victim);
         }
 
-        RescheduleToast(toast, persistent);
+        RescheduleToast(toast, persistent, lifetime);
         return toast;
     }
 
@@ -5737,7 +5747,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         });
     }
 
-    private void RescheduleToast(ToastViewModel toast, bool persistent)
+    private void RescheduleToast(ToastViewModel toast, bool persistent, TimeSpan? lifetime = null)
     {
         if (_toastTimers.Remove(toast, out var previous))
         {
@@ -5752,14 +5762,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var cts = new CancellationTokenSource();
         _toastTimers[toast] = cts;
-        _ = ExpireToastAsync(toast, cts);
+        _ = ExpireToastAsync(toast, cts, lifetime ?? ToastLifetime);
     }
 
-    private async Task ExpireToastAsync(ToastViewModel toast, CancellationTokenSource cts)
+    private async Task ExpireToastAsync(ToastViewModel toast, CancellationTokenSource cts, TimeSpan lifetime)
     {
         try
         {
-            await Task.Delay(ToastLifetime, cts.Token).ConfigureAwait(false);
+            await Task.Delay(lifetime, cts.Token).ConfigureAwait(false);
             _dispatcher.Post(() => DismissToast(toast));
         }
         catch (OperationCanceledException)
@@ -5859,6 +5869,172 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.Save();
     }
 
+    // ==================== U18：恢复默认设置 / 配置目录 / 快捷键说明 ====================
+
+    /// <summary>「恢复默认…」的二次确认浮层（U18）。</summary>
+    [ObservableProperty]
+    private bool _isResetSettingsVisible;
+
+    /// <summary>快捷键说明浮层（F1）。</summary>
+    [ObservableProperty]
+    private bool _isShortcutsVisible;
+
+    public string ResetSettingsTitle => Localize("Pref.Reset.Title");
+
+    public string ResetSettingsText => Localize("Pref.Reset.Text");
+
+    public string ResetSettingsConfirmText => Localize("Pref.Reset.Confirm");
+
+    /// <summary>打开配置文件所在目录（U18）：备份或手动编辑都从这里进。</summary>
+    [RelayCommand]
+    private void OpenSettingsFolder()
+    {
+        var path = Path.GetDirectoryName(_settings.SettingsFilePath);
+        if (string.IsNullOrEmpty(path) || !_shell.OpenFolder(path))
+        {
+            ShowToast(Localize("Toast.OpenFolderFailed", path ?? string.Empty));
+        }
+    }
+
+    /// <summary>F1 / 首选项底栏：打开快捷键说明，再按一次关闭。</summary>
+    [RelayCommand]
+    private void ToggleShortcuts() => IsShortcutsVisible = !IsShortcutsVisible;
+
+    [RelayCommand]
+    private void CloseShortcuts() => IsShortcutsVisible = false;
+
+    [RelayCommand]
+    private void RequestResetSettings() => IsResetSettingsVisible = true;
+
+    [RelayCommand]
+    private void CancelResetSettings() => IsResetSettingsVisible = false;
+
+    /// <summary>
+    /// 恢复默认设置（U18）：先确认，确认后把「可恢复」的设置项写回内置默认值并立即生效，
+    /// 同时给一条带「撤销」的提示（撤销写回确认前的快照）。
+    /// 刻意保留 API 平台与密钥、提示词库、检查器分区顺序、托盘说明与窗口尺寸以外的用户数据。
+    /// </summary>
+    [RelayCommand]
+    private void ConfirmResetSettings()
+    {
+        IsResetSettingsVisible = false;
+
+        var snapshot = JsonSerializer.Serialize(_settings.Current);
+
+        var defaults = new AppSettings
+        {
+            ApiProviders = _settings.Current.ApiProviders,
+            ActiveApiProviderId = _settings.Current.ActiveApiProviderId,
+            SectionOrder = _settings.Current.SectionOrder,
+            TrayHintShown = _settings.Current.TrayHintShown
+        };
+
+        ApplySettings(defaults);
+
+        var toast = ShowToast(Localize("Toast.SettingsReset"), ToastLevel.Info,
+            lifetime: UndoToastLifetime);
+        toast.PrimaryActionText = Localize("Toast.Action.Undo");
+        toast.PrimaryActionCommand = new RelayCommand(() =>
+        {
+            DismissToast(toast);
+
+            var restored = JsonSerializer.Deserialize<AppSettings>(snapshot);
+            if (restored is not null)
+            {
+                ApplySettings(restored);
+            }
+        });
+    }
+
+    /// <summary>把 <paramref name="source"/> 整体写回设置并同步到界面（恢复默认 / 撤销共用）。</summary>
+    private void ApplySettings(AppSettings source)
+    {
+        var target = _settings.Current;
+
+        target.Language = source.Language;
+        target.FfmpegPath = source.FfmpegPath;
+        target.FfprobePath = source.FfprobePath;
+        target.ModelsRoot = source.ModelsRoot;
+        target.TtsModelId = source.TtsModelId;
+        target.TtsVoicePath = source.TtsVoicePath;
+        target.TtsReferenceText = source.TtsReferenceText;
+        target.TtsSpeaker = source.TtsSpeaker;
+        target.AsrDevice = source.AsrDevice;
+        target.TtsDevice = source.TtsDevice;
+        target.OutputDirectory = source.OutputDirectory;
+        target.SubtitleStyle = source.SubtitleStyle;
+        target.Watermark = source.Watermark;
+        target.PreferencesTab = source.PreferencesTab;
+        target.TrayHintShown = source.TrayHintShown;
+        target.SidebarWidthPx = source.SidebarWidthPx;
+        target.InspectorWidthPx = source.InspectorWidthPx;
+        target.SubtitleEditorCueWidthPx = source.SubtitleEditorCueWidthPx;
+        target.SubtitleEditorTimelineHeightPx = source.SubtitleEditorTimelineHeightPx;
+        target.SubtitleEditorTimelineCollapsed = source.SubtitleEditorTimelineCollapsed;
+        target.SubtitleEditorSnapEnabled = source.SubtitleEditorSnapEnabled;
+        target.DebugMode = source.DebugMode;
+        target.ProxyEnabled = source.ProxyEnabled;
+        target.ProxyUrl = source.ProxyUrl;
+        target.SectionOrder = source.SectionOrder;
+        target.ApiProviders = source.ApiProviders;
+        target.ActiveApiProviderId = source.ActiveApiProviderId;
+
+        _settings.Save();
+        ReloadSettingsState();
+    }
+
+    /// <summary>
+    /// 把设置重新灌进界面状态（U18 恢复默认后调用）。构造函数里是逐字段初始化，
+    /// 这里是运行期刷新，所以一律走属性 + 显式通知，保证所有绑定立刻重算。
+    /// </summary>
+    private void ReloadSettingsState()
+    {
+        var current = _settings.Current;
+
+        FfmpegPathText = current.FfmpegPath ?? string.Empty;
+        FfprobePathText = current.FfprobePath ?? string.Empty;
+        ModelsRootText = current.ModelsRoot ?? string.Empty;
+        TtsVoicePathText = current.TtsVoicePath ?? string.Empty;
+        TtsReferenceText = current.TtsReferenceText ?? string.Empty;
+        OutputDirectoryText = current.OutputDirectory ?? string.Empty;
+        ProxyEnabled = current.ProxyEnabled;
+        ProxyUrlText = current.ProxyUrl ?? string.Empty;
+        DebugMode = current.DebugMode;
+
+        _sidebarWidth = current.SidebarWidthPx > 0 ? current.SidebarWidthPx : DefaultSidebarWidth;
+        _inspectorWidth = current.InspectorWidthPx > 0
+            ? current.InspectorWidthPx
+            : DefaultInspectorWidth;
+        OnPropertyChanged(nameof(SidebarWidth));
+        OnPropertyChanged(nameof(InspectorWidth));
+
+        ActivePreferencesTab = current.PreferencesTab?.ToLowerInvariant() switch
+        {
+            "watermark" => PreferencesTab.Watermark,
+            "subtitle" => PreferencesTab.Subtitle,
+            "engines" => PreferencesTab.Engines,
+            "advanced" or "video" => PreferencesTab.Advanced,
+            _ => PreferencesTab.General
+        };
+
+        ApplyProxySettings();
+        SyncLanguageOptions();
+        SyncPreferencesTabs();
+        SyncTtsModelOptions();
+        SyncTtsDeviceOptions();
+        SyncTtsSpeakerOptions();
+        SyncAsrDeviceOptions();
+        ApplySubtitleStyle(current.SubtitleStyle ?? new SubtitleStyle());
+
+        // 语言为 null 表示跟随系统：只在本会话生效，不写回设置。
+        _localizer.SetLanguage(
+            AppLanguageExtensions.FromCulture(CultureInfo.CurrentUICulture.Name),
+            persist: false);
+
+        // 水印、配音音色等没有单独刷新入口，统一让所有绑定重算一次（一次性、低频操作）。
+        OnPropertyChanged(string.Empty);
+    }
+
     // ==================== U4：全局快捷键对应的命令 ====================
 
     /// <summary>
@@ -5895,12 +6071,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void RequestExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
-    /// Esc：按「最外侧优先」逐层收起托盘说明 → 任务日志 → 首选项 → 队列 → 临时提示。
+    /// Esc：按「最外侧优先」逐层收起快捷键说明 → 恢复默认确认 → 托盘说明 → 任务日志 → 首选项 → 队列 → 临时提示。
     /// 队列收起后不影响正在运行的任务。
     /// </summary>
     [RelayCommand]
     private void CloseOverlays()
     {
+        if (IsShortcutsVisible)
+        {
+            IsShortcutsVisible = false;
+            return;
+        }
+
+        if (IsResetSettingsVisible)
+        {
+            IsResetSettingsVisible = false;
+            return;
+        }
+
         if (IsTrayHintVisible)
         {
             ConfirmTrayHint();

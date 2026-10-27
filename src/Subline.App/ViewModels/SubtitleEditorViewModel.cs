@@ -145,8 +145,18 @@ internal static class SubtitleTimeText
         @"mm\:ss\.fff"
     };
 
-    public static string Format(TimeSpan value) =>
-        value.ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture);
+    public static string Format(TimeSpan value)
+    {
+        if (value < TimeSpan.Zero)
+        {
+            value = TimeSpan.Zero;
+        }
+
+        // TimeSpan 的 fff 是截断：1.64s 内部存成 1.6399999s，直接格式化会显示成 .639。
+        // 先对齐到整毫秒，界面显示和保存出来的时间才是同一个值。
+        var milliseconds = (long)Math.Round(value.TotalMilliseconds, MidpointRounding.AwayFromZero);
+        return TimeSpan.FromMilliseconds(milliseconds).ToString(@"hh\:mm\:ss\.fff", CultureInfo.InvariantCulture);
+    }
 
     public static string Format(double seconds) =>
         Format(TimeSpan.FromSeconds(Math.Max(0, seconds)));
@@ -174,16 +184,46 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
     /// <summary>时间轴最大放大倍数（可见区间最小为总时长 / 该值）。</summary>
     private const double MaxZoom = 80;
 
+    /// <summary>字幕列表列宽的默认值与可用区间（像素，U16）。</summary>
+    private const double DefaultCuePanelWidth = 400;
+    private const double MinCuePanelWidth = 300;
+    private const double MaxCuePanelWidth = 720;
+
+    /// <summary>时间轴画布高度的默认值与可用区间（像素，U16）。</summary>
+    private const double DefaultTimelineHeight = 118;
+    private const double MinTimelineHeight = 72;
+    private const double MaxTimelineHeight = 320;
+
+    /// <summary>
+    /// 时间轴除画布以外的固定开销（工具条 24 + 行距 4 + 边框上下内边距 18 + 下外边距 12）。
+    /// 行高 = 画布高度 + 该值，分隔条拖出来的行高换算回画布高度时同样减掉它。
+    /// </summary>
+    private const double TimelineChromeHeight = 58;
+
+    /// <summary>时间调整的撤销深度上限。</summary>
+    private const int MaxUndoDepth = 60;
+
+    /// <summary>两条分隔条的统一厚度：横竖一致，同时就是分栏间距（左右沿用原来的 12px）。</summary>
+    public const double SplitterThickness = 12;
+
     private readonly IDialogService _dialogs;
     private readonly Localizer _localizer;
     private readonly ISettingsStore _settings;
     private readonly IAudioPlaybackFactory _audioFactory;
+
+    /// <summary>时间轴调整的历史（U17）：只记时间，不记文本，避免打字把栈撑爆。</summary>
+    private readonly List<CueTimes[]> _undoStack = new();
+
+    private readonly List<CueTimes[]> _redoStack = new();
 
     private IAudioPlayback? _audio;
     private int _nextCueId = 1;
     private bool _syncingZoom;
     private bool _draggingOnTimeline;
     private bool _resumeAfterScrub;
+    private bool _restoringTimes;
+    private double _cuePanelWidth = DefaultCuePanelWidth;
+    private double _timelineHeight = DefaultTimelineHeight;
 
     public SubtitleEditorViewModel(
         IDialogService dialogs,
@@ -196,6 +236,21 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         _settings = settings;
         _audioFactory = audioFactory;
         _selectedSpeed = SpeedOptions[2];
+
+        // 上一次的分栏尺寸 / 时间轴状态（U16 / U17）：0 视为「没设置过」，用默认值。
+        var current = settings.Current;
+        _cuePanelWidth = Math.Clamp(
+            current.SubtitleEditorCueWidthPx > 0 ? current.SubtitleEditorCueWidthPx : DefaultCuePanelWidth,
+            MinCuePanelWidth,
+            MaxCuePanelWidth);
+        _timelineHeight = Math.Clamp(
+            current.SubtitleEditorTimelineHeightPx > 0
+                ? current.SubtitleEditorTimelineHeightPx
+                : DefaultTimelineHeight,
+            MinTimelineHeight,
+            MaxTimelineHeight);
+        _isTimelineCollapsed = current.SubtitleEditorTimelineCollapsed;
+        _isSnapEnabled = current.SubtitleEditorSnapEnabled;
     }
 
     public ObservableCollection<SubtitleCueItemViewModel> Cues { get; } = new();
@@ -281,6 +336,63 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
     [ObservableProperty]
     private string _mediaName = string.Empty;
 
+    /// <summary>时间轴是否收起（U16）：收起后整行高度归零，用播放控制条右侧的按钮展开。</summary>
+    [ObservableProperty]
+    private bool _isTimelineCollapsed;
+
+    /// <summary>拖拽字幕块时是否吸附到相邻字幕边界（U17）。</summary>
+    [ObservableProperty]
+    private bool _isSnapEnabled;
+
+    /// <summary>
+    /// 字幕列表列宽（U16）。View 通过 <c>PixelsToGridLength</c> 双向绑定到列宽，
+    /// 拖拽结束后由 View 调 <see cref="PersistLayout"/> 落盘。
+    /// </summary>
+    public double CuePanelWidth
+    {
+        get => _cuePanelWidth;
+        set => SetProperty(ref _cuePanelWidth, Math.Clamp(value, MinCuePanelWidth, MaxCuePanelWidth));
+    }
+
+    /// <summary>时间轴画布高度（U16）。</summary>
+    public double TimelineHeight
+    {
+        get => _timelineHeight;
+        set
+        {
+            if (SetProperty(ref _timelineHeight, Math.Clamp(value, MinTimelineHeight, MaxTimelineHeight)))
+            {
+                OnPropertyChanged(nameof(TimelineRowHeight));
+            }
+        }
+    }
+
+    /// <summary>时间轴所在行的高度：收起时为 0（整块隐藏），否则是画布高度加上工具条与内边距。</summary>
+    public double TimelineRowHeight
+    {
+        get => IsTimelineCollapsed ? 0 : _timelineHeight + TimelineChromeHeight;
+        set
+        {
+            // 分隔条拖拽会回写行高，这里换算成画布高度再夹一次。
+            if (!IsTimelineCollapsed)
+            {
+                TimelineHeight = value - TimelineChromeHeight;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 分隔条本身的厚度：与左右分隔条同为 12px（原来的 ColumnSpacing 值），
+    /// 收起时一起归零，避免底部留一条空白。
+    /// </summary>
+    public double TimelineSplitterRowHeight => IsTimelineCollapsed ? 0 : SplitterThickness;
+
+    public double TimelineRowMinHeight => IsTimelineCollapsed ? 0 : MinTimelineHeight + TimelineChromeHeight;
+
+    public double TimelineRowMaxHeight => IsTimelineCollapsed ? 0 : MaxTimelineHeight + TimelineChromeHeight;
+
+    public bool IsTimelineCanvasVisible => !IsTimelineCollapsed;
+
     /// <summary>变速目前只作用于静音预览，音频播放保持原速。</summary>
     public bool CanChangeSpeed => !HasAudio;
 
@@ -357,6 +469,11 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
             {
                 Cues.Add(CreateItem(cue));
             }
+
+            // 换文件后旧的历史没有意义（条目的 Id 会重新编号）。
+            _undoStack.Clear();
+            _redoStack.Clear();
+            NotifyHistory();
 
             Renumber();
             SelectedCue = Cues.FirstOrDefault();
@@ -654,9 +771,51 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
             return;
         }
 
+        // 一次拖拽只记一条历史：按下时拍一次快照，拖动过程中的每次位移都基于它。
+        if (!_draggingOnTimeline)
+        {
+            PushUndo();
+            _draggingOnTimeline = true;
+        }
+
         // 拖动过程中不改总时长，否则可见区间会跟着变化导致块“跟不上”光标。
-        _draggingOnTimeline = true;
         item.SetTimes(start, end);
+    }
+
+    /// <summary>
+    /// 键盘微调（U17）：<paramref name="mode"/> 0=整体移动，1=只改起点，2=只改终点。
+    /// 每次按键记一条历史，方便不满意时连按 Ctrl+Z 退回去。
+    /// </summary>
+    public void NudgeCue(string id, int mode, double deltaSeconds)
+    {
+        if (FindCue(id) is not { } item || Math.Abs(deltaSeconds) < 1e-9)
+        {
+            return;
+        }
+
+        var start = item.Start.TotalSeconds;
+        var end = item.End.TotalSeconds;
+        var length = Math.Max(0.1, end - start);
+
+        PushUndo();
+
+        switch (mode)
+        {
+            case 1:
+                start = Math.Clamp(start + deltaSeconds, 0, end - 0.1);
+                break;
+            case 2:
+                end = Math.Max(start + 0.1, end + deltaSeconds);
+                break;
+            default:
+                start = Math.Max(0, start + deltaSeconds);
+                end = start + length;
+                break;
+        }
+
+        item.SetTimes(start, end);
+        SelectedCue = item;
+        EnsureVisible(start);
     }
 
     /// <summary>时间轴拖动结束：此时再重算总时长，避免拖动过程中缩放跳动。</summary>
@@ -689,6 +848,147 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         ViewStart += seconds;
         ClampView();
         SyncZoom();
+    }
+
+    // ==================== U17：时间调整的撤销 / 重做 ====================
+
+    public bool CanUndo => _undoStack.Count > 0;
+
+    public bool CanRedo => _redoStack.Count > 0;
+
+    /// <summary>一条字幕的时间快照，撤销栈只存时间，不存文本。</summary>
+    private readonly record struct CueTimes(int Id, double Start, double End);
+
+    [RelayCommand(CanExecute = nameof(CanUndo))]
+    private void Undo()
+    {
+        if (_undoStack.Count == 0)
+        {
+            return;
+        }
+
+        var index = _undoStack.Count - 1;
+        var snapshot = _undoStack[index];
+        _undoStack.RemoveAt(index);
+        _redoStack.Add(CaptureTimes());
+        ApplyTimes(snapshot);
+        NotifyHistory();
+    }
+
+    [RelayCommand(CanExecute = nameof(CanRedo))]
+    private void Redo()
+    {
+        if (_redoStack.Count == 0)
+        {
+            return;
+        }
+
+        var index = _redoStack.Count - 1;
+        var snapshot = _redoStack[index];
+        _redoStack.RemoveAt(index);
+        _undoStack.Add(CaptureTimes());
+        ApplyTimes(snapshot);
+        NotifyHistory();
+    }
+
+    /// <summary>
+    /// 分栏 / 时间轴尺寸与吸附开关落盘（U16 / U17）。
+    /// 与主界面 <c>PersistLayout</c> 同一套路：拖拽结束由 View 调一次，避免拖动过程中反复写盘。
+    /// </summary>
+    public void PersistLayout()
+    {
+        var current = _settings.Current;
+        if (Math.Abs(current.SubtitleEditorCueWidthPx - CuePanelWidth) < 0.5
+            && Math.Abs(current.SubtitleEditorTimelineHeightPx - TimelineHeight) < 0.5
+            && current.SubtitleEditorTimelineCollapsed == IsTimelineCollapsed
+            && current.SubtitleEditorSnapEnabled == IsSnapEnabled)
+        {
+            return;
+        }
+
+        current.SubtitleEditorCueWidthPx = CuePanelWidth;
+        current.SubtitleEditorTimelineHeightPx = TimelineHeight;
+        current.SubtitleEditorTimelineCollapsed = IsTimelineCollapsed;
+        current.SubtitleEditorSnapEnabled = IsSnapEnabled;
+        _settings.Save();
+    }
+
+    /// <summary>时间轴展开 / 收起（U16）。</summary>
+    [RelayCommand]
+    private void ToggleTimeline()
+    {
+        IsTimelineCollapsed = !IsTimelineCollapsed;
+        PersistLayout();
+    }
+
+    /// <summary>吸附开关（U17）。</summary>
+    [RelayCommand]
+    private void ToggleSnap()
+    {
+        IsSnapEnabled = !IsSnapEnabled;
+        PersistLayout();
+    }
+
+    partial void OnIsTimelineCollapsedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(TimelineRowHeight));
+        OnPropertyChanged(nameof(TimelineRowMinHeight));
+        OnPropertyChanged(nameof(TimelineRowMaxHeight));
+        OnPropertyChanged(nameof(TimelineSplitterRowHeight));
+        OnPropertyChanged(nameof(IsTimelineCanvasVisible));
+    }
+
+    private CueTimes[] CaptureTimes()
+    {
+        var snapshot = new CueTimes[Cues.Count];
+        for (var i = 0; i < Cues.Count; i++)
+        {
+            snapshot[i] = new CueTimes(Cues[i].Id, Cues[i].Start.TotalSeconds, Cues[i].End.TotalSeconds);
+        }
+
+        return snapshot;
+    }
+
+    private void PushUndo()
+    {
+        _undoStack.Add(CaptureTimes());
+        if (_undoStack.Count > MaxUndoDepth)
+        {
+            _undoStack.RemoveAt(0);
+        }
+
+        // 新的调整作废「重做」分支。
+        _redoStack.Clear();
+        NotifyHistory();
+    }
+
+    private void ApplyTimes(CueTimes[] snapshot)
+    {
+        _restoringTimes = true;
+        try
+        {
+            foreach (var times in snapshot)
+            {
+                if (Cues.FirstOrDefault(item => item.Id == times.Id) is { } item)
+                {
+                    item.SetTimes(times.Start, times.End);
+                }
+            }
+        }
+        finally
+        {
+            _restoringTimes = false;
+        }
+
+        MarkDirty();
+        RecalculateDuration();
+        RefreshTimeline();
+    }
+
+    private void NotifyHistory()
+    {
+        UndoCommand.NotifyCanExecuteChanged();
+        RedoCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>释放播放器（窗口关闭时由视图调用）。</summary>
@@ -810,6 +1110,13 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
     private void OnCueEdited()
     {
         MarkDirty();
+
+        // 撤销/重做还原时逐条回写，统一在 ApplyTimes 末尾刷新一次，避免 N 条字幕刷 N 次时间轴。
+        if (_restoringTimes)
+        {
+            return;
+        }
+
         if (!_draggingOnTimeline)
         {
             RecalculateDuration();

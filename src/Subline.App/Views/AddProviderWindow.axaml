@@ -45,7 +45,7 @@
                 <StackPanel Spacing="5">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                         <TextBlock Text="{Binding ApiKeyLabel}" Classes="field-label" />
-                        <TextBlock Grid.Column="1" Text="{Binding ApiKeyHint}" FontSize="10.5" Classes="dim2"
+                        <TextBlock Grid.Column="1" Text="{Binding ApiKeyHint}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                                    TextTrimming="CharacterEllipsis" />
                     </Grid>
                     <TextBox Text="{Binding ApiKeyDraft, Mode=TwoWay}" PasswordChar="●"
@@ -53,7 +53,7 @@
                 </StackPanel>
 
                 <Border Classes="pref-status error" IsVisible="{Binding HasError}">
-                    <TextBlock Text="{Binding ErrorText}" FontSize="10.5" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding ErrorText}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
                                Foreground="{DynamicResource RedBrush}" />
                 </Border>
             </StackPanel>

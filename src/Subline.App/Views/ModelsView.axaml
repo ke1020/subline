@@ -12,7 +12,7 @@
                           VerticalScrollBarVisibility="Auto">
                 <Panel Margin="18,14,18,16">
                     <StackPanel Spacing="10" IsVisible="{Binding IsLocalTabActive}">
-                        <TextBlock Text="{Binding LocalHint}" FontSize="10.5" Classes="dim2"
+                        <TextBlock Text="{Binding LocalHint}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                                    TextWrapping="Wrap" />
                         <ItemsControl ItemsSource="{Binding LocalModels}">
                             <ItemsControl.ItemTemplate>
@@ -25,7 +25,7 @@
                                                     <Border Classes="model-chip">
                                                         <TextBlock Text="{Binding Priority}" />
                                                     </Border>
-                                                    <TextBlock Text="{Binding Name}" FontSize="12.5"
+                                                    <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeSubtitle}"
                                                                FontWeight="Medium" VerticalAlignment="Center" />
                                                     <Border Classes="model-chip">
                                                         <TextBlock Text="{Binding KindText}" />
@@ -33,16 +33,16 @@
                                                     <Border Classes="model-chip" IsVisible="{Binding IsStreaming}">
                                                         <TextBlock Text="{Binding ModeText}" />
                                                     </Border>
-                                                    <TextBlock Text="{Binding QuantizationText}" FontSize="10"
+                                                    <TextBlock Text="{Binding QuantizationText}" FontSize="{DynamicResource FontSizeCaption}"
                                                                Classes="dim2" VerticalAlignment="Center" />
                                                 </StackPanel>
                                                 <StackPanel Orientation="Horizontal" Spacing="12">
-                                                    <TextBlock Text="{Binding LanguagesText}" FontSize="10.5"
+                                                    <TextBlock Text="{Binding LanguagesText}" FontSize="{DynamicResource FontSizeCaption}"
                                                                Classes="dim2" />
-                                                    <TextBlock Text="{Binding SizeText}" FontSize="10.5"
+                                                    <TextBlock Text="{Binding SizeText}" FontSize="{DynamicResource FontSizeCaption}"
                                                                Classes="dim2" />
                                                 </StackPanel>
-                                                <TextBlock Text="{Binding Description}" FontSize="10.5"
+                                                <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeCaption}"
                                                            Classes="dim2" TextWrapping="Wrap" MaxLines="2"
                                                            TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
@@ -51,7 +51,7 @@
                                                         VerticalAlignment="Center">
                                                 <Ellipse Width="5" Height="5" VerticalAlignment="Center"
                                                          Fill="{Binding StateBrush}" />
-                                                <TextBlock Text="{Binding StatusText}" FontSize="10.5"
+                                                <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeCaption}"
                                                            Classes="dim2" VerticalAlignment="Center" />
                                             </StackPanel>
 
@@ -63,9 +63,9 @@
                                                              VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
                                                             VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding ProgressText}" FontSize="10"
+                                                    <TextBlock Text="{Binding ProgressText}" FontSize="{DynamicResource FontSizeCaption}"
                                                                Classes="dim2" />
-                                                    <TextBlock Text="{Binding PercentText}" FontSize="10"
+                                                    <TextBlock Text="{Binding PercentText}" FontSize="{DynamicResource FontSizeCaption}"
                                                                Classes="dim2" />
                                                 </StackPanel>
                                             </Grid>
@@ -85,7 +85,7 @@
 
                     <StackPanel Spacing="10" IsVisible="{Binding IsApiTabActive}">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <TextBlock Text="{Binding ApiHint}" FontSize="10.5" Classes="dim2"
+                            <TextBlock Text="{Binding ApiHint}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                                        TextWrapping="Wrap" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Classes="btn sm" Content="{Binding AddText}"
                                     Command="{Binding AddProviderCommand}"
@@ -109,26 +109,26 @@
                                                             Spacing="6" VerticalAlignment="Center">
                                                     <Ellipse Width="5" Height="5" VerticalAlignment="Center"
                                                              Fill="{Binding StateBrush}" />
-                                                    <TextBlock Text="{Binding StatusText}" FontSize="10.5"
+                                                    <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeCaption}"
                                                                Classes="dim2" VerticalAlignment="Center" />
                                                 </StackPanel>
                                             </Grid>
 
                                             <StackPanel Spacing="4">
                                                 <TextBlock Text="{Binding EndpointLabel}"
-                                                           FontSize="10.5" Classes="dim2" />
+                                                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
                                                 <TextBox Text="{Binding Endpoint, Mode=TwoWay}" />
                                             </StackPanel>
 
                                             <Grid ColumnDefinitions="*,210" ColumnSpacing="8">
                                                 <StackPanel Spacing="4">
                                                     <TextBlock Text="{Binding ModelLabel}"
-                                                               FontSize="10.5" Classes="dim2" />
+                                                               FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
                                                     <TextBox Text="{Binding ModelName, Mode=TwoWay}" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="1" Spacing="4">
                                                     <TextBlock Text="{Binding ApiKeyLabel}"
-                                                               FontSize="10.5" Classes="dim2" />
+                                                               FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
                                                     <TextBox Text="{Binding ApiKeyDraft, Mode=TwoWay}"
                                                              PasswordChar="●"
                                                              PlaceholderText="{Binding KeyPlaceholder}" />
@@ -136,7 +136,7 @@
                                             </Grid>
 
                                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                <TextBlock Text="{Binding KeyStateText}" FontSize="10"
+                                                <TextBlock Text="{Binding KeyStateText}" FontSize="{DynamicResource FontSizeCaption}"
                                                            Classes="dim2" VerticalAlignment="Center" />
                                                 <StackPanel Grid.Column="1" Orientation="Horizontal"
                                                             Spacing="6">
@@ -161,7 +161,7 @@
 
                     <StackPanel Spacing="10" IsVisible="{Binding IsPromptTabActive}">
                         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                            <TextBlock Text="{Binding PromptHint}" FontSize="10.5" Classes="dim2"
+                            <TextBlock Text="{Binding PromptHint}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                                        TextWrapping="Wrap" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Classes="btn sm" Content="{Binding ReloadPromptText}"
                                     Command="{Binding ReloadPromptsCommand}"
@@ -211,7 +211,7 @@
         <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
                 Padding="18,12">
             <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding StorageText}" FontSize="10.5" Classes="dim2"
+                <TextBlock Text="{Binding StorageText}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                            VerticalAlignment="Center" />
                 <Button Grid.Column="1" Classes="btn sm primary" Content="{Binding CloseText}"
                         Command="{Binding CloseCommand}" AutomationProperties.Name="CloseModelsFooter" />

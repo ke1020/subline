@@ -17,6 +17,9 @@ public readonly record struct TimelineCueAdjustment(string Id, int Mode, double 
 /// <summary>时间轴缩放请求：<paramref name="Factor"/> &gt; 1 表示放大（可见区间变短）。</summary>
 public readonly record struct TimelineZoomRequest(double Factor, double AnchorSeconds);
 
+/// <summary>键盘微调请求：<paramref name="Mode"/> 0=整体移动，1=只改开始，2=只改结束。</summary>
+public readonly record struct TimelineCueNudge(string Id, int Mode, double DeltaSeconds);
+
 /// <summary>
 /// 字幕时间轴：标尺 + 字幕块 + 播放头。支持点击定位、拖动块移动、拖两侧改时长、滚轮缩放、Shift+滚轮平移。
 /// </summary>
@@ -33,6 +36,9 @@ public sealed class SubtitleTimeline : Control
 
     /// <summary>刻度轴在可见区间内至少铺满这么多格，越大刻度越密。</summary>
     private const int RulerTickCount = 12;
+
+    /// <summary>吸附判定距离（像素）：拖拽端点进入这个范围就贴到相邻字幕边界。</summary>
+    private const double SnapPixels = 7;
 
     /// <summary>刻度步长候选（秒）。整数步长才能被 <see cref="FormatTick"/> 正确显示成 m:ss。</summary>
     private static readonly double[] Steps =
@@ -108,6 +114,8 @@ public sealed class SubtitleTimeline : Control
     {
         ClipToBounds = true;
         Cursor = CrossCursor;
+        // 键盘微调（U17）要求控件自己能拿到焦点：点一下时间轴即可。
+        Focusable = true;
     }
 
     public static readonly StyledProperty<IReadOnlyList<TimelineCue>?> CuesProperty =
@@ -155,6 +163,26 @@ public sealed class SubtitleTimeline : Control
         set => SetValue(PositionProperty, value);
     }
 
+    public static readonly StyledProperty<bool> IsSnapEnabledProperty =
+        AvaloniaProperty.Register<SubtitleTimeline, bool>(nameof(IsSnapEnabled), true);
+
+    public static readonly StyledProperty<double> FrameSecondsProperty =
+        AvaloniaProperty.Register<SubtitleTimeline, double>(nameof(FrameSeconds), 1 / 25d);
+
+    /// <summary>拖拽时是否吸附到相邻字幕边界（U17，界面上可开关）。</summary>
+    public bool IsSnapEnabled
+    {
+        get => GetValue(IsSnapEnabledProperty);
+        set => SetValue(IsSnapEnabledProperty, value);
+    }
+
+    /// <summary>键盘微调的「一帧」时长（秒）。编辑器只有音频预览，取 25fps 的固定网格。</summary>
+    public double FrameSeconds
+    {
+        get => GetValue(FrameSecondsProperty);
+        set => SetValue(FrameSecondsProperty, value);
+    }
+
     /// <summary>请求把播放头移到指定秒数（点击/拖拽空白处）。</summary>
     public event EventHandler<double>? SeekRequested;
 
@@ -175,6 +203,14 @@ public sealed class SubtitleTimeline : Control
 
     /// <summary>Shift+滚轮平移：参数为要平移的秒数（正数向后）。</summary>
     public event EventHandler<double>? PanRequested;
+
+    /// <summary>键盘微调选中的字幕块（U17）。</summary>
+    public event EventHandler<TimelineCueNudge>? CueNudgeRequested;
+
+    /// <summary>Ctrl+Z / Ctrl+Y（U17）：撤销、重做时间调整。</summary>
+    public event EventHandler? UndoRequested;
+
+    public event EventHandler? RedoRequested;
 
     public override void Render(DrawingContext context)
     {
@@ -337,6 +373,9 @@ public sealed class SubtitleTimeline : Control
             return;
         }
 
+        // 点一下就接管键盘（U17）：Ctrl/Shift/Alt+←/→ 的微调、Ctrl+Z 都以此为前提。
+        Focus();
+
         if (point.Y >= Bounds.Height - ScrollbarHeight)
         {
             Cursor = GrabCursor;
@@ -475,7 +514,101 @@ public sealed class SubtitleTimeline : Control
                 break;
         }
 
+        if (IsSnapEnabled)
+        {
+            (start, end) = SnapTimes(cue, _dragMode, start, end);
+        }
+
         CueAdjusted?.Invoke(this, new TimelineCueAdjustment(cue.Id, _dragMode, start, end));
+    }
+
+    /// <summary>
+    /// 拖拽吸附（U17）：把正在拖的端点拉到相邻字幕边界或播放头上。
+    /// 整体移动时比较「贴起点」与「贴终点」两个方案，取位移更小的那个，避免块在吸附点之间来回跳。
+    /// </summary>
+    private (double Start, double End) SnapTimes(TimelineCue cue, int mode, double start, double end)
+    {
+        if (Cues is not { Count: > 0 } cues || Bounds.Width <= 0)
+        {
+            return (start, end);
+        }
+
+        var tolerance = SnapPixels / Bounds.Width * Math.Max(0.001, ViewSpan);
+        var targets = new List<double>(cues.Count * 2 + 1);
+
+        foreach (var other in cues)
+        {
+            if (string.Equals(other.Id, cue.Id, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            targets.Add(other.Start);
+            targets.Add(other.End);
+        }
+
+        targets.Add(Position);
+
+        switch (mode)
+        {
+            case 1:
+                start = Snap(start, targets, tolerance);
+                break;
+            case 2:
+                end = Snap(end, targets, tolerance);
+                break;
+            default:
+                var (snapStart, startShift) = SnapWithShift(start, targets, tolerance);
+                var (snapEnd, endShift) = SnapWithShift(end, targets, tolerance);
+                var absStart = Math.Abs(startShift);
+                var absEnd = Math.Abs(endShift);
+
+                if (absStart > 0 && (absEnd <= 0 || absStart <= absEnd))
+                {
+                    end = snapStart + (end - start);
+                    start = snapStart;
+                }
+                else if (absEnd > 0)
+                {
+                    start = snapEnd - (end - start);
+                    end = snapEnd;
+                }
+
+                break;
+        }
+
+        if (start < 0)
+        {
+            end -= start;
+            start = 0;
+        }
+
+        return (start, Math.Max(start + 0.1, end));
+    }
+
+    private static double Snap(double time, List<double> targets, double tolerance)
+    {
+        var (value, _) = SnapWithShift(time, targets, tolerance);
+        return value;
+    }
+
+    /// <summary>返回吸附后的时间与位移量（位移为 0 表示没吸上）。</summary>
+    private static (double Value, double Shift) SnapWithShift(double time, List<double> targets, double tolerance)
+    {
+        var best = time;
+        var bestDistance = tolerance;
+
+        foreach (var target in targets)
+        {
+            var distance = Math.Abs(target - time);
+            if (distance < bestDistance)
+            {
+                bestDistance = distance;
+                best = target;
+            }
+        }
+
+        return (best, best - time);
     }
 
     protected override void OnPointerExited(PointerEventArgs e)
@@ -488,6 +621,79 @@ public sealed class SubtitleTimeline : Control
             SetHoverPlayhead(false);
             Cursor = CrossCursor;
         }
+    }
+
+    /// <summary>
+    /// 键盘微调（U17）：不拖鼠标也能对轴。
+    /// <c>Ctrl+←/→</c> 整体 ±1 帧、<c>Shift+←/→</c> 整体 ±10 帧、
+    /// <c>Alt+←/→</c> 只改起点、<c>Ctrl+Alt+←/→</c> 只改终点；<c>Ctrl+Z</c> / <c>Ctrl+Y</c> 撤销重做。
+    /// </summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled)
+        {
+            return;
+        }
+
+        var control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        var alt = e.KeyModifiers.HasFlag(KeyModifiers.Alt);
+
+        if (control && !alt && e.Key is Key.Z or Key.Y)
+        {
+            // Ctrl+Shift+Z 也当重做：与多数编辑器一致。
+            if (e.Key == Key.Y || shift)
+            {
+                RedoRequested?.Invoke(this, EventArgs.Empty);
+            }
+            else
+            {
+                UndoRequested?.Invoke(this, EventArgs.Empty);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is not (Key.Left or Key.Right) || Cues is not { Count: > 0 } cues)
+        {
+            return;
+        }
+
+        var direction = e.Key == Key.Right ? 1 : -1;
+        var frame = FrameSeconds > 0 ? FrameSeconds : 1 / 25d;
+        int mode;
+        double delta;
+
+        if (alt)
+        {
+            mode = control ? 2 : 1;
+            delta = direction * frame;
+        }
+        else if (control)
+        {
+            mode = 0;
+            delta = direction * frame;
+        }
+        else if (shift)
+        {
+            mode = 0;
+            delta = direction * frame * 10;
+        }
+        else
+        {
+            return;
+        }
+
+        var selected = cues.FirstOrDefault(cue => cue.IsSelected);
+        if (string.IsNullOrEmpty(selected.Id))
+        {
+            return;
+        }
+
+        CueNudgeRequested?.Invoke(this, new TimelineCueNudge(selected.Id, mode, delta));
+        e.Handled = true;
     }
 
     /// <summary>更新悬停块与光标：播放头/块中央为 Icon.HandLeft（可抓取），块两侧为左右调整光标。</summary>

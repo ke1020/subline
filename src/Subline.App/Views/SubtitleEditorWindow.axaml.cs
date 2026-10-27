@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
@@ -31,6 +32,101 @@ public partial class SubtitleEditorWindow : Window
         Timeline.ScrubCompleted += (_, _) => _viewModel?.EndScrub();
         Timeline.ZoomRequested += (_, request) => _viewModel?.Zoom(request.Factor, request.AnchorSeconds);
         Timeline.PanRequested += (_, seconds) => _viewModel?.Pan(seconds);
+        Timeline.CueNudgeRequested += (_, nudge) => _viewModel?.NudgeCue(nudge.Id, nudge.Mode, nudge.DeltaSeconds);
+        Timeline.UndoRequested += (_, _) => RunHistory(undo: true);
+        Timeline.RedoRequested += (_, _) => RunHistory(undo: false);
+    }
+
+    // ==================== U16：两条分隔条的拖拽 ====================
+    // 用 Border + 指针事件自己实现，而不是 GridSplitter：目标尺寸是绑定出来的，
+    // GridSplitter/Thumb 直接写列宽或行高会被绑定覆盖，拖了没反应。
+
+    private bool _draggingCueSplitter;
+    private bool _draggingTimelineSplitter;
+    private Point _splitterOrigin;
+
+
+    private void OnCueSplitterPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control handle || !e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        _draggingCueSplitter = true;
+        _splitterOrigin = e.GetPosition(this);
+        e.Pointer.Capture(handle);
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// 分隔条拖动统一在窗口层处理：9px 的命中区很窄，指针一离开就收不到事件，
+    /// 所以按下后改由窗口跟随指针位移（不依赖子控件继续命中）。
+    /// </summary>
+    protected override void OnPointerMoved(PointerEventArgs e)
+    {
+        base.OnPointerMoved(e);
+
+        if (!_draggingCueSplitter && !_draggingTimelineSplitter)
+        {
+            return;
+        }
+
+        if (_viewModel is not { } viewModel)
+        {
+            return;
+        }
+
+        var current = e.GetPosition(this);
+        if (_draggingCueSplitter)
+        {
+            viewModel.CuePanelWidth += _splitterOrigin.X - current.X;
+        }
+
+        if (_draggingTimelineSplitter)
+        {
+            viewModel.TimelineHeight += _splitterOrigin.Y - current.Y;
+        }
+
+        _splitterOrigin = current;
+        e.Handled = true;
+    }
+
+    protected override void OnPointerReleased(PointerReleasedEventArgs e)
+    {
+        base.OnPointerReleased(e);
+
+        if (!_draggingCueSplitter && !_draggingTimelineSplitter)
+        {
+            return;
+        }
+
+        _draggingCueSplitter = false;
+        _draggingTimelineSplitter = false;
+        _viewModel?.PersistLayout();
+    }
+
+    private void OnTimelineSplitterPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (sender is not Control handle || !e.GetCurrentPoint(handle).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        _draggingTimelineSplitter = true;
+        _splitterOrigin = e.GetPosition(this);
+        e.Pointer.Capture(handle);
+        e.Handled = true;
+    }
+
+    /// <summary>Ctrl+Z / Ctrl+Y：命令带 CanExecute，先判断再执行，避免空栈时白跑一趟。</summary>
+    private void RunHistory(bool undo)
+    {
+        var command = undo ? _viewModel?.UndoCommand : _viewModel?.RedoCommand;
+        if (command?.CanExecute(null) == true)
+        {
+            command.Execute(null);
+        }
     }
 
     protected override void OnDataContextChanged(EventArgs e)

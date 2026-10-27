@@ -20,12 +20,12 @@
         <DataTemplate DataType="{x:Type vm:PathFieldViewModel}" x:DataType="vm:PathFieldViewModel">
             <StackPanel Margin="0,0,0,9" IsVisible="{Binding IsVisible}">
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
-                    <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
+                    <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DimBrush}"
                                ToolTip.Tip="{Binding Hint}" />
                     <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
                 </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <TextBox Classes="param" Text="{Binding Text, Mode=TwoWay}" FontSize="10.5"
+                    <TextBox Classes="param" Text="{Binding Text, Mode=TwoWay}" FontSize="{DynamicResource FontSizeCaption}"
                              ToolTip.Tip="{Binding Hint}" />
                     <Button Grid.Column="1" Classes="btn sm" IsVisible="{Binding CanBrowse}"
                             Content="{DynamicResource L.Pref.Video.Browse}"
@@ -37,7 +37,7 @@
         <DataTemplate DataType="{x:Type vm:SelectFieldViewModel}" x:DataType="vm:SelectFieldViewModel">
             <StackPanel Margin="0,0,0,9" IsVisible="{Binding IsVisible}">
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
-                    <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource DimBrush}"
+                    <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DimBrush}"
                                ToolTip.Tip="{Binding Hint}" />
                     <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
                 </StackPanel>
@@ -52,7 +52,7 @@
                 </ComboBox>
                 <!-- 会静默降级的选项在这里常驻标注（T10），不依赖悬停提示 -->
                 <TextBlock Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Margin="0,4,0,0"
-                           TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource AmberBrush}" />
+                           TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource AmberBrush}" />
             </StackPanel>
         </DataTemplate>
 
@@ -60,7 +60,7 @@
         <DataTemplate DataType="{x:Type vm:RangeFieldViewModel}" x:DataType="vm:RangeFieldViewModel">
             <StackPanel Margin="0,0,0,9" IsVisible="{Binding IsVisible}">
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
-                    <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" />
+                    <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DimBrush}" />
                     <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
                 </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="9">
@@ -73,7 +73,7 @@
                             <x:Double x:Key="SliderHorizontalHeight">18</x:Double>
                         </Slider.Resources>
                     </Slider>
-                    <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Display}" FontSize="10.5"
+                    <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Display}" FontSize="{DynamicResource FontSizeCaption}"
                                Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
                 </Grid>
             </StackPanel>
@@ -82,7 +82,7 @@
         <DataTemplate DataType="{x:Type vm:ToggleFieldViewModel}" x:DataType="vm:ToggleFieldViewModel">
             <StackPanel Margin="0,0,0,6" IsVisible="{Binding IsVisible}">
                 <CheckBox IsChecked="{Binding IsChecked, Mode=TwoWay}"
-                          Content="{Binding Label}" FontSize="11"
+                          Content="{Binding Label}" FontSize="{DynamicResource FontSizeBody}"
                           ToolTip.Tip="{Binding Hint}"
                           AutomationProperties.Name="{Binding Key}" />
             </StackPanel>
@@ -93,7 +93,7 @@
                         IsVisible="{Binding IsVisible}">
                 <PathIcon Data="{StaticResource Icon.Check}" Width="10" Height="10"
                           Foreground="{DynamicResource GreenBrush}" VerticalAlignment="Center" />
-                <TextBlock Text="{Binding Label}" FontSize="10.5"
+                <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}"
                            Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
                 <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}"
                          IsVisible="{Binding IsOverridden}" VerticalAlignment="Center" />
@@ -103,9 +103,9 @@
         <DataTemplate DataType="{x:Type vm:SegmentsFieldViewModel}" x:DataType="vm:SegmentsFieldViewModel">
             <StackPanel>
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
-                    <TextBlock Text="{Binding Label}" FontSize="10.5" Foreground="{DynamicResource DimBrush}" />
+                    <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DimBrush}" />
                     <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
-                    <TextBlock Text="{Binding InvalidText}" IsVisible="{Binding HasInvalid}" FontSize="10"
+                    <TextBlock Text="{Binding InvalidText}" IsVisible="{Binding HasInvalid}" FontSize="{DynamicResource FontSizeCaption}"
                                Foreground="{DynamicResource RedBrush}" />
                 </StackPanel>
 
@@ -166,6 +166,8 @@
         <!-- 侧栏按钮已排除在 Tab 序之外（U5），页面切换用这两组键补齐键盘通路 -->
         <KeyBinding Gesture="Ctrl+D5" Command="{Binding OpenMergePageCommand}" />
         <KeyBinding Gesture="Ctrl+D6" Command="{Binding OpenModelsPageCommand}" CommandParameter="local" />
+        <!-- U18：快捷键说明本身也要能被点开（再按一次收起） -->
+        <KeyBinding Gesture="F1" Command="{Binding ToggleShortcutsCommand}" />
     </Window.KeyBindings>
 
     <Border Name="RootFrame" Classes="root-content" Background="{DynamicResource BgBrush}"
@@ -177,28 +179,29 @@
             <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" Margin="14,0,6,0">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Border Classes="brand-mark" />
-                    <TextBlock Text="Subline" FontWeight="SemiBold" FontSize="13.5" VerticalAlignment="Center" />
-                    <TextBlock Text="{DynamicResource L.Brand.Sub}" FontSize="11" Classes="dim2" LetterSpacing="1"
+                    <TextBlock Text="Subline" FontWeight="SemiBold" FontSize="{DynamicResource FontSizeTitle}" VerticalAlignment="Center" />
+                    <TextBlock Text="{DynamicResource L.Brand.Sub}" FontSize="{DynamicResource FontSizeBody}" Classes="dim2" LetterSpacing="1"
                                VerticalAlignment="Center" />
                 </StackPanel>
 
                 <Border Grid.Column="1" Width="1" Height="18" Background="{DynamicResource BorderBrush}" Margin="10,0" />
 
                 <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
-                    <TextBlock Text="{Binding ProjectTitle}" FontSize="12.5" FontWeight="Medium" />
-                    <TextBlock Text="{Binding ProjectSummary}" FontSize="10.5" Classes="dim2"
+                    <TextBlock Text="{Binding ProjectTitle}" FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="Medium" />
+                    <TextBlock Text="{Binding ProjectSummary}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                                TextTrimming="CharacterEllipsis" />
                 </StackPanel>
 
-                <TextBlock Grid.Column="4" Text="{Binding QueueStatusText}" FontSize="11" Classes="dim2"
+                <TextBlock Grid.Column="4" Text="{Binding QueueStatusText}" FontSize="{DynamicResource FontSizeBody}" Classes="dim2"
                            VerticalAlignment="Center" Margin="0,0,10,0" />
 
                 <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <!-- U15：AccessText 解析 _ 标记并向窗口注册访问键，Alt+A 直接触发命令 -->
                     <Button Classes="tb-btn"
                             Command="{Binding AddFilesCommand}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
-                            <TextBlock Text="{DynamicResource L.Top.AddFiles}" />
+                            <AccessText Text="{DynamicResource L.Top.AddFilesAccess}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
@@ -500,9 +503,9 @@
                                   IsChecked="{Binding IsAllChecked, Mode=TwoWay}" VerticalAlignment="Center" />
                         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center"
                                     Margin="4,0,0,0">
-                            <TextBlock Text="{DynamicResource L.Toolbar.Selected}" FontSize="11.5" Classes="dim2" />
-                            <TextBlock Text="{Binding SelectedCount}" FontSize="11.5" Foreground="{DynamicResource AccentBrush}" />
-                            <TextBlock Text="{DynamicResource L.Toolbar.Items}" FontSize="11.5" Classes="dim2" />
+                            <TextBlock Text="{DynamicResource L.Toolbar.Selected}" FontSize="{DynamicResource FontSizeBody}" Classes="dim2" />
+                            <TextBlock Text="{Binding SelectedCount}" FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource AccentBrush}" />
+                            <TextBlock Text="{DynamicResource L.Toolbar.Items}" FontSize="{DynamicResource FontSizeBody}" Classes="dim2" />
                         </StackPanel>
                         <Button Grid.Column="3" Classes="btn sm ghost"
                                 Command="{Binding ClearFilesCommand}" VerticalAlignment="Center"
@@ -526,7 +529,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <PathIcon Data="{StaticResource Icon.AddCircle}" Width="12" Height="12"
                                           VerticalAlignment="Center" />
-                                <TextBlock Text="{DynamicResource L.Toolbar.Enqueue}" VerticalAlignment="Center" />
+                                <AccessText Text="{DynamicResource L.Toolbar.EnqueueAccess}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
                     </Grid>
@@ -541,12 +544,12 @@
                                         <PathIcon Data="{Binding Type, Converter={StaticResource FileTypeIcon}}"
                                                   Width="12" Height="12" Foreground="{Binding AccentBrush}"
                                                   VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12.5" FontWeight="SemiBold"
+                                        <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
                                                    LetterSpacing="0.3" VerticalAlignment="Center" />
                                         <Border Grid.Column="2" Classes="side-num" VerticalAlignment="Center">
                                             <TextBlock Classes="mono" Text="{Binding Files.Count}" />
                                         </Border>
-                                        <TextBlock Grid.Column="3" Text="{Binding DoneText}" FontSize="10.5"
+                                        <TextBlock Grid.Column="3" Text="{Binding DoneText}" FontSize="{DynamicResource FontSizeCaption}"
                                                    Classes="dim2" VerticalAlignment="Center" />
                                         <Button Grid.Column="5" Classes="btn sm ghost"
                                                 Command="{Binding OpenParamsCommand}" VerticalAlignment="Center">
@@ -578,14 +581,14 @@
                                                     </Border>
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
                                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="7">
-                                                            <TextBlock Text="{Binding Name}" FontSize="12.5"
+                                                            <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeSubtitle}"
                                                                        TextTrimming="CharacterEllipsis" />
                                                             <Border Grid.Column="1" Classes="ovr-badge" IsVisible="{Binding HasOverrides}"
                                                                     VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding OverrideBadge}" />
                                                             </Border>
                                                         </Grid>
-                                                        <TextBlock Classes="mono" Text="{Binding MetaText}" FontSize="10.5"
+                                                        <TextBlock Classes="mono" Text="{Binding MetaText}" FontSize="{DynamicResource FontSizeCaption}"
                                                                    Foreground="{DynamicResource Dim2Brush}"
                                                                    TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
@@ -651,9 +654,9 @@
                             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,60">
                     <PathIcon Data="{StaticResource Icon.Files}" Width="28" Height="28" Opacity="0.6"
                               HorizontalAlignment="Center" Foreground="{DynamicResource Dim2Brush}" />
-                    <TextBlock Text="{DynamicResource L.Empty.NoFiles}" FontSize="14" FontWeight="SemiBold"
+                    <TextBlock Text="{DynamicResource L.Empty.NoFiles}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
                                HorizontalAlignment="Center" Foreground="{DynamicResource DimBrush}" />
-                    <TextBlock Text="{DynamicResource L.Empty.NoFilesHint}" FontSize="11.5" LineHeight="18"
+                    <TextBlock Text="{DynamicResource L.Empty.NoFilesHint}" FontSize="{DynamicResource FontSizeBody}" LineHeight="18"
                                TextAlignment="Center" HorizontalAlignment="Center"
                                Foreground="{DynamicResource Dim2Brush}" />
                     <Button Classes="btn primary" Command="{Binding AddFilesCommand}"
@@ -663,7 +666,7 @@
                             <TextBlock Text="{DynamicResource L.Empty.AddFiles}" />
                         </StackPanel>
                     </Button>
-                    <TextBlock Text="{Binding SupportedFormatsText}" FontSize="10.5" LineHeight="17"
+                    <TextBlock Text="{Binding SupportedFormatsText}" FontSize="{DynamicResource FontSizeCaption}" LineHeight="17"
                                MaxWidth="460" TextWrapping="Wrap" TextAlignment="Center"
                                HorizontalAlignment="Center" Foreground="{DynamicResource Dim2Brush}" />
                 </StackPanel>
@@ -699,7 +702,7 @@
                                 ToolTip.Tip="{DynamicResource L.Inspector.Expand}">
                             <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="10" Height="10" />
                         </Button>
-                        <TextBlock Text="{DynamicResource L.Inspector.Rail}" FontSize="11" LineHeight="18"
+                        <TextBlock Text="{DynamicResource L.Inspector.Rail}" FontSize="{DynamicResource FontSizeBody}" LineHeight="18"
                                    LetterSpacing="2" Foreground="{DynamicResource Dim2Brush}"
                                    TextAlignment="Center" />
                     </StackPanel>
@@ -712,17 +715,17 @@
                                 Padding="14,14,14,10">
                             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                                 <StackPanel Spacing="3">
-                                    <TextBlock Text="{DynamicResource L.Inspector.Title}" FontSize="13" FontWeight="SemiBold"
+                                    <TextBlock Text="{DynamicResource L.Inspector.Title}" FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
                                                LetterSpacing="0.3" />
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
                                         <PathIcon Data="{Binding InspectorType, Converter={StaticResource FileTypeIcon}}"
                                                   Width="11" Height="11" VerticalAlignment="Center"
                                                   Foreground="{Binding InspectorAccentBrush}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding InspectorSubject}" FontSize="11" FontWeight="Medium"
+                                        <TextBlock Grid.Column="1" Text="{Binding InspectorSubject}" FontSize="{DynamicResource FontSizeBody}" FontWeight="Medium"
                                                    Foreground="{Binding InspectorAccentBrush}"
                                                    TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                     </Grid>
-                                    <TextBlock Text="{Binding InspectorDescription}" FontSize="11"
+                                    <TextBlock Text="{Binding InspectorDescription}" FontSize="{DynamicResource FontSizeBody}"
                                                Foreground="{DynamicResource Dim2Brush}" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <!-- U11：重置覆盖原在滚动区底部，提到标题行常驻，任意滚动态都能点到 -->
@@ -779,7 +782,7 @@
                                                             <TextBlock Text="{Binding Label}" Classes="adv-title"
                                                                        IsVisible="{Binding IsAdvanced}"
                                                                        VerticalAlignment="Center" />
-                                                            <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="10"
+                                                            <TextBlock Grid.Column="1" Text="{Binding StateText}" FontSize="{DynamicResource FontSizeCaption}"
                                                                        Foreground="{DynamicResource Dim2Brush}"
                                                                        IsVisible="{Binding IsToggleVisible}"
                                                                        VerticalAlignment="Center" />
@@ -854,17 +857,17 @@
                         <Grid ColumnDefinitions="Auto,Auto,Auto,110,32,42" ColumnSpacing="9"
                               VerticalAlignment="Center">
                             <Ellipse Width="6" Height="6" Fill="{Binding MiniDotBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding MiniName}" FontSize="11.5" FontWeight="Medium"
+                            <TextBlock Grid.Column="1" Text="{Binding MiniName}" FontSize="{DynamicResource FontSizeBody}" FontWeight="Medium"
                                        MaxWidth="170" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="2" Text="{Binding MiniStep}" FontSize="10.5" MaxWidth="180"
+                            <TextBlock Grid.Column="2" Text="{Binding MiniStep}" FontSize="{DynamicResource FontSizeCaption}" MaxWidth="180"
                                        Foreground="{DynamicResource Dim2Brush}" TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center" />
                             <controls:ThinBar Grid.Column="3" Height="4" Value="{Binding MiniProgress}"
                                               TrackBrush="{DynamicResource Panel2Brush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="4" Text="{Binding MiniPct}" FontSize="10.5"
+                            <TextBlock Grid.Column="4" Text="{Binding MiniPct}" FontSize="{DynamicResource FontSizeCaption}"
                                        Foreground="{DynamicResource DimBrush}" HorizontalAlignment="Right"
                                        VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="5" Text="{Binding MiniQueueText}" FontSize="10.5"
+                            <TextBlock Grid.Column="5" Text="{Binding MiniQueueText}" FontSize="{DynamicResource FontSizeCaption}"
                                        Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                         </Grid>
                         <Button Classes="mb-start" Classes.pause="{Binding QueueRunning}"
@@ -892,7 +895,7 @@
                             IsVisible="{Binding !IsCompactLayout}"
                             ToolTip.Tip="{Binding TtsServiceStatusText}">
                     <Ellipse Width="6" Height="6" Fill="{Binding TtsServiceDotBrush}" VerticalAlignment="Center" />
-                    <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="10.5"
+                    <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="{DynamicResource FontSizeCaption}"
                                MaxWidth="280" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                 </StackPanel>
@@ -901,12 +904,12 @@
                 <!-- 真实环境信息：显卡型号（+驱动版本）与 ffmpeg 版本，启动后台探测 -->
                 <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
                             IsVisible="{Binding !IsCompactLayout}">
-                    <TextBlock Classes="mono" Text="{Binding FfmpegBadgeText}" FontSize="10.5"
+                    <TextBlock Classes="mono" Text="{Binding FfmpegBadgeText}" FontSize="{DynamicResource FontSizeCaption}"
                                MaxWidth="160" TextTrimming="CharacterEllipsis"
                                ToolTip.Tip="{Binding FfmpegBadgeTip}"
                                Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                     <Border Width="1" Height="12" Background="{DynamicResource BorderBrush}" />
-                    <TextBlock Classes="mono" Text="{Binding GpuBadgeText}" FontSize="10.5"
+                    <TextBlock Classes="mono" Text="{Binding GpuBadgeText}" FontSize="{DynamicResource FontSizeCaption}"
                                MaxWidth="240" TextTrimming="CharacterEllipsis"
                                ToolTip.Tip="{Binding GpuBadgeTip}"
                                Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
@@ -917,15 +920,15 @@
                         IsVisible="{Binding IsCompactLayout}">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Ellipse Width="6" Height="6" Fill="{Binding TtsServiceDotBrush}" VerticalAlignment="Center" />
-                    <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="10.5"
+                    <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="{DynamicResource FontSizeCaption}"
                                MaxWidth="240" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                 </StackPanel>
-                <TextBlock Classes="mono" Text="{Binding FfmpegBadgeText}" FontSize="10.5"
+                <TextBlock Classes="mono" Text="{Binding FfmpegBadgeText}" FontSize="{DynamicResource FontSizeCaption}"
                            MaxWidth="140" TextTrimming="CharacterEllipsis"
                            ToolTip.Tip="{Binding FfmpegBadgeTip}"
                            Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
-                <TextBlock Classes="mono" Text="{Binding GpuBadgeText}" FontSize="10.5"
+                <TextBlock Classes="mono" Text="{Binding GpuBadgeText}" FontSize="{DynamicResource FontSizeCaption}"
                            MaxWidth="200" TextTrimming="CharacterEllipsis"
                            ToolTip.Tip="{Binding GpuBadgeTip}"
                            Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
@@ -935,7 +938,7 @@
 
         <!-- ==================== 任务队列弹窗 ==================== -->
         <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsQueueOpen}"
-              Background="#A606080C">
+              Background="{DynamicResource OverlayBrush}">
             <Border Name="QueueHost" Classes="modal" Classes.modal-visible="{Binding IsQueueOpen}"
                     Focusable="True"
                     HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
@@ -945,9 +948,9 @@
                             CornerRadius="13,13,0,0">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <StackPanel Spacing="2">
-                                <TextBlock Text="{DynamicResource L.Queue.Title}" FontSize="13.5" FontWeight="SemiBold"
+                                <TextBlock Text="{DynamicResource L.Queue.Title}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
                                            LetterSpacing="0.2" />
-                                <TextBlock Text="{Binding QueueStatsText}" FontSize="11" Classes="dim2" />
+                                <TextBlock Text="{Binding QueueStatsText}" FontSize="{DynamicResource FontSizeBody}" Classes="dim2" />
                             </StackPanel>
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                 <Button Classes="btn sm ghost" Command="{Binding ToggleQueueCommand}"
@@ -957,7 +960,7 @@
                                                   VerticalAlignment="Center" IsVisible="{Binding !QueueRunning}" />
                                         <PathIcon Data="{StaticResource Icon.Pause}" Width="10" Height="10"
                                                   VerticalAlignment="Center" IsVisible="{Binding QueueRunning}" />
-                                        <TextBlock Text="{Binding QueuePauseText}" VerticalAlignment="Center" />
+                                        <AccessText Text="{Binding QueuePauseText}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
                                 <Button Classes="btn sm ghost" Command="{Binding RetryFailedTasksCommand}"
@@ -1008,15 +1011,15 @@
                                                   Data="{Binding NowTask.Type, Converter={StaticResource FileTypeIcon}}"
                                                   Width="12" Height="12"
                                                   Foreground="{Binding NowTask.AccentBrush}" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="2" Text="{Binding NowTask.Name}" FontSize="12.5"
+                                        <TextBlock Grid.Column="2" Text="{Binding NowTask.Name}" FontSize="{DynamicResource FontSizeSubtitle}"
                                                    FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                                             <!-- U8：剩余时间按已完成步骤平均耗时推算，样本不足时不显示 -->
-                                            <TextBlock Classes="mono" Text="{Binding NowTask.EtaText}" FontSize="10.5"
+                                            <TextBlock Classes="mono" Text="{Binding NowTask.EtaText}" FontSize="{DynamicResource FontSizeCaption}"
                                                        IsVisible="{Binding NowTask.HasEta}"
                                                        Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                                             <TextBlock Classes="mono" Text="{Binding NowTask.Progress, StringFormat={}{0:0}%}"
-                                                       FontSize="11" Foreground="#9DBCFF" VerticalAlignment="Center" />
+                                                       FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
                                         </StackPanel>
                                     </Grid>
 
@@ -1042,17 +1045,17 @@
                             </Border>
 
                             <TextBlock Text="{Binding NowEmptyText}" IsVisible="{Binding NowEmptyVisible}"
-                                       FontSize="12" Foreground="{DynamicResource Dim2Brush}" TextAlignment="Center"
+                                       FontSize="{DynamicResource FontSizeSubtitle}" Foreground="{DynamicResource Dim2Brush}" TextAlignment="Center"
                                        HorizontalAlignment="Center" Margin="0,16" LineHeight="20" />
 
                             <Grid ColumnDefinitions="22,20,*,110,74,26,30" ColumnSpacing="9" Margin="10,0,10,8">
-                                <TextBlock Text="" FontSize="10" Classes="dim2" LetterSpacing="0.6" />
+                                <TextBlock Text="" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" LetterSpacing="0.6" />
                                 <TextBlock Grid.Column="1" Text="" />
-                                <TextBlock Grid.Column="2" Text="{DynamicResource L.Queue.Col.File}" FontSize="10"
+                                <TextBlock Grid.Column="2" Text="{DynamicResource L.Queue.Col.File}" FontSize="{DynamicResource FontSizeCaption}"
                                            Classes="dim2" LetterSpacing="0.6" />
-                                <TextBlock Grid.Column="3" Text="{DynamicResource L.Queue.Col.Progress}" FontSize="10"
+                                <TextBlock Grid.Column="3" Text="{DynamicResource L.Queue.Col.Progress}" FontSize="{DynamicResource FontSizeCaption}"
                                            Classes="dim2" LetterSpacing="0.6" />
-                                <TextBlock Grid.Column="4" Text="{DynamicResource L.Queue.Col.Status}" FontSize="10"
+                                <TextBlock Grid.Column="4" Text="{DynamicResource L.Queue.Col.Status}" FontSize="{DynamicResource FontSizeCaption}"
                                            Classes="dim2" LetterSpacing="0.6" />
                             </Grid>
                             <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,6" />
@@ -1079,13 +1082,13 @@
                                                               HorizontalAlignment="Center"
                                                               VerticalAlignment="Center" />
                                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="2">
-                                                        <TextBlock Text="{Binding Name}" FontSize="12"
+                                                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeSubtitle}"
                                                                    TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding StepInfo}" FontSize="10"
+                                                        <TextBlock Text="{Binding StepInfo}" FontSize="{DynamicResource FontSizeCaption}"
                                                                    Foreground="{DynamicResource Dim2Brush}"
                                                                    TextTrimming="CharacterEllipsis" />
                                                         <TextBlock Text="{Binding EtaText}" IsVisible="{Binding HasEta}"
-                                                                   FontSize="10" Foreground="{DynamicResource DimBrush}"
+                                                                   FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DimBrush}"
                                                                    TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
                                                     <controls:ThinBar Grid.Column="3" Height="4" Value="{Binding Progress}"
@@ -1162,7 +1165,7 @@
 
         <!-- ==================== 任务执行详情弹窗 ==================== -->
         <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsTaskLogOpen}"
-              Background="#A606080C">
+              Background="{DynamicResource OverlayBrush}">
             <Border Name="TaskLogHost" Classes="modal" Classes.modal-visible="{Binding IsTaskLogOpen}"
                     Width="720" MaxHeight="560" Focusable="True"
                     HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
@@ -1174,9 +1177,9 @@
                             <PathIcon Data="{StaticResource Icon.Logs}" Width="14" Height="14"
                                       Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Spacing="2">
-                                <TextBlock Text="{Binding TaskLogTitle}" FontSize="13.5" FontWeight="SemiBold"
+                                <TextBlock Text="{Binding TaskLogTitle}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
                                            LetterSpacing="0.2" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Text="{Binding TaskLogSubtitle}" FontSize="11" Classes="dim2" />
+                                <TextBlock Text="{Binding TaskLogSubtitle}" FontSize="{DynamicResource FontSizeBody}" Classes="dim2" />
                             </StackPanel>
                             <Button Grid.Column="2" Classes="mini-btn" Command="{Binding CloseTaskLogCommand}"
                                     VerticalAlignment="Center" ToolTip.Tip="{DynamicResource L.Window.Close}">
@@ -1190,11 +1193,11 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:TaskLogEntryViewModel">
                                     <Grid ColumnDefinitions="58,*" ColumnSpacing="10" Margin="0,0,0,5">
-                                        <TextBlock Text="{Binding TimeText}" Classes="mono" FontSize="10.5"
+                                        <TextBlock Text="{Binding TimeText}" Classes="mono" FontSize="{DynamicResource FontSizeCaption}"
                                                    Foreground="{DynamicResource Dim2Brush}"
                                                    VerticalAlignment="Top" />
                                         <SelectableTextBlock Grid.Column="1" Text="{Binding Message}"
-                                                             FontSize="11.5" LineHeight="18" TextWrapping="Wrap"
+                                                             FontSize="{DynamicResource FontSizeBody}" LineHeight="18" TextWrapping="Wrap"
                                                              Classes="log-line"
                                                              Classes.success="{Binding IsSuccess}"
                                                              Classes.warn="{Binding IsWarn}"
@@ -1218,7 +1221,7 @@
         <!-- 外层 Border 只负责拖动位移（RenderTransform），内层保留 modal 的缩放/淡入过渡；
              内层不设 ClipToBounds，否则 BoxShadow 会被自身裁掉。 -->
         <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsPreferencesOpen}"
-              Name="PreferencesOverlay" Background="#A606080C">
+              Name="PreferencesOverlay" Background="{DynamicResource OverlayBrush}">
             <Border Name="PreferencesHost" Focusable="True"
                     HorizontalAlignment="Center" VerticalAlignment="Center">
             <Border Classes="modal" Classes.modal-visible="{Binding IsPreferencesOpen}" Width="760" MaxHeight="640">
@@ -1231,7 +1234,7 @@
                             PointerReleased="OnPreferencesHeaderPointerReleased"
                             PointerCaptureLost="OnPreferencesHeaderPointerCaptureLost">
                         <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="{DynamicResource L.Pref.Title}" FontSize="13.5" FontWeight="SemiBold"
+                            <TextBlock Text="{DynamicResource L.Pref.Title}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
                                        LetterSpacing="0.2" VerticalAlignment="Center" />
                             <Button Grid.Column="1" Classes="mini-btn"
                                     Command="{Binding ClosePreferencesCommand}" VerticalAlignment="Center"
@@ -1268,7 +1271,7 @@
                                                               IsVisible="{Binding IsAdvanced}"
                                                               Foreground="{DynamicResource DimBrush}" />
                                                 </Panel>
-                                                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="12"
+                                                <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="{DynamicResource FontSizeSubtitle}"
                                                            VerticalAlignment="Center"
                                                            TextTrimming="CharacterEllipsis" />
                                             </Grid>
@@ -1354,7 +1357,7 @@
                                                                 Command="{Binding SelectCommand}"
                                                                 Margin="0,0,6,6">
                                                             <Grid ColumnDefinitions="*,Auto">
-                                                                <TextBlock Text="{Binding Display}" FontSize="12"
+                                                                <TextBlock Text="{Binding Display}" FontSize="{DynamicResource FontSizeSubtitle}"
                                                                            VerticalAlignment="Center" />
                                                                 <PathIcon Grid.Column="1"
                                                                           Data="{StaticResource Icon.Check}"
@@ -1931,7 +1934,7 @@
                                                              Fill="{DynamicResource GreenBrush}"
                                                              IsVisible="{Binding IsFfmpegStatusOk}" />
                                                     <TextBlock Grid.Column="1" Text="{Binding FfmpegStatusText}"
-                                                               FontSize="11" TextWrapping="Wrap"
+                                                               FontSize="{DynamicResource FontSizeBody}" TextWrapping="Wrap"
                                                                VerticalAlignment="Center"
                                                                ToolTip.Tip="{Binding FfmpegVersionTip}" />
                                                 </Grid>
@@ -2028,9 +2031,23 @@
                             <TextBlock Classes="pref-desc" VerticalAlignment="Center"
                                        IsVisible="{Binding !IsEnginesTabActive}"
                                        Text="{Binding SettingsSavedText}" />
-                            <Button Grid.Column="1" Classes="btn sm primary"
-                                    Content="{DynamicResource L.Settings.Done}"
-                                    Command="{Binding ClosePreferencesCommand}" VerticalAlignment="Center" />
+                            <!-- U18：底栏收口「备份 / 重置 / 帮助」三个入口，省得用户去翻文档 -->
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                        VerticalAlignment="Center">
+                                <Button Classes="btn sm ghost"
+                                        Content="{DynamicResource L.Shortcuts.Title}"
+                                        Command="{Binding ToggleShortcutsCommand}"
+                                        ToolTip.Tip="{DynamicResource L.Shortcuts.Hint}" />
+                                <Button Classes="btn sm ghost"
+                                        Content="{DynamicResource L.Pref.Footer.OpenFolder}"
+                                        Command="{Binding OpenSettingsFolderCommand}" />
+                                <Button Classes="btn sm ghost"
+                                        Content="{DynamicResource L.Pref.Reset.Button}"
+                                        Command="{Binding RequestResetSettingsCommand}" />
+                                <Button Classes="btn sm primary"
+                                        Content="{DynamicResource L.Settings.Done}"
+                                        Command="{Binding ClosePreferencesCommand}" />
+                            </StackPanel>
                         </Grid>
                     </Border>
                 </Grid>
@@ -2040,7 +2057,7 @@
 
         <!-- ==================== 拖拽提示 ==================== -->
         <Border Grid.RowSpan="3" IsVisible="{Binding IsDragOver}" IsHitTestVisible="False"
-                Background="#B306080C" CornerRadius="12">
+                Background="{DynamicResource OverlayStrongBrush}" CornerRadius="12">
             <Border Classes="dropzone" BorderBrush="{DynamicResource AccentBrush}"
                     Background="#145B8CFF" Margin="18">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
@@ -2048,12 +2065,12 @@
                         <PathIcon Data="{StaticResource Icon.Add}" Width="18" Height="18"
                                   Foreground="{DynamicResource AccentBrush}" />
                     </Border>
-                    <TextBlock Text="{DynamicResource L.Drop.Title}" FontSize="14" FontWeight="Medium"
+                    <TextBlock Text="{DynamicResource L.Drop.Title}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Medium"
                                HorizontalAlignment="Center" />
-                    <TextBlock Text="{DynamicResource L.Drop.Hint}" FontSize="11"
+                    <TextBlock Text="{DynamicResource L.Drop.Hint}" FontSize="{DynamicResource FontSizeBody}"
                                Classes="dim2" HorizontalAlignment="Center" />
                     <!-- U3：放下之前就能预期「哪些能收」，不必等导入后的 Toast -->
-                    <TextBlock Text="{Binding SupportedFormatsText}" FontSize="10.5" LineHeight="17"
+                    <TextBlock Text="{Binding SupportedFormatsText}" FontSize="{DynamicResource FontSizeCaption}" LineHeight="17"
                                MaxWidth="480" TextWrapping="Wrap" TextAlignment="Center"
                                Classes="dim2" HorizontalAlignment="Center" Margin="0,4,0,0" />
                 </StackPanel>
@@ -2073,7 +2090,7 @@
                             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding DisplayMessage}" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding Detail}" IsVisible="{Binding HasDetail}"
-                                           FontSize="10.5" TextWrapping="Wrap"
+                                           FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
                                            Foreground="{DynamicResource Dim2Brush}" />
                             </StackPanel>
                             <Button Grid.Column="2" Classes="btn sm" Content="{Binding PrimaryActionText}"
@@ -2094,15 +2111,160 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
+        <!-- ==================== U18：恢复默认设置（二次确认） ==================== -->
+        <Border Grid.RowSpan="3" Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsResetSettingsVisible}">
+            <Border Classes="modal" Classes.modal-visible="{Binding IsResetSettingsVisible}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Width="460" Padding="20">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding ResetSettingsTitle}" FontSize="{DynamicResource FontSizeTitle}"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding ResetSettingsText}" FontSize="{DynamicResource FontSizeBody}"
+                               LineHeight="18" TextWrapping="Wrap" Classes="dim" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Classes="btn sm ghost" Content="{DynamicResource L.Common.Cancel}"
+                                Command="{Binding CancelResetSettingsCommand}" />
+                        <Button Classes="btn sm primary" Content="{Binding ResetSettingsConfirmText}"
+                                Command="{Binding ConfirmResetSettingsCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- ==================== U18：快捷键说明（F1） ====================
+             快捷键是 U4/U15 的产物，之前只存在于文档里，这里做成可随时点开的对照表。 -->
+        <Border Grid.RowSpan="3" Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsShortcutsVisible}">
+            <Border Classes="modal" Classes.modal-visible="{Binding IsShortcutsVisible}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Width="580" MaxHeight="620">
+                <Grid RowDefinitions="Auto,*,Auto">
+                    <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,14"
+                            CornerRadius="13,13,0,0">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{DynamicResource L.Shortcuts.Title}"
+                                           FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" />
+                                <TextBlock Text="{DynamicResource L.Shortcuts.Hint}"
+                                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+                            <Button Grid.Column="1" Classes="mini-btn" VerticalAlignment="Top"
+                                    Command="{Binding CloseShortcutsCommand}"
+                                    ToolTip.Tip="{DynamicResource L.Common.Close}">
+                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <ScrollViewer Grid.Row="1" Padding="18,14,18,16" VerticalScrollBarVisibility="Auto">
+                        <StackPanel Spacing="16">
+                            <StackPanel Spacing="7">
+                                <TextBlock Text="{DynamicResource L.Shortcuts.Group.Files}"
+                                           FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="128,*" RowSpacing="6"
+                                      RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+                                    <Border Classes="kbd"><TextBlock Classes="mono" Text="Ctrl + O" /></Border>
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Top.AddFiles}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="1" Classes="kbd"><TextBlock Classes="mono" Text="Ctrl + Enter" /></Border>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource L.Shortcuts.PrimaryAction}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="2" Classes="kbd"><TextBlock Classes="mono" Text="Del" /></Border>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource L.Toolbar.RemoveSelected}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="3" Classes="kbd"><TextBlock Classes="mono" Text="Ctrl + A" /></Border>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource L.Toolbar.SelectAll}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="4" Classes="kbd"><TextBlock Classes="mono" Text="Esc" /></Border>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource L.Shortcuts.Esc}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel Spacing="7">
+                                <TextBlock Text="{DynamicResource L.Shortcuts.Group.Nav}"
+                                           FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="128,*" RowSpacing="6"
+                                      RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto">
+                                    <Border Classes="kbd"><TextBlock Classes="mono" Text="Ctrl + 1 … 4" /></Border>
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Shortcuts.SwitchType}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="1" Classes="kbd"><TextBlock Classes="mono" Text="Ctrl + 5" /></Border>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource L.Shortcuts.Merge}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="2" Classes="kbd"><TextBlock Classes="mono" Text="Ctrl + 6" /></Border>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{DynamicResource L.Shortcuts.Models}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="3" Classes="kbd"><TextBlock Classes="mono" Text="Ctrl + ," /></Border>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{DynamicResource L.Pref.Title}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="4" Classes="kbd"><TextBlock Classes="mono" Text="Ctrl + Q" /></Border>
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{DynamicResource L.Tray.Exit}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="5" Classes="kbd"><TextBlock Classes="mono" Text="F1" /></Border>
+                                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{DynamicResource L.Shortcuts.Help}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+
+                            <StackPanel Spacing="7">
+                                <TextBlock Text="{DynamicResource L.Shortcuts.Group.Mouse}"
+                                           FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold" />
+                                <Grid ColumnDefinitions="128,*" RowSpacing="6" RowDefinitions="Auto,Auto">
+                                    <Border Classes="kbd"><TextBlock Classes="mono" Text="Alt + A/E/S/P" /></Border>
+                                    <TextBlock Grid.Column="1" Text="{DynamicResource L.Shortcuts.Access}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" />
+
+                                    <Border Grid.Row="1" Classes="kbd"><TextBlock Classes="mono" Text="Drag" /></Border>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{DynamicResource L.Shortcuts.Splitter}"
+                                               FontSize="{DynamicResource FontSizeBody}" Classes="dim"
+                                               TextWrapping="Wrap" VerticalAlignment="Center" />
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                            Padding="18,11">
+                        <Button Classes="btn sm primary" HorizontalAlignment="Right"
+                                Content="{DynamicResource L.Common.Close}"
+                                Command="{Binding CloseShortcutsCommand}" />
+                    </Border>
+                </Grid>
+            </Border>
+        </Border>
+
         <!-- ==================== U2：首次「关闭 = 收进托盘」说明 ==================== -->
-        <Border Grid.RowSpan="3" Background="#A606080C" IsVisible="{Binding IsTrayHintVisible}">
+        <Border Grid.RowSpan="3" Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsTrayHintVisible}">
             <!-- Border.modal 默认 Opacity=0，必须同时加 modal-visible 才会显示 -->
             <Border Classes="modal" Classes.modal-visible="{Binding IsTrayHintVisible}"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     Width="420" Padding="20">
                 <StackPanel Spacing="12">
-                    <TextBlock Text="{Binding TrayHintTitle}" FontSize="13.5" FontWeight="SemiBold" />
-                    <TextBlock Text="{Binding TrayHintText}" FontSize="11.5" LineHeight="18"
+                    <TextBlock Text="{Binding TrayHintTitle}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding TrayHintText}" FontSize="{DynamicResource FontSizeBody}" LineHeight="18"
                                TextWrapping="Wrap" Classes="dim" />
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
                         <Button Classes="btn sm ghost" Content="{Binding TrayHintExitText}"

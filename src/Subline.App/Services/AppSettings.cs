@@ -57,6 +57,18 @@ public sealed class AppSettings
     /// <summary>检查器宽度（像素），同上。</summary>
     public double InspectorWidthPx { get; set; }
 
+    /// <summary>字幕编辑器的「字幕列表」列宽（像素）；0 表示默认 400（U16）。</summary>
+    public double SubtitleEditorCueWidthPx { get; set; }
+
+    /// <summary>字幕编辑器的时间轴高度（像素）；0 表示默认 118（U16）。</summary>
+    public double SubtitleEditorTimelineHeightPx { get; set; }
+
+    /// <summary>字幕编辑器的时间轴是否收起：收起后只留一次点击就能展开（U16）。</summary>
+    public bool SubtitleEditorTimelineCollapsed { get; set; }
+
+    /// <summary>时间轴拖拽是否吸附到相邻字幕边界；默认开启（U17）。</summary>
+    public bool SubtitleEditorSnapEnabled { get; set; } = true;
+
     /// <summary>
     /// 调试模式：开启后把每个任务的执行细节（参数、ffmpeg 命令行与输出、识别分段、大模型请求与原始返回）
     /// 写入任务输出目录的 <c>{stem}.debug.log</c>，字幕纠错另存 <c>*.llm.txt</c>。

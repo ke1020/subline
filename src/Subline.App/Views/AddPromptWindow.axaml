@@ -57,7 +57,7 @@
                 </StackPanel>
 
                 <Border Classes="pref-status error" IsVisible="{Binding HasError}">
-                    <TextBlock Text="{Binding ErrorText}" FontSize="10.5" TextWrapping="Wrap"
+                    <TextBlock Text="{Binding ErrorText}" FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
                                Foreground="{DynamicResource RedBrush}" />
                 </Border>
             </StackPanel>

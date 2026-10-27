@@ -56,6 +56,19 @@
             <SolidColorBrush x:Key="AmberBorderBrush" Color="#40F5B942" />
             <SolidColorBrush x:Key="MonoBrush" Color="#9AA3B2" />
 
+            <!-- U14：遮罩与强调文字色令牌。遮罩此前各处写死 #A606080C / #B306080C，
+                 强调文字写死 #9DBCFF，改一处要翻遍所有 View，这里统一收口。 -->
+            <SolidColorBrush x:Key="OverlayBrush" Color="#A606080C" />
+            <SolidColorBrush x:Key="OverlayStrongBrush" Color="#B306080C" />
+            <SolidColorBrush x:Key="AccentTextBrush" Color="#9DBCFF" />
+
+            <!-- U13：字号令牌。全库原有 9 / 9.5 / 10 / 10.5 / 11 / 11.5 / 12 / 12.5 / 13 / 13.5 / 14 共 11 档，
+                 收敛为 4 档语义变量；新代码只允许引用这 4 个键，不再出现裸数值。 -->
+            <x:Double x:Key="FontSizeCaption">10.5</x:Double>
+            <x:Double x:Key="FontSizeBody">11.5</x:Double>
+            <x:Double x:Key="FontSizeSubtitle">12.5</x:Double>
+            <x:Double x:Key="FontSizeTitle">14</x:Double>
+
             <!-- 滑块手柄：Fluent 模板用 DynamicResource 决定手柄尺寸/圆角，样式 Setter 优先级不足以覆盖，
                  必须直接改这些资源键，否则手柄仍是 20px（命中区也与圆形不一致）。 -->
             <x:Double x:Key="SliderHorizontalThumbWidth">14</x:Double>
@@ -196,7 +209,7 @@
             <Setter Property="Background" Value="{DynamicResource BgBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="FontFamily" Value="Microsoft YaHei UI, Microsoft YaHei, Segoe UI, Inter" />
-            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
         </Style>
 
         <Style Selector="TextBlock">
@@ -216,10 +229,25 @@
         </Style>
 
         <Style Selector="TextBlock.muted-title">
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="LetterSpacing" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+
+        <!-- U18：快捷键说明里的键帽 -->
+        <Style Selector="Border.kbd">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="6,2" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+
+        <Style Selector="Border.kbd TextBlock">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource MonoBrush}" />
         </Style>
 
         <Style Selector="Border.titlebar">
@@ -247,7 +275,7 @@
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="12,6" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
         </Style>
 
         <Style Selector="Button.tb-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -263,7 +291,7 @@
             <Setter Property="Height" Value="30" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -281,7 +309,7 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
         </Style>
 
         <Style Selector="Button.step:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -308,7 +336,7 @@
         </Style>
 
         <Style Selector="TextBlock.step-num-text">
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="HorizontalAlignment" Value="Center" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -334,7 +362,7 @@
 
         <Style Selector="TextBlock.step-title">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
         </Style>
 
         <Style Selector="Button.step.active TextBlock.step-title">
@@ -353,7 +381,7 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
         </Style>
 
         <Style Selector="Button.side-item:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -380,7 +408,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="13,7" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
         </Style>
 
         <Style Selector="Button.btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -410,7 +438,7 @@
 
         <Style Selector="Button.btn.sm">
             <Setter Property="Padding" Value="9,4" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="CornerRadius" Value="6" />
         </Style>
 
@@ -423,7 +451,7 @@
             <Setter Property="Width" Value="22" />
             <Setter Property="Height" Value="22" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -442,7 +470,7 @@
             <Setter Property="Width" Value="24" />
             <Setter Property="Height" Value="24" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -469,7 +497,7 @@
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="8,6" />
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
@@ -498,13 +526,13 @@
         </Style>
 
         <Style Selector="TextBlock.card-title">
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="TextBlock.field-label">
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="Margin" Value="0,0,0,5" />
             <Setter Property="LetterSpacing" Value="0.3" />
@@ -519,7 +547,7 @@
         </Style>
 
         <Style Selector="Border.pill TextBlock">
-            <Setter Property="FontSize" Value="9.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="#8FB0FF" />
         </Style>
 
@@ -551,7 +579,7 @@
         </Style>
 
         <Style Selector="Border.tag TextBlock">
-            <Setter Property="FontSize" Value="9.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource GreenBrush}" />
         </Style>
 
@@ -627,7 +655,7 @@
 
         <Style Selector="Border.stale-banner TextBlock">
             <Setter Property="Foreground" Value="#F0D6A0" />
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
         </Style>
 
         <Style Selector="Border.segmented">
@@ -677,7 +705,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="9,6" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <Setter Property="MinHeight" Value="32" />
         </Style>
 
@@ -692,7 +720,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="9,5" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
         </Style>
@@ -705,7 +733,7 @@
             <Setter Property="OnContent" Value="" />
             <Setter Property="OffContent" Value="" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
         </Style>
 
         <Style Selector="ProgressBar">
@@ -749,7 +777,7 @@
 
         <!-- ==================== 批量工作台 ==================== -->
         <Style Selector="TextBlock.side-label">
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="LetterSpacing" Value="1.2" />
             <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
@@ -763,7 +791,7 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <!-- U5：侧栏不参与 Tab 序（否则到文件列表要按十余次 Tab）；
                  键盘通路改由 Ctrl+1..6（分类 / 合并 / 模型）提供。 -->
             <Setter Property="IsTabStop" Value="False" />
@@ -791,7 +819,7 @@
         </Style>
 
         <Style Selector="Border.side-num TextBlock">
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
         </Style>
 
@@ -800,7 +828,7 @@
         </Style>
 
         <Style Selector="Button.side-btn.active Border.side-num TextBlock">
-            <Setter Property="Foreground" Value="#9DBCFF" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="Button.side-icon">
@@ -854,7 +882,7 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
         </Style>
 
         <Style Selector="Button.side-action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -871,7 +899,7 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
         </Style>
 
         <Style Selector="Button.lang-row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -893,7 +921,7 @@
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
         </Style>
 
         <Style Selector="Button.pref-tab:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -939,18 +967,18 @@
         </Style>
 
         <Style Selector="Border.pref-card TextBlock.pref-title">
-            <Setter Property="FontSize" Value="12.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Border.pref-card TextBlock.pref-label">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
         </Style>
 
         <Style Selector="Border.pref-card TextBlock.pref-desc">
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
@@ -962,13 +990,13 @@
 
         <!-- 通用字段标签（字幕编辑器等非首选项窗口复用） -->
         <Style Selector="TextBlock.field-label">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
         </Style>
 
         <Style Selector="Border.pref-card TextBox.pref-num">
             <Setter Property="Width" Value="54" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="Padding" Value="6,3" />
             <Setter Property="HorizontalContentAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -1012,7 +1040,7 @@
         </Style>
 
         <Style Selector="Border.model-chip TextBlock">
-            <Setter Property="FontSize" Value="9.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="#A9C4FF" />
         </Style>
 
@@ -1032,7 +1060,7 @@
         </Style>
 
         <Style Selector="TextBlock.tb-info">
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
         </Style>
 
@@ -1079,7 +1107,7 @@
         </Style>
 
         <Style Selector="Border.ovr-badge TextBlock">
-            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource AmberBrush}" />
         </Style>
 
@@ -1103,7 +1131,7 @@
         </Style>
 
         <Style Selector="TextBlock.op-chip-text">
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
             <Setter Property="Transitions">
                 <Transitions>
@@ -1113,7 +1141,7 @@
         </Style>
 
         <Style Selector="TextBlock.op-chip-text.on">
-            <Setter Property="Foreground" Value="#9DBCFF" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="Border.status-pill">
@@ -1156,7 +1184,7 @@
         </Style>
 
         <Style Selector="Border.status-pill TextBlock">
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
         </Style>
 
         <Style Selector="SelectableTextBlock.log-line">
@@ -1184,7 +1212,7 @@
             <Setter Property="Width" Value="26" />
             <Setter Property="Height" Value="26" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -1226,7 +1254,7 @@
             <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="4,7" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
         </Style>
@@ -1255,8 +1283,8 @@
         </Style>
 
         <Style Selector="Border.queue-hint TextBlock">
-            <Setter Property="FontSize" Value="10.5" />
-            <Setter Property="Foreground" Value="#9DBCFF" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="Border.queue-hint.warn">
@@ -1364,7 +1392,7 @@
         </Style>
 
         <Style Selector="TextBlock.sec-summary">
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
@@ -1375,7 +1403,7 @@
         </Style>
 
         <Style Selector="CheckBox.op-toggle">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -1391,7 +1419,7 @@
         <!-- 高度不单独设定：与普通 TextBox 保持一致（MinHeight 32），只收窄内边距与字号 -->
         <Style Selector="ComboBox.param">
             <Setter Property="Padding" Value="8,0" />
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -1406,7 +1434,7 @@
 
 
         <Style Selector="TextBlock.adv-title">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="LetterSpacing" Value="0.4" />
@@ -1417,7 +1445,7 @@
             <Setter Property="MinHeight" Value="24" />
             <Setter Property="Height" Value="24" />
             <Setter Property="Padding" Value="4,1" />
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI" />
             <Setter Property="TextAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -1443,7 +1471,7 @@
             <Setter Property="Width" Value="22" />
             <Setter Property="Height" Value="22" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -1461,7 +1489,7 @@
         </Style>
 
         <Style Selector="Border.seg-empty TextBlock">
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
             <Setter Property="HorizontalAlignment" Value="Center" />
         </Style>
@@ -1506,12 +1534,12 @@
             <Setter Property="Background" Value="#295B8CFF" />
             <Setter Property="BorderBrush" Value="#6B5B8CFF" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="#9DBCFF" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Width" Value="22" />
             <Setter Property="Height" Value="22" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
             <Setter Property="HorizontalContentAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
@@ -1555,8 +1583,8 @@
         </Style>
 
         <Style Selector="Border.now-tag TextBlock">
-            <Setter Property="FontSize" Value="9.5" />
-            <Setter Property="Foreground" Value="#9DBCFF" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="Border.step-chip">
@@ -1569,7 +1597,7 @@
         </Style>
 
         <Style Selector="Border.step-chip TextBlock">
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
         </Style>
 
         <Style Selector="Border.step-chip.done">
@@ -1788,7 +1816,7 @@
         </Style>
 
         <Style Selector="Border.toast TextBlock">
-            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
     </Application.Styles>
