@@ -12,7 +12,6 @@ public static class TtsModelLocator
     public const string IndexTtsBackend = "indextts";
     public const string VoxCpmBackend = "voxcpm2-tts";
     public const string Qwen3TtsBackend = "qwen3-tts";
-    public const string Qwen3TtsCustomVoiceBackend = "qwen3-tts-customvoice";
 
     /// <summary>
     /// CustomVoice 系列使用内置固定音色：<c>--voice</c> 收音色名，不需要参考音频与参考文本。

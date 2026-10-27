@@ -1,4 +1,5 @@
 using SherpaOnnx;
+using Subline.Ai.Models;
 
 namespace Subline.Ai.Speech;
 
@@ -6,15 +7,22 @@ public sealed record EnhancedAudio(float[] Samples, int SampleRate);
 
 public sealed class SpeechEnhancer : IDisposable
 {
+    /// <summary>清单里的 GTCRN 增强模型 id，落盘 <c>models/enhance/gtcrn-simple/</c>。</summary>
+    public const string ModelId = "gtcrn-simple";
+
     public const string ModelFileName = "gtcrn_simple.onnx";
 
+    private readonly IModelInstaller _installer;
     private readonly object _gate = new();
     private OfflineSpeechDenoiser? _denoiser;
     private bool _disposed;
 
-    public string? ModelPath => ResolveModelPath();
+    public SpeechEnhancer(IModelInstaller installer)
+    {
+        _installer = installer;
+    }
 
-    public bool ModelFileExists => ModelPath is not null;
+    public string? ModelPath => ResolveModelPath();
 
     /// <summary>
     /// 增强结果的缓存标识：模型文件路径 + 大小 + 修改时间，模型更新后旧缓存自动失效。
@@ -37,7 +45,7 @@ public sealed class SpeechEnhancer : IDisposable
     public EnhancedAudio Enhance(float[] samples, int sampleRate, CancellationToken cancellationToken)
     {
         var path = ModelPath ?? throw new FileNotFoundException(
-            $"未找到语音增强模型 {ModelFileName}，请确认 res 目录中包含该文件。");
+            $"未安装语音增强模型 {ModelFileName}，请在「模型」中下载 GTCRN 后再启用语音增强。");
 
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -80,26 +88,17 @@ public sealed class SpeechEnhancer : IDisposable
         return new OfflineSpeechDenoiser(config);
     }
 
-    private static string? ResolveModelPath()
+    /// <summary>增强模型和其它模型一样只从模型清单的安装目录解析。</summary>
+    private string? ResolveModelPath()
     {
-        foreach (var directory in CandidateDirectories())
+        var descriptor = ModelCatalog.Find(ModelId);
+        if (descriptor is null || !_installer.IsInstalled(descriptor))
         {
-            var path = Path.Combine(directory, ModelFileName);
-            if (File.Exists(path))
-            {
-                return path;
-            }
+            return null;
         }
 
-        return null;
-    }
-
-    private static IEnumerable<string> CandidateDirectories()
-    {
-        yield return Path.Combine(AppContext.BaseDirectory, "res");
-        yield return Path.Combine(AppContext.BaseDirectory, ".res");
-        yield return Path.Combine(Environment.CurrentDirectory, ".res");
-        yield return Environment.CurrentDirectory;
+        var path = Path.Combine(_installer.GetModelPath(descriptor), ModelFileName);
+        return File.Exists(path) ? path : null;
     }
 
     public void Dispose()

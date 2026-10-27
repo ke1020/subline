@@ -6,10 +6,14 @@ public enum ModelArchiveKind
     Zip,
 
     /// <summary>无压缩包：下载的就是模型文件本身（如 crispasr 用的 .gguf）。</summary>
-    Gguf
+    Gguf,
+
+    /// <summary>无压缩包的单文件权重（如语音增强用的 .onnx），安装方式与 <see cref="Gguf"/> 一致。</summary>
+    File
 }
 
-/// <summary>清单里的一个下载文件；<see cref="ModelArchiveKind.Gguf"/> 条目按此逐个下载到模型目录。</summary>
+/// <summary>清单里的一个下载文件；<see cref="ModelArchiveKind.Gguf"/> / <see cref="ModelArchiveKind.File"/>
+/// 条目按此逐个下载到模型目录。</summary>
 public sealed record ModelFileRef(string FileName, long SizeBytes, IReadOnlyList<string> Urls);
 
 public enum ModelKind
@@ -19,7 +23,10 @@ public enum ModelKind
     Tts,
 
     /// <summary>强制对齐器：把已知文本对齐到音频，不能单独做识别。</summary>
-    Aligner
+    Aligner,
+
+    /// <summary>语音增强（GTCRN 降噪）：转写前的可选预处理。</summary>
+    Enhance
 }
 
 /// <param name="Backend">
@@ -80,8 +87,6 @@ public sealed record ModelDescriptor(
         return Descriptions.Values.FirstOrDefault() ?? string.Empty;
     }
 }
-
-public sealed record InstalledModelInfo(ModelDescriptor Model, long SizeBytes, string Path);
 
 public enum ModelInstallStage
 {

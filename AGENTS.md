@@ -768,8 +768,8 @@ public interface IDialogService
 
 ### 11.14 语音增强（Subline 项目约定）
 
-- 语音增强使用 sherpa-onnx **GTCRN**（`.res/gtcrn_simple.onnx`），由 `Subline.App` / `Subline.Cli` 以 `Link="res\gtcrn_simple.onnx"` 复制到输出目录；运行时按 `AppContext.BaseDirectory/res`、`.res` 顺序解析，MUST NOT 写死开发机绝对路径。
-- 模型文件 MUST 带 `model_type=gtcrn` 及 `sample_rate` / cache shape / STFT 等元数据；从上游原始导出直接拿到的无元数据文件无法被 sherpa 1.13.8 加载。
+- 语音增强使用 sherpa-onnx **GTCRN**，和其它模型一样走模型清单：条目 `gtcrn-simple`（`kind=enhance`、`archive=file`）下载到 `models/enhance/gtcrn-simple/gtcrn_simple.onnx`；`SpeechEnhancer` MUST 通过 `IModelInstaller` + `ModelCatalog` 解析安装目录，MUST NOT 再从 `res/`、`.res/` 或写死路径加载，也 MUST NOT 在 csproj 里单独复制该文件。
+- 模型文件 MUST 带 `model_type=gtcrn` 及 `sample_rate` / cache shape / STFT 等元数据；从上游原始导出直接拿到的无元数据文件无法被 sherpa 1.13.8 加载。清单里的下载源是官方 `speech-enhancement-models` release，已验证可直接加载。
 - 转写参数节提供 `asrEnhance`（`ParamFieldKind.Toggle`，默认关闭），传递链路为 `ParamSchema` → `MediaParameterResolver.ResolveAsr` → `AsrSettings.EnhanceSpeech` → `TranscriptionRequest.EnhanceSpeech`。
 - 增强 MUST 在 ffmpeg 解码后、VAD 分段前对整段 16 kHz 音频执行；识别与字幕时间轴仍使用增强后的采样率与时长。`SpeechEnhancer` 懒加载 `OfflineSpeechDenoiser` 并复用，固定 CPU provider，MUST NOT 在 UI 线程同步执行。
 - 增强模型只建议用于嘈杂音频；干净音频上可能轻微改变识别结果，默认 MUST 保持关闭。
@@ -1003,8 +1003,8 @@ AI 在生成或修改代码时 MUST 遵守：
 | 切换模型存储目录后列表仍显示旧路径，或下载仍落到旧目录 | `ModelsRoot` 在构造时固化为字段；`ModelsViewModel.Reload()` 只刷安装状态未通知 `LocalHint` / `ModelsRoot` | `ModelsRoot` MUST 为计算属性并在 `Reload()` 中同时 `OnPropertyChanged(nameof(ModelsRoot))` 与 `LocalHint`（见 11.10） |
 | 标点模型显示为「已安装」但转写时加载失败 | 只校验了目录内存在 `*.onnx`，`tokens.json` 缺失也算安装成功 | 清单 MUST 声明 `requiredFiles`，`IsInstalled` 逐项校验（见 11.10） |
 | 卡片语言位置显示 `Lang.xx` 原文 | 三语词典缺少对应 `Lang.*` 键，`Localizer` 回落为键名 | 新增语言代码必须同时补齐三份词典（见 11.10） |
-| `new SileroVad.Vad()` 抛「native ONNX Runtime 是 1.28.2 但托管是 1.30.0」 | SileroVad 2.1.0 依赖 `Microsoft.ML.OnnxRuntime.Managed` 1.30.0，而 sherpa-onnx 运行时自带原生 1.28.2，二者必须同版本 | 用 `SpeechSegmenterFactory` 探测失败即降级 `EnergySegmenter`；升级前不得声称使用 Silero（见 11.11） |
-| 编译报 `OfflineSenseVoiceModelConfig` 无 `Tokens` / `OfflineRecognizer` 无 `DecodeStream` / `result.Lang` 不存在 | sherpa-onnx C# 绑定用公共**字段**，且 `tokens.txt` 走 `OfflineModelConfig.Tokens` | 照 `SenseVoiceEngine` 的写法：字段赋值 + `Decode(stream)` + `stream.Result.Text`（见 11.11） |
+| `new SileroVad.Vad()` 抛「native ONNX Runtime 是 1.28.2 但托管是 1.30.0」 | SileroVad 2.1.0 依赖 `Microsoft.ML.OnnxRuntime.Managed` 1.30.0，而 sherpa-onnx 运行时自带原生 1.28.2，二者必须同版本 | 历史记录：本地 sherpa 引擎与 `SpeechSegmenterFactory` 已随「识别模型全部走 crispasr」删除，SileroVad 依赖也已移除；识别分段改由 crispasr 自带 VAD 完成（见 11.11） |
+| 编译报 `OfflineSenseVoiceModelConfig` 无 `Tokens` / `OfflineRecognizer` 无 `DecodeStream` / `result.Lang` 不存在 | sherpa-onnx C# 绑定用公共**字段**，且 `tokens.txt` 走 `OfflineModelConfig.Tokens` | 历史记录：`SenseVoiceEngine` / `TransducerEngine` 已删除；现在只剩 `SpeechEnhancer`（GTCRN）与 `PunctuationRestorer` 直接用 sherpa-onnx 绑定（见 11.11） |
 | 只开了「语音转写」的任务进度条空转、输出无字幕 | `RunTaskAsync` 原逻辑在 plan 为 null 时直接落到 `RunSimulatedAsync` | 判据改为「plan 为 null 且 asr 为 null」才模拟（见 11.11） |
 | 参数节折叠后仍留一大片空白 / 收起动画不播放 | 字段区只用 `Opacity` 隐藏，元素仍参与布局 | 折叠 MUST 用 `IsVisible="{Binding IsExpanded}"` 直接移出可视树（见 11.8） |
 | 折叠摘要显示 `Faster-Whisper large-v3`，实际跑的是 SenseVoice | `BatchData.CreateGroupParams` 只给音频组设了 `asrModel` 等键，视频组缺键 → UI 回落到 Schema 首项，`ResolveAsr` 回落引擎默认目录 | 每个类型组的共享默认值 MUST 在 `BatchData` 显式补齐（见 11.8 / 11.11） |

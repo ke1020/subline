@@ -2,7 +2,6 @@ namespace Subline.Core;
 
 public sealed record AsrSettings(
     string ModelId,
-    string ModelDirectoryName,
     string Language,
     bool UseVad,
     int MaxCharsPerLine,
@@ -54,22 +53,6 @@ public static class SubtitleFormats
     };
 }
 
-public enum AsrEngineKind
-{
-    SenseVoice,
-    Transducer,
-
-    /// <summary>交给 crispasr 命令行整段识别（gguf 模型，自带 VAD 与时间戳）。</summary>
-    CrispAsr
-}
-
-public readonly record struct AsrModelProfile(
-    AsrEngineKind Engine,
-    string DirectoryName,
-    string? ModelType = null,
-    string? FixedLanguage = null,
-    bool NativePunctuation = false);
-
 /// <summary>
 /// crispasr 的推理设备：默认交给引擎自选（有 GPU 时走 Vulkan/CUDA），
 /// 也可以强制 CPU 或指定某块 GPU。
@@ -118,17 +101,16 @@ public readonly record struct AsrInferenceDevice(bool ForceCpu, int? GpuIndex)
 
 public static class AsrModelCatalog
 {
+    /// <summary>历史别名：早期设置与任务文件里写的是 <c>SenseVoice-Small</c>。</summary>
     public const string SenseVoiceSmall = "SenseVoice-Small";
 
-    public const string ParakeetTdt06BV2 = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8";
-
-    public const string SenseVoiceDirectoryName =
+    /// <summary>旧版 sherpa ONNX 目录名（已不再支持安装，仅用于把历史设置归一到现在可安装的模型）。</summary>
+    public const string LegacySenseVoiceDirectoryName =
         "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09";
 
-    public const string ParakeetDirectoryName =
+    /// <summary>旧版 sherpa ONNX Parakeet 目录名（同上，仅用于历史设置归一）。</summary>
+    public const string LegacyParakeetDirectoryName =
         "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8";
-
-    public const string NemoTransducerModelType = "nemo_transducer";
 
     public const string LanguageAuto = "auto";
 
@@ -147,10 +129,16 @@ public static class AsrModelCatalog
 
     public const string CohereTranscribe = "cohere-transcribe-q4_k";
 
-    public const string NemotronStreaming = "nemotron-3.5-asr-streaming-0.6b-q4_k";
-
     /// <summary>强制对齐器：辅助模型，不能单独做识别，故不进可选列表。</summary>
     public const string Qwen3ForcedAligner = "qwen3-forced-aligner-0.6b-q4_k";
+
+    /// <summary>历史 id → 清单里的实际模型 id（老的 sherpa 目录与别名都已废弃）。</summary>
+    private static readonly Dictionary<string, string> LegacyModelIds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [SenseVoiceSmall] = SenseVoiceSmallCrisp,
+        [LegacySenseVoiceDirectoryName] = SenseVoiceSmallCrisp,
+        [LegacyParakeetDirectoryName] = ParakeetTdt06BV2Crisp
+    };
 
     /// <summary>crispasr 模型 → (固定语言, 是否自带标点)。</summary>
     private static readonly Dictionary<string, (string? Language, bool NativePunctuation)> CrispAsrModels =
@@ -159,95 +147,75 @@ public static class AsrModelCatalog
             [Qwen3Asr06B] = (null, true),
             [Qwen3Asr17B] = (null, true),
             [CohereTranscribe] = (null, true),
-            [NemotronStreaming] = ("en", true),
             [ParakeetTdt06BV2Crisp] = ("en", false),
             [ParakeetTdt06BV3Crisp] = (null, false),
             [SenseVoiceSmallCrisp] = (null, false)
         };
 
+    /// <summary>可在界面上选择的识别模型（全部来自模型清单，需用户安装）。</summary>
     public static IReadOnlyList<string> SupportedModelIds { get; } = new[]
     {
-        SenseVoiceDirectoryName,
-        ParakeetTdt06BV2,
         Qwen3Asr06B,
         SenseVoiceSmallCrisp,
         CohereTranscribe,
         ParakeetTdt06BV3Crisp,
-        NemotronStreaming,
         Qwen3Asr17B,
         ParakeetTdt06BV2Crisp
     };
 
-    public static AsrModelProfile ResolveProfile(string modelId)
+    /// <summary>清单里的规范 id（大小写不敏感）；不在清单里返回 <c>null</c>。</summary>
+    private static string? CanonicalId(string? modelId)
     {
-        if (TryResolveCrispAsr(modelId, out var crisp))
-        {
-            return crisp;
-        }
-
-        return IsParakeet(modelId)
-            ? new AsrModelProfile(AsrEngineKind.Transducer, ParakeetDirectoryName,
-                NemoTransducerModelType, "en", NativePunctuation: true)
-            : new AsrModelProfile(AsrEngineKind.SenseVoice, SenseVoiceDirectoryName);
-    }
-
-    private static bool TryResolveCrispAsr(string? modelId, out AsrModelProfile profile)
-    {
-        profile = default;
         if (string.IsNullOrWhiteSpace(modelId))
         {
-            return false;
+            return null;
         }
 
-        foreach (var (id, capability) in CrispAsrModels)
+        var trimmed = modelId.Trim();
+        foreach (var id in CrispAsrModels.Keys)
         {
-            if (!string.Equals(id, modelId, StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(id, trimmed, StringComparison.OrdinalIgnoreCase))
             {
-                continue;
+                return id;
             }
-
-            profile = new AsrModelProfile(AsrEngineKind.CrispAsr, id,
-                FixedLanguage: capability.Language, NativePunctuation: capability.NativePunctuation);
-            return true;
         }
 
-        return false;
+        return null;
     }
 
-    /// <summary>是否为 crispasr 直读的 gguf 模型。</summary>
-    public static bool IsCrispAsr(string? modelId) => TryResolveCrispAsr(modelId, out _);
-
-    public static string ResolveDirectoryName(string modelId) => ResolveProfile(modelId).DirectoryName;
-
-    public static AsrEngineKind ResolveEngineKind(string modelId) => ResolveProfile(modelId).Engine;
-
-    public static string? ResolveModelType(string modelId) => ResolveProfile(modelId).ModelType;
+    /// <summary>是否为 crispasr 直读的 gguf 模型（当前也是唯一支持的识别模型形态）。</summary>
+    public static bool IsCrispAsr(string? modelId) => CanonicalId(modelId) is not null;
 
     public static bool SupportsNativePunctuation(string modelId) =>
-        ResolveProfile(modelId).NativePunctuation;
+        CanonicalId(modelId) is { } canonical && CrispAsrModels[canonical].NativePunctuation;
 
     public static bool DefaultPunctuationWriteToText(string modelId) =>
         SupportsNativePunctuation(modelId);
 
+    /// <summary>Parakeet 系（v2 / v3，含历史目录名）：界面上用不同提示，语言固定为英文。</summary>
     public static bool IsParakeet(string modelId) =>
-        string.Equals(modelId, ParakeetTdt06BV2, StringComparison.OrdinalIgnoreCase);
-
-    public static bool IsSupported(string modelId) =>
-        string.Equals(modelId, SenseVoiceDirectoryName, StringComparison.OrdinalIgnoreCase)
-        || IsParakeet(modelId)
-        || IsCrispAsr(modelId);
+        string.Equals(modelId, ParakeetTdt06BV2Crisp, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(modelId, ParakeetTdt06BV3Crisp, StringComparison.OrdinalIgnoreCase)
+        || string.Equals(modelId, LegacyParakeetDirectoryName, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// 将历史别名（如 SenseVoice-Small）归一到模型清单中的实际 ID。
+    /// 将历史别名/旧目录名（SenseVoice-Small、sherpa-onnx-*）归一到模型清单中的实际 ID；
+    /// 未知值回退到默认模型。
     /// </summary>
     public static string NormalizeModelId(string modelId)
     {
-        if (TryResolveCrispAsr(modelId, out var profile))
+        if (CanonicalId(modelId) is { } canonical)
         {
-            return profile.DirectoryName;
+            return canonical;
         }
 
-        return IsParakeet(modelId) ? ParakeetTdt06BV2 : SenseVoiceDirectoryName;
+        if (!string.IsNullOrWhiteSpace(modelId)
+            && LegacyModelIds.TryGetValue(modelId.Trim(), out var mapped))
+        {
+            return mapped;
+        }
+
+        return SenseVoiceSmallCrisp;
     }
 
     public static string ResolveLanguage(string label) => label switch
@@ -264,5 +232,6 @@ public static class AsrModelCatalog
     /// Parakeet TDT 0.6B v2 仅支持英文，语言需固定为 en，避免断行与标点走错分支。
     /// </summary>
     public static string ResolveLanguage(string modelId, string label) =>
-        ResolveProfile(modelId).FixedLanguage ?? ResolveLanguage(label);
+        (CanonicalId(modelId) is { } canonical ? CrispAsrModels[canonical].Language : null)
+        ?? ResolveLanguage(label);
 }

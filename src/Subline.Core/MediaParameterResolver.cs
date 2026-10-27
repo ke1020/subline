@@ -143,7 +143,6 @@ public static class MediaParameterResolver
 
         return new AsrSettings(
             modelId,
-            AsrModelCatalog.ResolveDirectoryName(modelId),
             AsrModelCatalog.ResolveLanguage(modelId, Value(group, overrides, "asrLang")),
             UseVad: true,
             MaxCharsPerLine: AsrModelCatalog.AutoMaxCharsPerLine,

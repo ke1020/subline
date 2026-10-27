@@ -37,16 +37,9 @@ public sealed record TranscriptionResult(
     string VadMode,
     IReadOnlyList<SubtitleCue> Cues);
 
-public interface IAsrEngine
-{
-    string Recognize(float[] samples, int sampleRate);
-}
-
 public interface ITranscriptionService
 {
     bool IsModelAvailable(string modelDirectory);
-
-    bool IsModelAvailable(string modelDirectory, string modelId);
 
     Task<TranscriptionResult> TranscribeAsync(
         TranscriptionRequest request,

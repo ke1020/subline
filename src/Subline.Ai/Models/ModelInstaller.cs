@@ -70,8 +70,8 @@ public sealed class ModelInstaller : IModelInstaller
             return false;
         }
 
-        // GGUF 条目没有压缩包：清单里声明的每个文件都到位才算装好
-        if (model.Archive == ModelArchiveKind.Gguf)
+        // 无压缩包的条目（gguf / 单文件 onnx）：清单里声明的每个文件都到位才算装好
+        if (model.Archive is ModelArchiveKind.Gguf or ModelArchiveKind.File)
         {
             return model.Files.All(file => File.Exists(Path.Combine(path, file.FileName)));
         }
@@ -177,23 +177,6 @@ public sealed class ModelInstaller : IModelInstaller
         }
     }
 
-    public IReadOnlyList<InstalledModelInfo> ScanInstalled()
-    {
-        var installed = new List<InstalledModelInfo>();
-        foreach (var model in ModelCatalog.All)
-        {
-            if (!IsInstalled(model))
-            {
-                continue;
-            }
-
-            var path = GetModelPath(model);
-            installed.Add(new InstalledModelInfo(model, DirectorySize(path), path));
-        }
-
-        return installed;
-    }
-
     public long GetInstalledSize()
     {
         long total = 0;
@@ -224,9 +207,9 @@ public sealed class ModelInstaller : IModelInstaller
         {
             Directory.CreateDirectory(downloads);
 
-            if (model.Archive == ModelArchiveKind.Gguf)
+            if (model.Archive is ModelArchiveKind.Gguf or ModelArchiveKind.File)
             {
-                await InstallGgufAsync(model, progress, cancellationToken).ConfigureAwait(false);
+                await InstallFilesAsync(model, progress, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -240,8 +223,11 @@ public sealed class ModelInstaller : IModelInstaller
         }
     }
 
-    /// <summary>GGUF 条目：清单里每个文件逐个下载到模型目录（<c>[&lt;子目录&gt;/]&lt;id&gt;/</c>），全部到位才算完成。</summary>
-    private async Task InstallGgufAsync(ModelDescriptor model, IProgress<ModelInstallProgress>? progress,
+    /// <summary>
+    /// 无压缩包条目（gguf / 单文件 onnx）：清单里每个文件逐个下载到模型目录
+    /// （<c>[&lt;子目录&gt;/]&lt;id&gt;/</c>），全部到位才算完成。
+    /// </summary>
+    private async Task InstallFilesAsync(ModelDescriptor model, IProgress<ModelInstallProgress>? progress,
         CancellationToken cancellationToken)
     {
         var target = GetModelPath(model);
@@ -292,7 +278,7 @@ public sealed class ModelInstaller : IModelInstaller
             => inner.Report(new ModelInstallProgress(value.Stage, offset + value.ReceivedBytes, total()));
     }
 
-    public async Task InstallFromArchiveAsync(ModelDescriptor model, string archivePath,
+    private async Task InstallFromArchiveAsync(ModelDescriptor model, string archivePath,
         IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
     {
         if (!File.Exists(archivePath))

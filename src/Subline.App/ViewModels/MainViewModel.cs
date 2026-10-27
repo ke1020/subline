@@ -3919,48 +3919,47 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         var stepIndex = BeginStep(task, "Step.Asr");
 
-        // 模型目录以清单为准：crispasr 的 gguf 模型落在 <模型根目录>/asr/<id>，与配音模型分开。
+        // 模型目录只以清单为准：crispasr 的 gguf 模型落在 <模型根目录>/asr/<id>，
+        // 手工放进 models/ 的目录不再兜底，未安装就直接提示去下载。
         var descriptor = ModelCatalog.Find(settings.ModelId);
-        var modelDirectory = descriptor is not null
-            ? _modelInstaller.GetModelPath(descriptor)
-            : Path.Combine(_modelInstaller.ModelsRoot, settings.ModelDirectoryName);
-
-        if (!_transcription.IsModelAvailable(modelDirectory, settings.ModelId))
+        if (descriptor is null || descriptor.Kind != ModelKind.Asr)
         {
             throw new InvalidOperationException(Localize("Toast.AsrModelMissing"));
         }
 
-        string? enginePath = null;
-        string? alignerPath = null;
-        var device = AsrInferenceDevice.FromSetting(_settings.Current.AsrDevice);
-        if (AsrModelCatalog.ResolveEngineKind(settings.ModelId) == AsrEngineKind.CrispAsr)
+        var modelDirectory = _modelInstaller.GetModelPath(descriptor);
+        if (!_modelInstaller.IsInstalled(descriptor)
+            || !_transcription.IsModelAvailable(modelDirectory))
         {
-            // 设备选择不仅影响 --no-gpu/-dev，还要决定用哪个构建（cpu / vulkan / cuda …）。
-            var preference = device.ForceCpu
-                ? CrispAsrVariantPreference.Cpu
-                : device.GpuIndex is not null
-                    ? CrispAsrVariantPreference.Gpu
-                    : CrispAsrVariantPreference.Auto;
-
-            var runtime = _crispAsr.Resolve(null, preference);
-            enginePath = runtime?.ExecutablePath;
-            if (runtime is null || enginePath is null)
-            {
-                throw new InvalidOperationException(Localize("Toast.TtsExeMissing"));
-            }
-
-            trace?.Write($"引擎构建：{runtime.Variant} · {enginePath}");
-
-            if (device.GpuIndex is not null && CrispAsrLocator.IsCpuVariant(runtime.Variant))
-            {
-                // 只装了 CPU 构建时用不了 GPU：提示一次，任务继续。
-                var warning = Localize("TaskLog.AsrGpuUnavailable");
-                trace?.Write(warning);
-                task.AddLog(warning, TaskLogLevel.Warn);
-            }
-
-            alignerPath = ResolveForcedAligner(settings.ModelId);
+            throw new InvalidOperationException(Localize("Toast.AsrModelMissing"));
         }
+
+        // 设备选择不仅影响 --no-gpu/-dev，还要决定用哪个构建（cpu / vulkan / cuda …）。
+        var device = AsrInferenceDevice.FromSetting(_settings.Current.AsrDevice);
+        var preference = device.ForceCpu
+            ? CrispAsrVariantPreference.Cpu
+            : device.GpuIndex is not null
+                ? CrispAsrVariantPreference.Gpu
+                : CrispAsrVariantPreference.Auto;
+
+        var runtime = _crispAsr.Resolve(null, preference);
+        var enginePath = runtime?.ExecutablePath;
+        if (runtime is null || enginePath is null)
+        {
+            throw new InvalidOperationException(Localize("Toast.TtsExeMissing"));
+        }
+
+        trace?.Write($"引擎构建：{runtime.Variant} · {enginePath}");
+
+        if (device.GpuIndex is not null && CrispAsrLocator.IsCpuVariant(runtime.Variant))
+        {
+            // 只装了 CPU 构建时用不了 GPU：提示一次，任务继续。
+            var warning = Localize("TaskLog.AsrGpuUnavailable");
+            trace?.Write(warning);
+            task.AddLog(warning, TaskLogLevel.Warn);
+        }
+
+        var alignerPath = ResolveForcedAligner(settings.ModelId);
 
         var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken).ConfigureAwait(true);
         if (toolchain is null)

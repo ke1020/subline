@@ -68,8 +68,6 @@ public sealed class FileNormalizedAudioCache : INormalizedAudioCache
         _directory = directory;
     }
 
-    public string CacheDirectory => _directory;
-
     private static string DefaultDirectory() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Subline", "cache", FolderName);

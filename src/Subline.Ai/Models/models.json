@@ -22,6 +22,27 @@
       ]
     },
     {
+      "id": "gtcrn-simple",
+      "name": "GTCRN 语音增强",
+      "kind": "enhance",
+      "subdirectory": "enhance",
+      "priority": "P1",
+      "languages": [],
+      "isStreaming": false,
+      "quantization": "fp32",
+      "sizeBytes": 535638,
+      "fileName": "gtcrn_simple.onnx",
+      "archive": "file",
+      "description": {
+        "zh-Hans": "sherpa-onnx 的 GTCRN 降噪模型，仅 524 KB；转写前对整段 16 kHz 音频做语音增强，适合嘈杂素材。干净语音上也可能轻微改变识别结果，故默认关闭。",
+        "en": "sherpa-onnx GTCRN denoiser, 524 KB. It enhances the whole 16 kHz track before transcription and helps on noisy material; it can slightly change results on clean speech, so it stays off by default.",
+        "ja": "sherpa-onnx の GTCRN ノイズ除去モデル（524 KB）。文字起こし前に 16 kHz 音声全体を強調し、騒がしい素材に有効です。クリーンな音声では結果がわずかに変わるため既定はオフです。"
+      },
+      "downloadUrls": [
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx"
+      ]
+    },
+    {
       "id": "qwen3-asr-0.6b-q4_k",
       "name": "Qwen3-ASR 0.6B Q4_K",
       "kind": "asr",
