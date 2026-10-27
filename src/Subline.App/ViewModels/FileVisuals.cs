@@ -50,6 +50,7 @@ internal static class FileVisuals
         BatchStatus.Done => DoneStatus,
         BatchStatus.Failed => FailedStatus,
         BatchStatus.Stale => StaleStatus,
+        BatchStatus.Cancelled => StaleStatus,
         _ => PendingStatus
     };
 

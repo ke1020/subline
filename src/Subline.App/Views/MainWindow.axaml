@@ -569,7 +569,8 @@
                                                     <StackPanel Grid.Column="4" Spacing="5" VerticalAlignment="Center">
                                                         <Border Classes="status-pill" Classes.pending="{Binding IsPending}"
                                                                 Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
-                                                                Classes.failed="{Binding IsFailed}" Classes.stale="{Binding IsStale}">
+                                                                Classes.failed="{Binding IsFailed}" Classes.stale="{Binding IsStale}"
+                                                                Classes.cancelled="{Binding IsCancelled}">
                                                             <StackPanel Orientation="Horizontal" Spacing="5">
                                                                 <Ellipse Width="5" Height="5" Fill="{Binding StatusBrush}"
                                                                          VerticalAlignment="Center" />
@@ -854,22 +855,55 @@
                     <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
                             CornerRadius="13,13,0,0">
-                        <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="{DynamicResource L.Queue.Title}" FontSize="13.5" FontWeight="SemiBold"
                                            LetterSpacing="0.2" />
                                 <TextBlock Text="{Binding QueueStatsText}" FontSize="11" Classes="dim2" />
                             </StackPanel>
-                            <Button Grid.Column="1" Classes="btn sm ghost" Content="{Binding QueuePauseText}"
-                                    Command="{Binding ToggleQueueCommand}" IsEnabled="{Binding CanToggleQueue}"
-                                    VerticalAlignment="Center" />
-                            <Button Grid.Column="2" Classes="btn sm ghost" Content="{DynamicResource L.Queue.Collapse}"
-                                    Command="{Binding CloseQueueCommand}" VerticalAlignment="Center" />
-                            <Button Grid.Column="3" Classes="mini-btn"
-                                    Command="{Binding CloseQueueCommand}" VerticalAlignment="Center"
-                                    ToolTip.Tip="{DynamicResource L.Window.Close}">
-                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
-                            </Button>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                <Button Classes="btn sm ghost" Command="{Binding ToggleQueueCommand}"
+                                        IsEnabled="{Binding CanToggleQueue}" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <PathIcon Data="{StaticResource Icon.Play}" Width="10" Height="10"
+                                                  VerticalAlignment="Center" IsVisible="{Binding !QueueRunning}" />
+                                        <PathIcon Data="{StaticResource Icon.Pause}" Width="10" Height="10"
+                                                  VerticalAlignment="Center" IsVisible="{Binding QueueRunning}" />
+                                        <TextBlock Text="{Binding QueuePauseText}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="btn sm ghost" Command="{Binding RetryFailedTasksCommand}"
+                                        IsVisible="{Binding HasRetryableTasks}" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <PathIcon Data="{StaticResource Icon.Reset}" Width="10" Height="10"
+                                                  VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource L.Queue.RetryFailed}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="btn sm ghost" Command="{Binding CancelCurrentTaskCommand}"
+                                        IsVisible="{Binding CanCancelCurrentTask}" VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <PathIcon Data="{StaticResource Icon.Square}" Width="10" Height="10"
+                                                  VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource L.Queue.CancelCurrent}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Border Width="1" Height="16" Background="{DynamicResource BorderBrush}"
+                                        VerticalAlignment="Center" />
+                                <Button Classes="btn sm ghost" Command="{Binding CloseQueueCommand}"
+                                        VerticalAlignment="Center">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <PathIcon Data="{StaticResource Icon.ArrowDown}" Width="10" Height="10"
+                                                  VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource L.Queue.Collapse}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                                <Button Classes="mini-btn"
+                                        Command="{Binding CloseQueueCommand}" VerticalAlignment="Center"
+                                        ToolTip.Tip="{DynamicResource L.Window.Close}">
+                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                </Button>
+                            </StackPanel>
                         </Grid>
                     </Border>
 
@@ -934,7 +968,7 @@
                                         <Border Classes="q-row" Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
                                                 Classes.dragging="{Binding IsDragging}" Classes.drop-target="{Binding IsDropTarget}">
                                             <Panel>
-                                                <Grid ColumnDefinitions="22,20,*,110,74,26,26,30" ColumnSpacing="9">
+                                                <Grid ColumnDefinitions="22,20,*,110,74,22,22,47" ColumnSpacing="9">
                                                     <Border Classes="q-handle"
                                                             AutomationProperties.Name="{DynamicResource L.Queue.DragHandle}"
                                                             ToolTip.Tip="{DynamicResource L.Queue.DragHandle}"
@@ -962,6 +996,7 @@
                                                     <Border Grid.Column="4" Classes="status-pill" Classes.pending="{Binding IsPending}"
                                                             Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
                                                             Classes.failed="{Binding IsFailed}" Classes.stale="{Binding IsStale}"
+                                                            Classes.cancelled="{Binding IsCancelled}"
                                                             VerticalAlignment="Center">
                                                         <StackPanel Orientation="Horizontal" Spacing="5">
                                                             <Ellipse Width="5" Height="5" Fill="{Binding StatusBrush}"
@@ -970,11 +1005,12 @@
                                                         </StackPanel>
                                                     </Border>
                                                     <Button Grid.Column="5" Classes="mini-btn"
-                                                            Command="{Binding ShowLogCommand}"
+                                                            Command="{Binding RetryCommand}"
+                                                            IsVisible="{Binding CanRetry}"
                                                             HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                            AutomationProperties.Name="{DynamicResource L.Queue.Logs}"
-                                                            ToolTip.Tip="{DynamicResource L.Queue.Logs}">
-                                                        <PathIcon Data="{StaticResource Icon.Logs}" Width="10" Height="10" />
+                                                            AutomationProperties.Name="{DynamicResource L.Queue.Retry}"
+                                                            ToolTip.Tip="{DynamicResource L.Queue.Retry}">
+                                                        <PathIcon Data="{StaticResource Icon.Reset}" Width="10" Height="10" />
                                                     </Button>
                                                     <Button Grid.Column="6" Classes="mini-btn"
                                                             Command="{Binding EditMergeCommand}"
@@ -984,13 +1020,22 @@
                                                             ToolTip.Tip="{DynamicResource L.Merge.EditFromQueue}">
                                                         <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="10" Height="10" />
                                                     </Button>
-                                                    <Button Grid.Column="7" Classes="mini-btn"
-                                                            Command="{Binding RemoveTaskCommand}"
-                                                            IsEnabled="{Binding CanRemove}"
-                                                            HorizontalAlignment="Right" VerticalAlignment="Center"
-                                                            ToolTip.Tip="{DynamicResource L.Queue.Remove}">
-                                                        <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
-                                                    </Button>
+                                                    <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="3"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Center">
+                                                        <Button Classes="mini-btn"
+                                                                Command="{Binding ShowLogCommand}"
+                                                                AutomationProperties.Name="{DynamicResource L.Queue.Logs}"
+                                                                ToolTip.Tip="{DynamicResource L.Queue.Logs}">
+                                                            <PathIcon Data="{StaticResource Icon.Logs}" Width="10" Height="10" />
+                                                        </Button>
+                                                        <Button Classes="mini-btn"
+                                                                Command="{Binding RemoveTaskCommand}"
+                                                                IsEnabled="{Binding CanRemove}"
+                                                                AutomationProperties.Name="{DynamicResource L.Queue.Remove}"
+                                                                ToolTip.Tip="{DynamicResource L.Queue.Remove}">
+                                                            <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                                        </Button>
+                                                    </StackPanel>
                                                 </Grid>
                                                 <Panel Classes="insert-mark"
                                                        Opacity="{Binding IsDropBefore, Converter={StaticResource BoolToOpacity}}"
@@ -1347,6 +1392,17 @@
                                             <!-- 实时预览：描边用 8 个方向的描边色副本叠加（TextBlock 本身不支持文字描边） -->
                                             <Border Classes="subtitle-preview">
                                                 <Panel>
+                                                    <!-- 阴影副本垫在最底层，偏移量取方案里的 Shadow（按预览比例缩放） -->
+                                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                                               Foreground="{Binding SubtitlePreviewShadowBrush}"
+                                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                                               HorizontalAlignment="Center"
+                                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                                               Margin="{Binding SubtitlePreviewPadding}"
+                                                               RenderTransform="{Binding SubtitlePreviewShadowShift}"
+                                                               IsVisible="{Binding SubtitlePreviewHasShadow}" />
                                                     <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
                                                                Foreground="{Binding SubtitlePreviewOutlineBrush}"
                                                                FontFamily="{Binding SubtitlePreviewFontFamily}"
@@ -1493,52 +1549,37 @@
                                                 </StackPanel>
                                             </Grid>
 
-                                            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                                <StackPanel Spacing="4">
-                                                    <TextBlock Classes="pref-label"
-                                                               Text="{DynamicResource L.Pref.SubtitleStyle.Primary}" />
-                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                        <ComboBox Classes="param" ItemsSource="{Binding SubtitleColorOptions}"
-                                                                  SelectedItem="{Binding SelectedSubtitlePrimaryColor, Mode=TwoWay}"
-                                                                  AutomationProperties.Name="SubtitleStylePrimaryColor">
-                                                            <ComboBox.ItemTemplate>
-                                                                <DataTemplate x:DataType="vm:ParamOptionViewModel">
-                                                                    <TextBlock Text="{Binding Display}" />
-                                                                </DataTemplate>
-                                                            </ComboBox.ItemTemplate>
-                                                        </ComboBox>
-                                                        <Button Grid.Column="1" Classes="mb-icon"
-                                                                Command="{Binding ResetSubtitleStyleFieldCommand}"
-                                                                CommandParameter="primary"
-                                                                ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
-                                                            <PathIcon Data="{StaticResource Icon.Reset}"
-                                                                      Width="11" Height="11" />
-                                                        </Button>
-                                                    </Grid>
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Spacing="4">
-                                                    <TextBlock Classes="pref-label"
-                                                               Text="{DynamicResource L.Pref.SubtitleStyle.Outline}" />
-                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                                        <ComboBox Classes="param" ItemsSource="{Binding SubtitleColorOptions}"
-                                                                  SelectedItem="{Binding SelectedSubtitleOutlineColor, Mode=TwoWay}"
-                                                                  AutomationProperties.Name="SubtitleStyleOutlineColor">
-                                                            <ComboBox.ItemTemplate>
-                                                                <DataTemplate x:DataType="vm:ParamOptionViewModel">
-                                                                    <TextBlock Text="{Binding Display}" />
-                                                                </DataTemplate>
-                                                            </ComboBox.ItemTemplate>
-                                                        </ComboBox>
-                                                        <Button Grid.Column="1" Classes="mb-icon"
-                                                                Command="{Binding ResetSubtitleStyleFieldCommand}"
-                                                                CommandParameter="outline"
-                                                                ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
-                                                            <PathIcon Data="{StaticResource Icon.Reset}"
-                                                                      Width="11" Height="11" />
-                                                        </Button>
-                                                    </Grid>
-                                                </StackPanel>
-                                            </Grid>
+                                            <!-- 配色方案：主字色 + 描边色 + 阴影成套预设，选中即同时写入 ASS 的三个颜色字段 -->
+                                            <StackPanel Spacing="4">
+                                                <TextBlock Classes="pref-label"
+                                                           Text="{DynamicResource L.Pref.SubtitleStyle.Scheme}" />
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                                    <ComboBox Classes="param" ItemsSource="{Binding SubtitleSchemeOptions}"
+                                                              SelectedItem="{Binding SelectedSubtitleScheme, Mode=TwoWay}"
+                                                              AutomationProperties.Name="SubtitleStyleColorScheme">
+                                                        <ComboBox.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:SubtitleSchemeOptionViewModel">
+                                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                                    <Border Width="12" Height="12" CornerRadius="6"
+                                                                            VerticalAlignment="Center"
+                                                                            Background="{Binding PrimaryBrush}"
+                                                                            BorderBrush="{Binding OutlineBrush}"
+                                                                            BorderThickness="1.5" />
+                                                                    <TextBlock Text="{Binding Display}"
+                                                                               VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ComboBox.ItemTemplate>
+                                                    </ComboBox>
+                                                    <Button Grid.Column="1" Classes="mb-icon"
+                                                            Command="{Binding ResetSubtitleStyleFieldCommand}"
+                                                            CommandParameter="scheme"
+                                                            ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
+                                                        <PathIcon Data="{StaticResource Icon.Reset}"
+                                                                  Width="11" Height="11" />
+                                                    </Button>
+                                                </Grid>
+                                            </StackPanel>
 
                                             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
                                                 <StackPanel Spacing="4">

@@ -70,6 +70,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private CancellationTokenSource? _toastCts;
     private CancellationTokenSource? _runCts;
     private Task? _runLoop;
+
+    /// <summary>被用户「取消当前任务」点名的任务，用于和「暂停队列」区分开。</summary>
+    private QueueTaskViewModel? _cancelledTask;
     private BatchFileType _currentType = BatchFileType.Video;
     private bool _syncingSelection;
     private bool _syncingCheckAll;
@@ -238,10 +241,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private double _subtitleMarginVertical = SubtitleStyle.DefaultMarginVertical;
 
     [ObservableProperty]
-    private ParamOptionViewModel? _selectedSubtitlePrimaryColor;
-
-    [ObservableProperty]
-    private ParamOptionViewModel? _selectedSubtitleOutlineColor;
+    private SubtitleSchemeOptionViewModel? _selectedSubtitleScheme;
 
     [ObservableProperty]
     private ParamOptionViewModel? _selectedSubtitleAlignment;
@@ -406,8 +406,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>字幕样式可选字体：取自系统已安装字体（值为字体族名）。</summary>
     public ObservableCollection<ParamOptionViewModel> SubtitleFontOptions { get; } = new();
 
-    /// <summary>字幕样式可选的文字色 / 描边色（值为 <c>#RRGGBB</c>）。</summary>
-    public ObservableCollection<ParamOptionViewModel> SubtitleColorOptions { get; } = new();
+    /// <summary>字幕样式可选的配色方案（主字色 / 描边色 / 阴影成套预设）。</summary>
+    public ObservableCollection<SubtitleSchemeOptionViewModel> SubtitleSchemeOptions { get; } = new();
 
     /// <summary>字幕样式可选的对齐位置（值为 <see cref="SubtitleAlignment"/> 枚举名）。</summary>
     public ObservableCollection<ParamOptionViewModel> SubtitleAlignmentOptions { get; } = new();
@@ -808,7 +808,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
     public string NowTagText => QueueRunning ? Localize("Status.RunningTag") : Localize("Status.PausedTag");
     public string QueuePauseText => QueueRunning ? Localize("Status.Pause") : Localize("Status.Start");
-    public bool CanToggleQueue => _queue.Count > 0 && !(QueueAllDone && !QueueRunning);
+
+    /// <summary>有正在跑的任务时可以暂停；否则只有在存在待执行任务时才能开始。</summary>
+    public bool CanToggleQueue => _queue.Count > 0
+        && (QueueRunning || _queue.Any(q => q.Status == BatchStatus.Pending));
+
+    /// <summary>存在失败或被取消的任务时，队列头部显示「重试失败项」。</summary>
+    public bool HasRetryableTasks => _queue.Any(q => q.CanRetry);
+
+    public bool CanCancelCurrentTask => QueueRunning && CurrentTask is not null;
 
     private QueueTaskViewModel? CurrentTask => _queue.FirstOrDefault(q => q.Status == BatchStatus.Running);
     private bool QueueAllDone => _queue.Count > 0 && _queue.All(q => q.Status == BatchStatus.Done);
@@ -867,6 +875,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public void EnqueueSingle(BatchFileItemViewModel file)
     {
+        if (!HasEnabledStep(file))
+        {
+            ShowToast(Localize("Toast.NoOperationSingle", file.Name));
+            return;
+        }
+
         var added = EnqueueFiles(new[] { file });
         ShowToast(added > 0
             ? Localize("Toast.SingleEnqueued", file.Name)
@@ -1402,8 +1416,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var added = EnqueueFiles(targets);
-        ShowToast(added > 0 ? Localize("Toast.Enqueued", added) : Localize("Toast.SelectionQueued"));
+        // 未勾选任何操作的文件入队只会得到一条空任务，直接在入口拦掉并说明原因。
+        var runnable = targets.Where(HasEnabledStep).ToList();
+        if (runnable.Count == 0)
+        {
+            ShowToast(Localize("Toast.NoOperation"));
+            return;
+        }
+
+        var added = EnqueueFiles(runnable);
+        var skipped = targets.Count - runnable.Count;
+        ShowToast(skipped > 0
+            ? Localize("Toast.EnqueuedWithSkipped", added, skipped)
+            : added > 0
+                ? Localize("Toast.Enqueued", added)
+                : Localize("Toast.SelectionQueued"));
         IsQueueOpen = true;
     }
 
@@ -1477,22 +1504,89 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (!QueueRunning && QueueAllDone)
+        if (QueueRunning)
         {
-            ShowToast(Localize("Toast.QueueDone"));
+            QueueRunning = false;
+            _runCts?.Cancel();
+            ShowToast(Localize("Toast.QueuePaused"));
+            NowTask = CurrentTask;
+            RefreshQueueRows();
+            UpdateQueueHint();
             return;
         }
 
-        QueueRunning = !QueueRunning;
-        if (!QueueRunning)
+        var pending = _queue.Where(q => q.Status == BatchStatus.Pending).ToList();
+        if (pending.Count == 0)
         {
-            _runCts?.Cancel();
+            ShowToast(QueueAllDone ? Localize("Toast.QueueDone") : Localize("Toast.QueueNoPending"));
+            return;
         }
 
-        ShowToast(QueueRunning ? Localize("Toast.QueueStarted") : Localize("Toast.QueuePaused"));
+        // 待执行任务全都没有步骤时，直接拦下，而不是跑一串空任务。
+        if (!pending.Any(HasRunnableSteps))
+        {
+            ShowToast(Localize("Toast.NoOperation"));
+            return;
+        }
+
+        QueueRunning = true;
+        ShowToast(Localize("Toast.QueueStarted"));
         NowTask = CurrentTask;
         RefreshQueueRows();
         UpdateQueueHint();
+    }
+
+    /// <summary>重试单个失败 / 取消的任务：重置步骤后插到队首，队列空闲时立即恢复执行。</summary>
+    public void RetryTask(QueueTaskViewModel? task)
+    {
+        if (task is null || !task.CanRetry)
+        {
+            return;
+        }
+
+        ResetForRetry(task);
+        MoveToQueueFront(new[] { task });
+        RefreshQueue();
+        StartQueueIfIdle();
+        ShowToast(Localize("Toast.TaskRetried", task.Name));
+    }
+
+    /// <summary>把队列里所有失败 / 被取消的任务一起重置并重排到待执行位置。</summary>
+    [RelayCommand]
+    private void RetryFailedTasks()
+    {
+        var targets = _queue.Where(q => q.CanRetry).ToList();
+        if (targets.Count == 0)
+        {
+            ShowToast(Localize("Toast.NoFailedTasks"));
+            return;
+        }
+
+        foreach (var task in targets)
+        {
+            ResetForRetry(task);
+        }
+
+        MoveToQueueFront(targets);
+        RefreshQueue();
+        StartQueueIfIdle();
+        ShowToast(Localize("Toast.TasksRetried", targets.Count));
+    }
+
+    /// <summary>只取消当前正在执行的任务，队列保持运行并继续后面的任务。</summary>
+    [RelayCommand]
+    private void CancelCurrentTask()
+    {
+        var task = CurrentTask;
+        if (task is null || !QueueRunning)
+        {
+            ShowToast(Localize("Toast.NoRunningTask"));
+            return;
+        }
+
+        _cancelledTask = task;
+        _runCts?.Cancel();
+        ShowToast(Localize("Toast.TaskCancelling", task.Name));
     }
 
     [RelayCommand]
@@ -1876,6 +1970,37 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>T6：参数面板里「字幕文件」字段的浏览按钮。</summary>
+    private Task<string?> PickSubtitleFileAsync(CancellationToken cancellationToken)
+        => _dialogs.PickSubtitleAsync(Localize("Param.SubtitleFile"), cancellationToken);
+
+    /// <summary>
+    /// 「字幕文件」只在「内嵌 / 烧录」两种字幕模式下有意义，其余模式隐藏，避免出现看得见但不起作用的选项。
+    /// </summary>
+    private static void ApplySubtitleFieldVisibility(ParamSectionViewModel section)
+    {
+        var mode = section.Fields.OfType<SelectFieldViewModel>()
+            .FirstOrDefault(field => field.Key == "subtitleMode");
+        var file = section.Fields.OfType<PathFieldViewModel>()
+            .FirstOrDefault(field => field.Key == "subtitleFile");
+
+        if (mode is null || file is null)
+        {
+            return;
+        }
+
+        file.IsVisible = IsSubtitleFileMode(mode.SelectedOption?.Value);
+        mode.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(SelectFieldViewModel.SelectedOption))
+            {
+                file.IsVisible = IsSubtitleFileMode(mode.SelectedOption?.Value);
+            }
+        };
+    }
+
+    private static bool IsSubtitleFileMode(string? mode) => mode is "embed" or "burn";
+
     [RelayCommand]
     private async Task BrowseModelsRootAsync(CancellationToken cancellationToken)
     {
@@ -2239,30 +2364,35 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private bool _subtitleStyleLoading;
 
-    /// <summary>重建字幕样式下拉项：字体取系统已装字体，颜色取固定预设，位置对应 ASS 的 Alignment。</summary>
+    /// <summary>重建字幕样式下拉项：字体取系统已装字体，配色取预设方案，位置对应 ASS 的 Alignment。</summary>
     private void BuildSubtitleStyleOptions()
     {
-        BuildSubtitleFontOptions();
+        // 重建期间 Clear 会把选中项置空，若不屏蔽，会以「默认方案」临时改写已保存的样式。
+        var previousLoading = _subtitleStyleLoading;
+        _subtitleStyleLoading = true;
+        try
+        {
+            BuildSubtitleFontOptions();
 
-        SubtitleColorOptions.Clear();
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#FFFFFF", Localize("Opt.Color.White")));
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#FFF2A8", Localize("Opt.Color.LightYellow")));
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#FFD400", Localize("Opt.Color.Yellow")));
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#A8F0FF", Localize("Opt.Color.Cyan")));
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#B4FFC8", Localize("Opt.Color.Green")));
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#9DBCFF", Localize("Opt.Color.Blue")));
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#FFB3D9", Localize("Opt.Color.Pink")));
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#000000", Localize("Opt.Color.Black")));
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#3A3A3A", Localize("Opt.Color.DarkGray")));
-        SubtitleColorOptions.Add(new ParamOptionViewModel("#0B1C3A", Localize("Opt.Color.DeepBlue")));
+            SubtitleSchemeOptions.Clear();
+            foreach (var scheme in SubtitleColorSchemes.All)
+            {
+                SubtitleSchemeOptions.Add(new SubtitleSchemeOptionViewModel(scheme,
+                    Localize(SchemeNameKey(scheme.Id))));
+            }
 
-        SubtitleAlignmentOptions.Clear();
-        SubtitleAlignmentOptions.Add(new ParamOptionViewModel(nameof(SubtitleAlignment.Bottom),
-            Localize("Opt.Align.Bottom")));
-        SubtitleAlignmentOptions.Add(new ParamOptionViewModel(nameof(SubtitleAlignment.Middle),
-            Localize("Opt.Align.Middle")));
-        SubtitleAlignmentOptions.Add(new ParamOptionViewModel(nameof(SubtitleAlignment.Top),
-            Localize("Opt.Align.Top")));
+            SubtitleAlignmentOptions.Clear();
+            SubtitleAlignmentOptions.Add(new ParamOptionViewModel(nameof(SubtitleAlignment.Bottom),
+                Localize("Opt.Align.Bottom")));
+            SubtitleAlignmentOptions.Add(new ParamOptionViewModel(nameof(SubtitleAlignment.Middle),
+                Localize("Opt.Align.Middle")));
+            SubtitleAlignmentOptions.Add(new ParamOptionViewModel(nameof(SubtitleAlignment.Top),
+                Localize("Opt.Align.Top")));
+        }
+        finally
+        {
+            _subtitleStyleLoading = previousLoading;
+        }
     }
 
     /// <summary>系统已装字体作为下拉项：默认字体置顶，其余按名称排序。</summary>
@@ -2324,8 +2454,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             SubtitleBold = normalized.Bold;
             SubtitleOutlineWidth = normalized.OutlineWidth;
             SubtitleMarginVertical = normalized.MarginVertical;
-            SelectedSubtitlePrimaryColor = FindColorOption(normalized.PrimaryColor);
-            SelectedSubtitleOutlineColor = FindColorOption(normalized.OutlineColor);
+            SelectedSubtitleScheme = FindSchemeOption(normalized);
             SelectedSubtitleAlignment = SubtitleAlignmentOptions
                 .FirstOrDefault(option => option.Value == normalized.Alignment.ToString());
         }
@@ -2337,28 +2466,37 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PersistSubtitleStyle();
     }
 
-    private ParamOptionViewModel? FindColorOption(string? color)
-    {
-        var normalized = SubtitleStyle.NormalizeColor(color);
-        return SubtitleColorOptions.FirstOrDefault(option =>
-                   string.Equals(option.Value, normalized, StringComparison.OrdinalIgnoreCase))
-               ?? SubtitleColorOptions.FirstOrDefault();
-    }
+    /// <summary>
+    /// 把样式映射回方案：先按颜色 + 阴影精确匹配；旧配置没有阴影字段时退化为只比颜色；都不中回默认。
+    /// </summary>
+    private SubtitleSchemeOptionViewModel? FindSchemeOption(SubtitleStyle style) =>
+        SubtitleSchemeOptions.FirstOrDefault(option => option.Scheme.Matches(style))
+        ?? SubtitleSchemeOptions.FirstOrDefault(option => option.Scheme.MatchesColors(style))
+        ?? SubtitleSchemeOptions.FirstOrDefault();
+
+    /// <summary>配色方案 id 到本地化键：<c>white-black</c> → <c>Opt.Scheme.WhiteBlack</c>。</summary>
+    private static string SchemeNameKey(string id) =>
+        "Opt.Scheme." + string.Concat(id.Split('-').Select(part =>
+            char.ToUpperInvariant(part[0]) + part[1..]));
 
     /// <summary>由界面当前值构建样式对象（已做区间收敛与颜色校验）。</summary>
-    private SubtitleStyle BuildSubtitleStyle() => new SubtitleStyle
+    private SubtitleStyle BuildSubtitleStyle()
     {
-        FontName = SelectedSubtitleFont?.Value,
-        FontSize = (int)Math.Round(SubtitleFontSize),
-        Bold = SubtitleBold,
-        PrimaryColor = SelectedSubtitlePrimaryColor?.Value,
-        OutlineColor = SelectedSubtitleOutlineColor?.Value,
-        OutlineWidth = SubtitleOutlineWidth,
-        MarginVertical = (int)Math.Round(SubtitleMarginVertical),
-        Alignment = Enum.TryParse<SubtitleAlignment>(SelectedSubtitleAlignment?.Value, out var alignment)
-            ? alignment
-            : SubtitleAlignment.Bottom
-    }.Normalized();
+        var style = new SubtitleStyle
+        {
+            FontName = SelectedSubtitleFont?.Value,
+            FontSize = (int)Math.Round(SubtitleFontSize),
+            Bold = SubtitleBold,
+            OutlineWidth = SubtitleOutlineWidth,
+            MarginVertical = (int)Math.Round(SubtitleMarginVertical),
+            Alignment = Enum.TryParse<SubtitleAlignment>(SelectedSubtitleAlignment?.Value, out var alignment)
+                ? alignment
+                : SubtitleAlignment.Bottom
+        };
+
+        var scheme = SelectedSubtitleScheme?.Scheme ?? SubtitleColorSchemes.Default;
+        return scheme.ApplyTo(style).Normalized();
+    }
 
     private void PersistSubtitleStyle()
     {
@@ -2534,9 +2672,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public FontFamily SubtitlePreviewFontFamily =>
         new(SelectedSubtitleFont?.Value ?? SubtitleStyle.DefaultFontName);
 
-    public IBrush SubtitlePreviewForeground => ToBrush(SelectedSubtitlePrimaryColor?.Value, "#FFFFFF");
+    public IBrush SubtitlePreviewForeground =>
+        ToBrush(SelectedSubtitleScheme?.Scheme.PrimaryColor, SubtitleStyle.DefaultPrimaryColor);
 
-    public IBrush SubtitlePreviewOutlineBrush => ToBrush(SelectedSubtitleOutlineColor?.Value, "#000000");
+    public IBrush SubtitlePreviewOutlineBrush =>
+        ToBrush(SelectedSubtitleScheme?.Scheme.OutlineColor, SubtitleStyle.DefaultOutlineColor);
+
+    /// <summary>阴影副本的填充色（按 ASS 的 AA 通道换算成 Avalonia 的 alpha）。</summary>
+    public IBrush SubtitlePreviewShadowBrush => ToBrush(
+        SelectedSubtitleScheme?.Scheme.BackColor,
+        SubtitleStyle.DefaultBackColor,
+        SelectedSubtitleScheme?.Scheme.BackAlpha ?? SubtitleStyle.DefaultBackAlpha);
+
+    public bool SubtitlePreviewHasShadow => (SelectedSubtitleScheme?.Scheme.Shadow ?? 0) > 0;
+
+    public TranslateTransform SubtitlePreviewShadowShift => new(PreviewShadowOffset, PreviewShadowOffset);
 
     public FontWeight SubtitlePreviewFontWeight => SubtitleBold ? FontWeight.SemiBold : FontWeight.Normal;
 
@@ -2555,7 +2705,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     };
 
     public string SubtitlePreviewOutlineText => Localize("Pref.SubtitleStyle.PreviewOutline",
-        SelectedSubtitleOutlineColor?.Display ?? "-", SubtitleOutlineWidth);
+        SelectedSubtitleScheme?.Scheme.OutlineColor ?? "-", SubtitleOutlineWidth);
 
     /// <summary>描边宽度为 0 时不显示描边副本。</summary>
     public bool SubtitlePreviewHasOutline => SubtitleOutlineWidth > 0;
@@ -2567,6 +2717,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private double PreviewOutlineOffset => SubtitleOutlineWidth <= 0
         ? 0
         : Math.Max(1, Math.Round(SubtitleOutlineWidth * PreviewScale, 1));
+
+    private double PreviewShadowOffset
+    {
+        get
+        {
+            var shadow = SelectedSubtitleScheme?.Scheme.Shadow ?? 0;
+            return shadow <= 0 ? 0 : Math.Max(1, Math.Round(shadow * PreviewScale, 1));
+        }
+    }
 
     // TextBlock 不支持文字描边，用 8 个方向的描边色副本叠出均匀描边（ASS Outline 的等效做法）。
     public TranslateTransform SubtitlePreviewShiftNW => new(-PreviewOutlineOffset, -PreviewOutlineOffset);
@@ -2592,6 +2751,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(SubtitlePreviewForeground));
         OnPropertyChanged(nameof(SubtitlePreviewOutlineBrush));
         OnPropertyChanged(nameof(SubtitlePreviewHasOutline));
+        OnPropertyChanged(nameof(SubtitlePreviewShadowBrush));
+        OnPropertyChanged(nameof(SubtitlePreviewShadowShift));
+        OnPropertyChanged(nameof(SubtitlePreviewHasShadow));
         OnPropertyChanged(nameof(SubtitlePreviewShiftNW));
         OnPropertyChanged(nameof(SubtitlePreviewShiftN));
         OnPropertyChanged(nameof(SubtitlePreviewShiftNE));
@@ -2606,12 +2768,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(SubtitlePreviewOutlineText));
     }
 
-    private static IBrush ToBrush(string? hex, string fallback)
+    /// <summary><paramref name="assAlpha"/> 为 ASS 的 AA 通道（0 不透明、255 全透明），缺省视为不透明。</summary>
+    private static IBrush ToBrush(string? hex, string fallback, int assAlpha = 0)
     {
         var normalized = SubtitleStyle.NormalizeColor(hex, fallback);
-        return Color.TryParse(normalized, out var color)
-            ? new SolidColorBrush(color)
-            : new SolidColorBrush(Colors.White);
+        var color = Color.TryParse(normalized, out var parsed) ? parsed : Colors.White;
+        var alpha = (255 - Math.Clamp(assAlpha, 0, 255)) / 255d;
+        return new SolidColorBrush(color, alpha);
     }
 
     /// <summary>把单个样式项恢复为内置默认值（供预览条旁的 ↺ 按钮使用）。</summary>
@@ -2627,11 +2790,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             case "fontSize":
                 SubtitleFontSize = defaults.FontSize;
                 break;
-            case "primary":
-                SelectedSubtitlePrimaryColor = FindColorOption(defaults.PrimaryColor);
-                break;
-            case "outline":
-                SelectedSubtitleOutlineColor = FindColorOption(defaults.OutlineColor);
+            case "scheme":
+                SelectedSubtitleScheme = FindSchemeOption(defaults);
                 break;
             case "outlineWidth":
                 SubtitleOutlineWidth = defaults.OutlineWidth;
@@ -2667,9 +2827,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnSubtitleMarginVerticalChanged(double value) => PersistSubtitleStyle();
 
-    partial void OnSelectedSubtitlePrimaryColorChanged(ParamOptionViewModel? value) => PersistSubtitleStyle();
-
-    partial void OnSelectedSubtitleOutlineColorChanged(ParamOptionViewModel? value) => PersistSubtitleStyle();
+    partial void OnSelectedSubtitleSchemeChanged(SubtitleSchemeOptionViewModel? value) => PersistSubtitleStyle();
 
     partial void OnSelectedSubtitleAlignmentChanged(ParamOptionViewModel? value) => PersistSubtitleStyle();
 
@@ -3473,6 +3631,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var next = _queue.FirstOrDefault(q => q.Status == BatchStatus.Pending);
         if (next is null)
         {
+            // 没有待执行任务时自动收尾，避免「调度中」一直挂着（例如取消当前任务后没有后续任务）。
+            if (CurrentTask is null && QueueRunning)
+            {
+                QueueRunning = false;
+            }
+
             NotifyMini();
             return;
         }
@@ -3485,6 +3649,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private async Task RunTaskAsync(QueueTaskViewModel task, CancellationToken cancellationToken)
     {
         BeginTask(task);
+
+        // 步骤列表为空说明入队时没勾选任何操作，直接判失败并写明原因，而不是静默跳过。
+        if (!HasRunnableSteps(task))
+        {
+            FailTask(task, Localize("TaskLog.NoOperation"));
+            RefreshQueueRows();
+            UpdateQueueHint();
+            NotifyMini();
+            return;
+        }
 
         var trace = DebugTrace.Create(DebugMode);
         string? debugPath = null;
@@ -3516,7 +3690,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var file = FindFile(task.FileId);
             var plan = file?.SourcePath is { Length: > 0 } sourcePath
                 ? _jobPlanner.CreatePlan(file.Type, sourcePath, _groupParams[file.Type], file.Overrides,
-                    GetExecutionOrder(file.Type), _settings.Current.OutputDirectory)
+                    GetExecutionOrder(file.Type), _settings.Current.OutputDirectory,
+                    _settings.Current.SubtitleStyle)
                 : null;
 
             if (trace is not null)
@@ -3556,7 +3731,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
             if (plan is null && asr is null && translate is null && tts is null)
             {
-                await RunSimulatedAsync(task, cancellationToken).ConfigureAwait(true);
+                FailTask(task, Localize("TaskLog.NoOperation"));
             }
             else
             {
@@ -3767,6 +3942,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void BeginTask(QueueTaskViewModel task)
     {
         task.ClearLogs();
+        task.FailureSummary = null;
         task.Status = BatchStatus.Running;
         task.StartedAt = DateTime.Now;
         task.AddLog(Localize("TaskLog.Started", task.Name), TaskLogLevel.Info);
@@ -3790,50 +3966,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         RefreshQueueRows();
         UpdateQueueHint();
         NotifyMini();
-    }
-
-    private async Task RunSimulatedAsync(QueueTaskViewModel task, CancellationToken cancellationToken)
-    {
-        task.AddLog(Localize("TaskLog.Simulated"), TaskLogLevel.Warn);
-
-        while (true)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var step = task.Steps.FirstOrDefault(s => s.Status == QueueStepStatus.Running);
-            if (step is null)
-            {
-                var pending = task.Steps.FirstOrDefault(s => s.Status == QueueStepStatus.Pending);
-                if (pending is null)
-                {
-                    return;
-                }
-
-                pending.Status = QueueStepStatus.Running;
-                continue;
-            }
-
-            step.Progress = Math.Min(100, step.Progress + 2 + Random.Shared.NextDouble() * 4.5);
-            if (step.Progress >= 100)
-            {
-                step.Progress = 100;
-                step.Status = QueueStepStatus.Done;
-            }
-
-            task.Progress = Math.Round(task.Steps.Average(s => s.Status == QueueStepStatus.Done ? 100 : s.Progress));
-            task.Refresh();
-
-            var file = FindFile(task.FileId);
-            if (file is not null)
-            {
-                file.Progress = task.Progress;
-            }
-
-            NotifyMini();
-            OnPropertyChanged(nameof(QueueStatsText));
-
-            await Task.Delay(220, cancellationToken).ConfigureAwait(true);
-        }
     }
 
     private async Task RunMediaAsync(QueueTaskViewModel task, MediaJobPlan plan, DebugTrace? trace,
@@ -4286,11 +4418,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(QueueStatsText));
     }
 
+    /// <summary>
+    /// 任务被取消后的收尾。用户点名「取消当前任务」时置为 <see cref="BatchStatus.Cancelled"/>，
+    /// 这样调度器不会立刻把它重新捡起来；暂停队列导致的取消仍回到排队状态。
+    /// </summary>
     private void ResetTask(QueueTaskViewModel task)
     {
-        task.Status = BatchStatus.Pending;
+        var cancelled = ReferenceEquals(task, _cancelledTask);
+        if (cancelled)
+        {
+            _cancelledTask = null;
+        }
+
+        var status = cancelled ? BatchStatus.Cancelled : BatchStatus.Pending;
+
+        task.Status = status;
         task.Progress = 0;
         task.FinishedAt = DateTime.Now;
+        task.FailureSummary = cancelled ? Localize("TaskLog.CancelledSummary") : null;
         task.AddLog(Localize("TaskLog.Canceled"), TaskLogLevel.Warn);
 
         foreach (var step in task.Steps)
@@ -4302,7 +4447,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var file = FindFile(task.FileId);
         if (file is not null)
         {
-            file.Status = BatchStatus.Pending;
+            file.Status = status;
             file.Progress = 0;
         }
 
@@ -4313,6 +4458,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         task.Status = BatchStatus.Failed;
         task.FinishedAt = DateTime.Now;
+        task.FailureSummary = SummarizeError(detail);
         task.AddLog(Localize("TaskLog.Failed", detail), TaskLogLevel.Error);
 
         foreach (var step in task.Steps.Where(s => s.Status == QueueStepStatus.Running))
@@ -4355,6 +4501,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         task.Status = BatchStatus.Done;
         task.Progress = 100;
         task.FinishedAt = DateTime.Now;
+        task.FailureSummary = null;
         task.AddLog(Localize("TaskLog.Finished", task.DurationText), TaskLogLevel.Success);
 
         foreach (var step in task.Steps)
@@ -4421,15 +4568,31 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private IReadOnlyList<QueueStepViewModel> BuildSteps(BatchFileItemViewModel file)
     {
+        var segmentCount = (file.Overrides.Segments ?? _groupParams[file.Type].Segments).Count;
+        var steps = EnabledStepKeys(file)
+            .Select(stepKey => stepKey == "Step.Segments"
+                ? new QueueStepViewModel(this, stepKey, segmentCount)
+                : new QueueStepViewModel(this, stepKey))
+            .ToList();
+
+        if (steps.Count == 0)
+        {
+            steps.Add(new QueueStepViewModel(this, "Step.None"));
+        }
+
+        return steps;
+    }
+
+    /// <summary>该文件在当前参数组下实际启用的步骤键，顺序即执行顺序。</summary>
+    private IReadOnlyList<string> EnabledStepKeys(BatchFileItemViewModel file)
+    {
         var group = _groupParams[file.Type];
 
         bool IsOn(string op) => file.Overrides.Ops.TryGetValue(op, out var value)
             ? value
             : group.Ops.GetValueOrDefault(op);
 
-        var steps = new List<QueueStepViewModel>();
-        var segmentCount = (file.Overrides.Segments ?? group.Segments).Count;
-
+        var keys = new List<string>();
         foreach (var opKey in GetExecutionOrder(file.Type))
         {
             if (!IsOn(opKey))
@@ -4448,22 +4611,74 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 _ => null
             };
 
-            if (stepKey is null)
+            if (stepKey is not null)
             {
-                continue;
+                keys.Add(stepKey);
             }
-
-            steps.Add(stepKey == "Step.Segments"
-                ? new QueueStepViewModel(this, stepKey, segmentCount)
-                : new QueueStepViewModel(this, stepKey));
         }
 
-        if (steps.Count == 0)
+        return keys;
+    }
+
+    private bool HasEnabledStep(BatchFileItemViewModel file) => EnabledStepKeys(file).Count > 0;
+
+    /// <summary>任务是否至少有一个真实步骤（<c>Step.None</c> 表示入队时未勾选任何操作）。</summary>
+    private static bool HasRunnableSteps(QueueTaskViewModel task)
+        => task.Steps.Any(step => step.LabelKey != "Step.None");
+
+    private void ResetForRetry(QueueTaskViewModel task)
+    {
+        task.ClearLogs();
+        task.Status = BatchStatus.Pending;
+        task.Progress = 0;
+        task.FailureSummary = null;
+
+        foreach (var step in task.Steps)
         {
-            steps.Add(new QueueStepViewModel(this, "Step.None"));
+            step.Status = QueueStepStatus.Pending;
+            step.Progress = 0;
+            step.DetailText = string.Empty;
         }
 
-        return steps;
+        var file = FindFile(task.FileId);
+        if (file is not null)
+        {
+            file.Status = BatchStatus.Pending;
+            file.Progress = 0;
+        }
+    }
+
+    /// <summary>把任务插到队首；有任务正在执行时插到它后面，避免打断当前任务。</summary>
+    private void MoveToQueueFront(IReadOnlyList<QueueTaskViewModel> tasks)
+    {
+        if (tasks.Count == 0)
+        {
+            return;
+        }
+
+        var ordered = tasks
+            .Distinct()
+            .OrderBy(task => _queue.IndexOf(task))
+            .ToList();
+
+        var running = _queue.FirstOrDefault(q => q.Status == BatchStatus.Running);
+        _queue.RemoveAll(q => ordered.Contains(q));
+
+        var insertAt = running is null ? 0 : _queue.IndexOf(running) + 1;
+        _queue.InsertRange(Math.Clamp(insertAt, 0, _queue.Count), ordered);
+    }
+
+    private void StartQueueIfIdle()
+    {
+        if (QueueRunning || CurrentTask is not null)
+        {
+            return;
+        }
+
+        if (_queue.Any(q => q.Status == BatchStatus.Pending && HasRunnableSteps(q)))
+        {
+            QueueRunning = true;
+        }
     }
 
     private void OnParamsEdited()
@@ -4656,7 +4871,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     ParamFieldKind.Note => new NoteFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden),
                     ParamFieldKind.Text => new PathFieldViewModel(this, field.Key, Localize(field.LabelKey),
-                        isOverridden, fieldValue)
+                        isOverridden, fieldValue, field.Key == "subtitleFile" ? PickSubtitleFileAsync : null)
                     {
                         Hint = field.HintKey is null ? null : Localize(field.HintKey)
                     },
@@ -4673,6 +4888,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 section.Fields.Add(fieldModel);
             }
 
+            ApplySubtitleFieldVisibility(section);
             section.RefreshSummary();
             Sections.Add(section);
         }
@@ -5012,6 +5228,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(NowTagText));
         OnPropertyChanged(nameof(QueuePauseText));
         OnPropertyChanged(nameof(CanToggleQueue));
+        OnPropertyChanged(nameof(HasRetryableTasks));
+        OnPropertyChanged(nameof(CanCancelCurrentTask));
         NotifyMini();
         UpdateQueueHint();
     }
@@ -5031,6 +5249,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(NowTagText));
         OnPropertyChanged(nameof(CanToggleQueue));
         OnPropertyChanged(nameof(QueuePauseText));
+        OnPropertyChanged(nameof(HasRetryableTasks));
+        OnPropertyChanged(nameof(CanCancelCurrentTask));
     }
 
     private string BuildNowEmptyText()
@@ -5043,6 +5263,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         if (QueueAllDone)
         {
             return Localize("Status.AllDone");
+        }
+
+        if (!_queue.Any(q => q.Status is BatchStatus.Pending or BatchStatus.Running))
+        {
+            return Localize("Status.NeedsRetry");
         }
 
         return QueueRunning ? Localize("Status.Scheduling") : Localize("Status.ReadyWait");
@@ -5069,7 +5294,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var running = related.Count(q => q.Status == BatchStatus.Running);
         var pending = related.Count(q => q.Status == BatchStatus.Pending);
-        var finished = related.Count(q => q.Status is BatchStatus.Done or BatchStatus.Failed);
+        var finished = related.Count(q =>
+            q.Status is BatchStatus.Done or BatchStatus.Failed or BatchStatus.Cancelled);
 
         if (running > 0)
         {
@@ -5226,6 +5452,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(NowTagText));
         OnPropertyChanged(nameof(QueuePauseText));
         OnPropertyChanged(nameof(QueueStatusText));
+        OnPropertyChanged(nameof(CanCancelCurrentTask));
         NotifyMini();
     }
 

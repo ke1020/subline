@@ -61,7 +61,16 @@ public enum VideoAudioCodec
 
 public enum SubtitleTrackMode
 {
+    /// <summary>复制源字幕轨（容器不支持时移除）。</summary>
     Copy,
+
+    /// <summary>把外挂字幕文件内嵌为软字幕轨。</summary>
+    Embed,
+
+    /// <summary>把外挂字幕文件烧录进画面（必须重编码视频）。</summary>
+    Burn,
+
+    /// <summary>移除全部字幕轨。</summary>
     Remove
 }
 
@@ -107,8 +116,14 @@ public sealed record VideoTranscodeSettings(
     string? ColorRange = null,
     bool? FastStart = null,
     VideoAudioSettings? VideoAudio = null,
-    SubtitleTrackMode Subtitles = SubtitleTrackMode.Copy)
+    SubtitleTrackMode Subtitles = SubtitleTrackMode.Copy,
+    string? SubtitlePath = null,
+    SubtitleStyle? SubtitleBurnStyle = null)
 {
+    /// <summary>内嵌 / 烧录需要外挂字幕文件作为额外输入。</summary>
+    public bool NeedsSubtitleInput => Subtitles is SubtitleTrackMode.Embed or SubtitleTrackMode.Burn
+        && !string.IsNullOrWhiteSpace(SubtitlePath);
+
     public bool IsHardware => Encoder is VideoEncoderKind.H264Nvenc or VideoEncoderKind.HevcNvenc;
 
     public bool IsHevc => Encoder is VideoEncoderKind.HevcNvenc or VideoEncoderKind.HevcSoftware;

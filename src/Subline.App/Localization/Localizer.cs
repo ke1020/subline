@@ -20,6 +20,13 @@ public sealed class Localizer
     private Dictionary<string, string> _current = new(StringComparer.Ordinal);
     private Dictionary<string, string> _fallback = new(StringComparer.Ordinal);
 
+    /// <summary>
+    /// 当前语言整本字典。挂在宿主 <see cref="ResourceDictionary.MergedDictionaries"/> 上，
+    /// 切语言时整本替换而非逐键增删 —— 逐键会产生 2×N 次资源变更广播，主窗口 200+ 处
+    /// DynamicResource 会被反复重新解析（实测单次切换 2s+）。
+    /// </summary>
+    private ResourceDictionary? _languageDictionary;
+
     public Localizer(ISettingsStore settings)
     {
         _settings = settings;
@@ -77,7 +84,7 @@ public sealed class Localizer
 
     public void SetLanguage(AppLanguage language, bool persist = true)
     {
-        if (language == Current && _appliedKeys.Count > 0)
+        if (language == Current && (_languageDictionary is not null || _appliedKeys.Count > 0))
         {
             return;
         }
@@ -151,9 +158,57 @@ public sealed class Localizer
             return;
         }
 
+        if (_resources is ResourceDictionary host)
+        {
+            ApplyLanguageDictionary(host);
+            return;
+        }
+
+        ApplyPerKey(_resources);
+    }
+
+    /// <summary>
+    /// 整本字典替换：新旧字典在 <see cref="ResourceDictionary.MergedDictionaries"/> 中换位，
+    /// 宿主只广播一次资源变更，DynamicResource 只重新解析一遍。
+    /// </summary>
+    private void ApplyLanguageDictionary(ResourceDictionary host)
+    {
+        var next = new ResourceDictionary();
+        foreach (var (key, value) in _current)
+        {
+            next[ResourcePrefix + key] = value;
+        }
+
+        var previous = _languageDictionary;
+        _languageDictionary = next;
+
+        if (previous is null)
+        {
+            host.MergedDictionaries.Add(next);
+            return;
+        }
+
+        var merged = host.MergedDictionaries;
+        for (var index = 0; index < merged.Count; index++)
+        {
+            if (!ReferenceEquals(merged[index], previous))
+            {
+                continue;
+            }
+
+            merged[index] = next;
+            return;
+        }
+
+        merged.Add(next);
+    }
+
+    /// <summary>非 <see cref="ResourceDictionary"/> 宿主（测试替身）退化为逐键刷新。</summary>
+    private void ApplyPerKey(IResourceDictionary host)
+    {
         foreach (var key in _appliedKeys)
         {
-            _resources.Remove(key);
+            host.Remove(key);
         }
 
         _appliedKeys.Clear();
@@ -161,7 +216,7 @@ public sealed class Localizer
         foreach (var (key, value) in _current)
         {
             var resourceKey = ResourcePrefix + key;
-            _resources[resourceKey] = value;
+            host[resourceKey] = value;
             _appliedKeys.Add(resourceKey);
         }
     }

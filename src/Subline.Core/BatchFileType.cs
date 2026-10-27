@@ -13,7 +13,10 @@ public enum BatchStatus
     Running,
     Done,
     Failed,
-    Stale
+    Stale,
+
+    /// <summary>用户主动取消了正在执行的任务，需要重试或重新入队才能继续。</summary>
+    Cancelled
 }
 
 public sealed class SegmentRange

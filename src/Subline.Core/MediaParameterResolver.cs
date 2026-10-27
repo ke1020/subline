@@ -267,9 +267,15 @@ public static class MediaParameterResolver
             _ => (bool?)null
         };
 
-        var subtitles = Value(group, overrides, "subtitleMode") == "remove"
-            ? SubtitleTrackMode.Remove
-            : SubtitleTrackMode.Copy;
+        var subtitles = Value(group, overrides, "subtitleMode") switch
+        {
+            "embed" => SubtitleTrackMode.Embed,
+            "burn" => SubtitleTrackMode.Burn,
+            "remove" => SubtitleTrackMode.Remove,
+            _ => SubtitleTrackMode.Copy
+        };
+
+        var subtitleFile = Value(group, overrides, "subtitleFile");
 
         return new VideoTranscodeSettings(
             extension,
@@ -295,7 +301,8 @@ public static class MediaParameterResolver
             NonAuto(Value(group, overrides, "colorRange")),
             fastStart,
             new VideoAudioSettings(videoAudioCodec, videoAudioBitrate, videoAudioChannels),
-            subtitles);
+            subtitles,
+            string.IsNullOrWhiteSpace(subtitleFile) ? null : subtitleFile.Trim());
     }
 
     public static AudioEncodingSettings ResolveAudio(ParameterSet group, FileOverrides? overrides, bool isVideo)

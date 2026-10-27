@@ -5,7 +5,8 @@ namespace Subline.Media;
 public interface IMediaJobPlanner
 {
     MediaJobPlan? CreatePlan(BatchFileType type, string sourcePath, ParameterSet group, FileOverrides? overrides,
-        IReadOnlyList<string>? sectionOrder = null, string? outputRoot = null);
+        IReadOnlyList<string>? sectionOrder = null, string? outputRoot = null,
+        SubtitleStyle? subtitleStyle = null);
 }
 
 public sealed class MediaJobPlanner : IMediaJobPlanner
@@ -24,7 +25,8 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
     };
 
     public MediaJobPlan? CreatePlan(BatchFileType type, string sourcePath, ParameterSet group, FileOverrides? overrides,
-        IReadOnlyList<string>? sectionOrder = null, string? outputRoot = null)
+        IReadOnlyList<string>? sectionOrder = null, string? outputRoot = null,
+        SubtitleStyle? subtitleStyle = null)
     {
         if (type == BatchFileType.Subtitle || string.IsNullOrWhiteSpace(sourcePath))
         {
@@ -43,7 +45,8 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
         var steps = new List<MediaJobStep>();
         if (type == BatchFileType.Video)
         {
-            AppendVideoSteps(steps, order, group, overrides, outputDirectory, stem, sourceExtension);
+            AppendVideoSteps(steps, order, group, overrides, outputDirectory, stem, sourceExtension,
+                fullPath, subtitleStyle);
         }
         else
         {
@@ -54,6 +57,39 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
     }
 
     /// <summary>
+    /// 内嵌 / 烧录所需的外挂字幕：显式指定的路径优先，留空时按「同目录 + 同名」探测常见字幕扩展名。
+    /// 返回 <c>null</c> 表示没有可用的字幕文件。
+    /// </summary>
+    public static string? ResolveSubtitlePath(string mediaPath, string? explicitPath)
+    {
+        if (!string.IsNullOrWhiteSpace(explicitPath))
+        {
+            var full = Path.GetFullPath(explicitPath.Trim());
+            return File.Exists(full) ? full : null;
+        }
+
+        var fullMedia = Path.GetFullPath(mediaPath);
+        var directory = Path.GetDirectoryName(fullMedia);
+        if (string.IsNullOrEmpty(directory))
+        {
+            return null;
+        }
+
+        var stem = Path.GetFileNameWithoutExtension(fullMedia);
+        string[] extensions = [".ass", ".srt", ".ssa", ".vtt"];
+        foreach (var extension in extensions)
+        {
+            var candidate = Path.Combine(directory, stem + extension);
+            if (File.Exists(candidate))
+            {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// 解析源文件的输出目录：全局输出目录（默认应用根目录下的 <c>output</c>）下的任务子目录。
     /// </summary>
     public static string ResolveOutputDirectory(string sourcePath, string? outputRoot = null)
@@ -61,9 +97,10 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
 
     private static void AppendVideoSteps(List<MediaJobStep> steps, IReadOnlyList<string> order,
         ParameterSet group, FileOverrides? overrides,
-        string outputDirectory, string stem, string sourceExtension)
+        string outputDirectory, string stem, string sourceExtension,
+        string sourcePath, SubtitleStyle? subtitleStyle)
     {
-        var video = MediaParameterResolver.ResolveVideo(group, overrides);
+        var video = WithSubtitle(MediaParameterResolver.ResolveVideo(group, overrides), sourcePath, subtitleStyle);
         var audio = MediaParameterResolver.ResolveAudio(group, overrides, isVideo: true);
         var transcode = MediaParameterResolver.IsEnabled(group, overrides, MediaParameterValues.OpTranscode);
 
@@ -132,6 +169,23 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
         }
     }
 
+    /// <summary>
+    /// 内嵌 / 烧录找不到字幕文件时降级为「复制源字幕轨」，避免整条任务因为一个空参数失败。
+    /// </summary>
+    private static VideoTranscodeSettings WithSubtitle(VideoTranscodeSettings video, string sourcePath,
+        SubtitleStyle? subtitleStyle)
+    {
+        if (video.Subtitles is not (SubtitleTrackMode.Embed or SubtitleTrackMode.Burn))
+        {
+            return video with { SubtitlePath = null, SubtitleBurnStyle = null };
+        }
+
+        var path = ResolveSubtitlePath(sourcePath, video.SubtitlePath);
+        return path is null
+            ? video with { Subtitles = SubtitleTrackMode.Copy, SubtitlePath = null, SubtitleBurnStyle = null }
+            : video with { SubtitlePath = path, SubtitleBurnStyle = subtitleStyle ?? new SubtitleStyle() };
+    }
+
     private static VideoTranscodeSettings? ForSegment(VideoTranscodeSettings? video) =>
         video is null
             ? null
@@ -141,7 +195,11 @@ public sealed class MediaJobPlanner : IMediaJobPlanner
                 TargetHeight = null,
                 ScaleFilter = null,
                 CropFilter = null,
-                FrameRate = null
+                FrameRate = null,
+                // 分段输出是中间产物，只做剪切，不再重复内嵌 / 烧录字幕。
+                Subtitles = SubtitleTrackMode.Copy,
+                SubtitlePath = null,
+                SubtitleBurnStyle = null
             };
 
     private static void AppendSegments(List<MediaJobStep> steps, string outputDirectory, string stem,

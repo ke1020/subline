@@ -268,8 +268,11 @@
         </Style>
     </Window.Styles>
 
-    <Border Name="RootFrame" Classes="root-content" Background="{DynamicResource BgBrush}"
-            CornerRadius="12" ClipToBounds="True">
+    <!-- 四周留透明边距给投影，否则外发光会被窗口边界裁成硬边（与 AddProviderWindow 同做法）。 -->
+    <Border Name="RootFrame" Classes="root-content" Margin="24,18,24,30"
+            Background="{DynamicResource BgBrush}"
+            CornerRadius="12" ClipToBounds="True"
+            BoxShadow="0 20 56 0 #D9000000, 0 0 44 0 #2E5B8CFF, 0 0 0 1 #1FFFFFFF">
     <Grid RowDefinitions="Auto,*,Auto,Auto">
         <!-- 顶部：与主界面同款的标题栏，中间放文件信息、右侧放操作 -->
         <ctl:WindowTitleBar Grid.Row="0" Title="{DynamicResource L.SubtitleEditor.Title}">

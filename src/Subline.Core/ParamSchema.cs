@@ -186,7 +186,10 @@ public static class ParamSchema
             ("96", "96 kbps"), ("128", "128 kbps"), ("192", "192 kbps"),
             ("256", "256 kbps"), ("320", "320 kbps")),
         Select("subtitleMode", "Param.SubtitleTrack",
-            ("copy", "Opt.CopySource"), ("remove", "Opt.Remove")));
+            ("copy", "Opt.CopySource"), ("embed", "Opt.EmbedSubtitle"),
+            ("burn", "Opt.BurnSubtitle"), ("remove", "Opt.Remove")),
+        new ParamFieldDef("subtitleFile", "Param.SubtitleFile", ParamFieldKind.Text,
+            hintKey: "Param.SubtitleFileHint"));
 
     private static readonly ParamSectionDef AudioTranscodeSection = new("transcode", "Param.Transcode",
         Select("format", "Param.OutputFormat",
@@ -255,4 +258,7 @@ public static class ParamSchema
 
     private static ParamFieldDef Toggle(string key, string labelKey)
         => new(key, labelKey, ParamFieldKind.Toggle);
+
+    private static ParamFieldDef TextWithHint(string key, string labelKey, string hintKey)
+        => new(key, labelKey, ParamFieldKind.Text, hintKey: hintKey);
 }

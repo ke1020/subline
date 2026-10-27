@@ -77,6 +77,7 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
         BatchStatus.Done => _owner.Localize("Status.Done"),
         BatchStatus.Failed => _owner.Localize("Status.Failed"),
         BatchStatus.Stale => _owner.Localize("Status.Stale"),
+        BatchStatus.Cancelled => _owner.Localize("Status.Cancelled"),
         _ => _owner.Localize("Status.Pending")
     };
 
@@ -85,6 +86,7 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
     public bool IsDone => Status == BatchStatus.Done;
     public bool IsFailed => Status == BatchStatus.Failed;
     public bool IsStale => Status == BatchStatus.Stale;
+    public bool IsCancelled => Status == BatchStatus.Cancelled;
 
     [RelayCommand]
     private void Select() => _owner.SelectFileFromRow(this);

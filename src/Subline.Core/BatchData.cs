@@ -91,7 +91,6 @@ public static class BatchData
         Set(subtitle, "translateTarget", "English");
         Set(subtitle, "speed", "100");
         Set(subtitle, "alignMode", "混合模式（音频驱动 + 漂移 ≤15%）");
-        Set(subtitle, "bgm", "开启（-12 dB）");
 
         return new Dictionary<BatchFileType, ParameterSet>
         {

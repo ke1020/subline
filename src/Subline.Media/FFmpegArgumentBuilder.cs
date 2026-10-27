@@ -86,6 +86,13 @@ public static class FFmpegArgumentBuilder
         args.Add("-i");
         args.Add(inputPath);
 
+        // 内嵌 / 烧录用到的外挂字幕作为第二个输入；必须紧跟第一个 -i，避免被当作输入选项。
+        if (step.Video is { NeedsSubtitleInput: true } subtitleVideo)
+        {
+            args.Add("-i");
+            args.Add(subtitleVideo.SubtitlePath!);
+        }
+
         switch (step.Kind)
         {
             case MediaStepKind.VideoTranscode:
@@ -810,6 +817,12 @@ public static class FFmpegArgumentBuilder
             filters.Add($"scale=-2:{onlyHeight}:flags={flags}");
         }
 
+        // 烧录放在缩放之后：字幕按最终分辨率渲染，字号与首选项一致。
+        if (video.Subtitles == SubtitleTrackMode.Burn && video.SubtitlePath is { Length: > 0 } subtitlePath)
+        {
+            filters.Add(BuildSubtitleFilter(subtitlePath, video.SubtitleBurnStyle));
+        }
+
         if (filters.Count > 0)
         {
             args.Add("-vf");
@@ -900,6 +913,26 @@ public static class FFmpegArgumentBuilder
 
     private static void AppendSubtitleTracks(List<string> args, VideoTranscodeSettings video)
     {
+        switch (video.Subtitles)
+        {
+            // 字幕已经烧进画面，源字幕轨不再需要。
+            case SubtitleTrackMode.Burn:
+                args.Add("-sn");
+                return;
+
+            // 外挂字幕内嵌：显式挑选视频 / 音频 / 新字幕轨，否则第二个输入的字幕不会被输出。
+            case SubtitleTrackMode.Embed when video.NeedsSubtitleInput:
+                args.Add("-map");
+                args.Add("0:V?");
+                args.Add("-map");
+                args.Add("0:a?");
+                args.Add("-map");
+                args.Add("1:s:0");
+                args.Add("-c:s");
+                args.Add(SubtitleCodecName(video.ContainerExtension));
+                return;
+        }
+
         // AVI / MXF 没有通用的文本字幕轨，WebM 只接受 WebVTT。
         if (video.Subtitles == SubtitleTrackMode.Remove || !video.SupportsSubtitleTracks)
         {
@@ -908,12 +941,29 @@ public static class FFmpegArgumentBuilder
         }
 
         args.Add("-c:s");
-        args.Add(video.ContainerExtension switch
+        args.Add(SubtitleCodecName(video.ContainerExtension));
+    }
+
+    /// <summary>文本字幕轨编码：MKV 直接复制、WebM 用 WebVTT、其余容器用 mov_text。</summary>
+    private static string SubtitleCodecName(string containerExtension) => containerExtension switch
+    {
+        "mkv" => "copy",
+        "webm" => "webvtt",
+        _ => "mov_text"
+    };
+
+    /// <summary>烧录字幕滤镜：路径走 <see cref="EscapeFilterPath"/>，样式取首选项的字幕样式。</summary>
+    private static string BuildSubtitleFilter(string path, SubtitleStyle? style)
+    {
+        var filter = $"subtitles={EscapeFilterPath(Path.GetFullPath(path))}";
+        if (style is null)
         {
-            "mkv" => "copy",
-            "webm" => "webvtt",
-            _ => "mov_text"
-        });
+            return filter;
+        }
+
+        // force_style 自带逗号与 &H 颜色，用单引号包裹，内部单引号再转义。
+        var forceStyle = style.ToForceStyle().Replace("'", "\\'");
+        return $"{filter}:force_style='{forceStyle}'";
     }
 
     private static string DefaultAudioCodec(string extension) => extension switch

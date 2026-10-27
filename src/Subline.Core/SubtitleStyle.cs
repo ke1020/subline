@@ -20,6 +20,9 @@ public sealed record SubtitleStyle
     public const int DefaultFontSize = 54;
     public const string DefaultPrimaryColor = "#FFFFFF";
     public const string DefaultOutlineColor = "#000000";
+    public const string DefaultBackColor = "#000000";
+    public const int DefaultBackAlpha = 0x80;
+    public const double DefaultShadow = 1;
     public const double DefaultOutlineWidth = 2.5;
     public const int DefaultMarginVertical = 48;
 
@@ -37,6 +40,15 @@ public sealed record SubtitleStyle
     /// <summary>描边颜色，<c>#RRGGBB</c>；非法值回落到黑色。</summary>
     public string? OutlineColor { get; set; } = DefaultOutlineColor;
 
+    /// <summary>阴影/背景色，<c>#RRGGBB</c>；非法值回落到黑色。</summary>
+    public string? BackColor { get; set; } = DefaultBackColor;
+
+    /// <summary>阴影色透明度（ASS 的 AA 通道，<c>00</c> 不透明、<c>FF</c> 全透明），范围 0–255。</summary>
+    public int BackAlpha { get; set; } = DefaultBackAlpha;
+
+    /// <summary>阴影偏移（像素），范围 0–20；为 0 时不画阴影。</summary>
+    public double Shadow { get; set; } = DefaultShadow;
+
     /// <summary>描边宽度（像素），范围 0–20；为 0 时不描边。</summary>
     public double OutlineWidth { get; set; } = DefaultOutlineWidth;
 
@@ -53,6 +65,9 @@ public sealed record SubtitleStyle
         Bold = Bold,
         PrimaryColor = NormalizeColor(PrimaryColor, DefaultPrimaryColor),
         OutlineColor = NormalizeColor(OutlineColor, DefaultOutlineColor),
+        BackColor = NormalizeColor(BackColor, DefaultBackColor),
+        BackAlpha = Math.Clamp(BackAlpha, 0, 255),
+        Shadow = Math.Round(Math.Clamp(Shadow, 0, 20), 2),
         OutlineWidth = Math.Round(Math.Clamp(OutlineWidth, 0, 20), 2),
         MarginVertical = Math.Clamp(MarginVertical, 0, 540),
         Alignment = Enum.IsDefined(Alignment) ? Alignment : SubtitleAlignment.Bottom
@@ -66,9 +81,36 @@ public sealed record SubtitleStyle
 
         return string.Create(CultureInfo.InvariantCulture,
             $"Style: {name},{style.FontName},{style.FontSize},{ToAssColor(style.PrimaryColor, DefaultPrimaryColor)}," +
-            $"&H000000FF,{ToAssColor(style.OutlineColor, DefaultOutlineColor)},&H64000000," +
-            $"{bold},0,0,0,100,100,0,0,1,{style.OutlineWidth:0.##},0,{(int)style.Alignment},60,60," +
+            $"&H000000FF,{ToAssColor(style.OutlineColor, DefaultOutlineColor)}," +
+            $"{ToAssColor(style.BackColor, DefaultBackColor, style.BackAlpha)}," +
+            $"{bold},0,0,0,100,100,0,0,1,{style.OutlineWidth:0.##},{style.Shadow:0.##},{(int)style.Alignment},60,60," +
             $"{style.MarginVertical},1");
+    }
+
+    /// <summary>
+    /// 生成 ffmpeg <c>subtitles</c> 滤镜的 <c>force_style</c> 参数值（不含外层引号）。
+    /// 与 <see cref="ToAssStyleLine"/> 共用同一份样式，保证烧录与 ASS 输出外观一致。
+    /// </summary>
+    public string ToForceStyle()
+    {
+        var style = Normalized();
+
+        return string.Create(CultureInfo.InvariantCulture,
+            $"FontName={style.FontName},FontSize={style.FontSize}," +
+            $"PrimaryColour={ToAssColor(style.PrimaryColor, DefaultPrimaryColor)}," +
+            $"OutlineColour={ToAssColor(style.OutlineColor, DefaultOutlineColor)}," +
+            $"BackColour={ToAssColor(style.BackColor, DefaultBackColor, style.BackAlpha)}," +
+            $"Bold={(style.Bold ? -1 : 0)},BorderStyle=1," +
+            $"Outline={style.OutlineWidth:0.##},Shadow={style.Shadow:0.##}," +
+            $"MarginV={style.MarginVertical},Alignment={(int)style.Alignment}");
+    }
+
+    /// <summary>把 <c>#RRGGBB</c> 转成带透明度的 ASS 颜色 <c>&amp;HAABBGGRR</c>。</summary>
+    public static string ToAssColor(string? hex, string fallback, int alpha)
+    {
+        var opaque = ToAssColor(hex, fallback);
+        var clamped = Math.Clamp(alpha, 0, 255);
+        return string.Create(CultureInfo.InvariantCulture, $"&H{clamped:X2}{opaque[4..]}");
     }
 
     /// <summary>把 <c>#RRGGBB</c> 转成 ASS 的 <c>&amp;HAABBGGRR</c>（不透明）。</summary>

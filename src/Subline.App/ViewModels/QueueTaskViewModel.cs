@@ -90,12 +90,18 @@ public sealed partial class QueueTaskViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(StatusLabel), nameof(StatusBrush), nameof(IsRunning), nameof(IsDone),
-        nameof(IsPending), nameof(IsFailed), nameof(IsStale), nameof(CanDrag), nameof(CanRemove),
-        nameof(CanEditMerge))]
+        nameof(IsPending), nameof(IsFailed), nameof(IsStale), nameof(IsCancelled), nameof(CanDrag),
+        nameof(CanRemove), nameof(CanEditMerge), nameof(CanRetry))]
+    [NotifyCanExecuteChangedFor(nameof(RetryCommand))]
     private BatchStatus _status;
 
     [ObservableProperty]
     private double _progress;
+
+    /// <summary>失败/取消原因的一行摘要，直接显示在队列行上，便于不打开日志也能看到问题。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StepInfo))]
+    private string? _failureSummary;
 
     [ObservableProperty]
     private int _index;
@@ -202,6 +208,7 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     public bool IsPending => Status == BatchStatus.Pending;
     public bool IsFailed => Status == BatchStatus.Failed;
     public bool IsStale => Status == BatchStatus.Stale;
+    public bool IsCancelled => Status == BatchStatus.Cancelled;
     public bool CanDrag => Status != BatchStatus.Running;
     public bool CanRemove => Status != BatchStatus.Running;
 
@@ -211,6 +218,7 @@ public sealed partial class QueueTaskViewModel : ObservableObject
         BatchStatus.Done => _owner.Localize("Status.Done"),
         BatchStatus.Failed => _owner.Localize("Status.Failed"),
         BatchStatus.Stale => _owner.Localize("Status.Stale"),
+        BatchStatus.Cancelled => _owner.Localize("Status.Cancelled"),
         _ => _owner.Localize("Status.Pending")
     };
 
@@ -224,6 +232,12 @@ public sealed partial class QueueTaskViewModel : ObservableObject
             if (Status == BatchStatus.Done)
             {
                 return _owner.Localize("Queue.AllStepsDone");
+            }
+
+            if (Status is (BatchStatus.Failed or BatchStatus.Cancelled)
+                && !string.IsNullOrWhiteSpace(FailureSummary))
+            {
+                return FailureSummary!;
             }
 
             if (Status == BatchStatus.Running && current is not null)
@@ -243,6 +257,12 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     [RelayCommand]
     private void RemoveTask() => _owner.RemoveTask(this);
 
+    /// <summary>把失败 / 取消的任务重新排到队首并重置步骤状态。</summary>
+    [RelayCommand(CanExecute = nameof(CanRetry))]
+    private void Retry() => _owner.RetryTask(this);
+
+    public bool CanRetry => Status is BatchStatus.Failed or BatchStatus.Cancelled;
+
     public void Refresh()
     {
         OnPropertyChanged(nameof(StepInfo));
@@ -254,6 +274,9 @@ public sealed partial class QueueTaskViewModel : ObservableObject
         OnPropertyChanged(nameof(IsPending));
         OnPropertyChanged(nameof(IsFailed));
         OnPropertyChanged(nameof(IsStale));
+        OnPropertyChanged(nameof(IsCancelled));
+        OnPropertyChanged(nameof(CanRetry));
+        RetryCommand.NotifyCanExecuteChanged();
     }
 
     public void NotifyLanguageChanged()
