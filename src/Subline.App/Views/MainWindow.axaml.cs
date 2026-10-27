@@ -40,6 +40,9 @@ public partial class MainWindow : Window
         _hideDragOverlayTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
         _hideDragOverlayTimer.Tick += (_, _) => HideDragOverlay();
 
+        // U9 / U10：窗口尺寸决定是否进入紧凑布局，也决定初始列宽是否需要重算
+        SizeChanged += (_, e) => _viewModel?.UpdateWindowWidth(e.NewSize.Width);
+
         DragDrop.SetAllowDrop(this, true);
         AddHandler(DragDrop.DragEnterEvent, OnDragOver, handledEventsToo: true);
         AddHandler(DragDrop.DragOverEvent, OnDragOver, handledEventsToo: true);
@@ -271,12 +274,21 @@ public partial class MainWindow : Window
             work.Y + (int)((work.Height - Height * screen.Scaling) / 2));
     }
 
-    /// <summary>关闭按钮默认收进托盘；托盘不可用或已请求退出时才真正关闭。</summary>
+    /// <summary>
+    /// 关闭按钮默认收进托盘；托盘不可用或已请求退出时才真正关闭。
+    /// 首次关闭先由 ViewModel 弹一次「收进托盘」说明（U2），避免用户以为点 X 没反应。
+    /// </summary>
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         if (TrayAvailable && !App.IsExiting)
         {
             e.Cancel = true;
+
+            if (_viewModel?.RequestTrayClose() == false)
+            {
+                return;
+            }
+
             HideToTray();
             return;
         }
@@ -333,6 +345,9 @@ public partial class MainWindow : Window
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.TrayHintHideRequested -= OnTrayHintHideRequested;
+            _viewModel.TrayHintExitRequested -= OnExitRequested;
+            _viewModel.ExitRequested -= OnExitRequested;
         }
 
         _viewModel = DataContext as MainViewModel;
@@ -340,18 +355,83 @@ public partial class MainWindow : Window
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.TrayHintHideRequested += OnTrayHintHideRequested;
+            _viewModel.TrayHintExitRequested += OnExitRequested;
+            _viewModel.ExitRequested += OnExitRequested;
+
+            // 启动时按当前窗口宽度决定紧凑布局，不必等用户拖窗口
+            _viewModel.UpdateWindowWidth(Bounds.Width);
         }
 
         base.OnDataContextChanged(e);
     }
 
-    /// <summary>首选项关闭后把拖动位移复位，下次打开仍居中显示。</summary>
+    /// <summary>侧栏 / 检查器分隔条拖拽结束：把新宽度写回设置（U9）。</summary>
+    private void OnLayoutSplitterDragCompleted(object? sender, VectorEventArgs e) => _viewModel?.PersistLayout();
+
+    private void OnTrayHintHideRequested(object? sender, EventArgs e) => HideToTray();
+
+    private void OnExitRequested(object? sender, EventArgs e) => App.ExitApplication();
+
+    /// <summary>
+    /// 浮层开关时同步焦点（U5）：打开后焦点进入浮层，关闭后回到文件列表，
+    /// 否则用完 Esc 关闭后键盘焦点会留在已隐藏的控件上。
+    /// </summary>
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(MainViewModel.IsPreferencesOpen) && _viewModel?.IsPreferencesOpen == false)
         {
             ResetPreferencesDrag();
         }
+
+        if (e.PropertyName is not (nameof(MainViewModel.IsQueueOpen)
+            or nameof(MainViewModel.IsPreferencesOpen)
+            or nameof(MainViewModel.IsTaskLogOpen)))
+        {
+            return;
+        }
+
+        var vm = _viewModel;
+        if (vm is null)
+        {
+            return;
+        }
+
+        if (vm.IsQueueOpen)
+        {
+            FocusWhenVisible(QueueHost);
+        }
+        else if (vm.IsPreferencesOpen)
+        {
+            FocusWhenVisible(PreferencesHost);
+        }
+        else if (vm.IsTaskLogOpen)
+        {
+            FocusWhenVisible(TaskLogHost);
+        }
+        else
+        {
+            // 文件列表在 DataTemplate 里，没有可用的命名控件；把焦点交回窗口本身，
+            // 下次 Tab 会从主操作（添加文件）重新开始，而不是留在已隐藏的浮层上。
+            FocusWhenVisible(this);
+        }
+    }
+
+    /// <summary>控件刚切换可见性时还没参与布局，Focus 会落空，故延后一帧。</summary>
+    private static void FocusWhenVisible(Control? target)
+    {
+        if (target is null)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (target.IsVisible)
+            {
+                target.Focus();
+            }
+        }, DispatcherPriority.Input);
     }
 
     private void OnPreferencesHeaderPointerPressed(object? sender, PointerPressedEventArgs e)

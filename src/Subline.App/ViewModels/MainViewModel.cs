@@ -68,7 +68,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly Timer _timer;
     private int _nextFileId;
 
-    private CancellationTokenSource? _toastCts;
+    /// <summary>同时显示的提示条上限；超出时先挤掉最旧的临时提示（U7）。</summary>
+    private const int MaxToasts = 3;
+
+    /// <summary>临时提示的显示时长。</summary>
+    private static readonly TimeSpan ToastLifetime = TimeSpan.FromMilliseconds(2600);
+
+    /// <summary>每条临时提示各自的过期计时器，合并计数时重置（U7）。</summary>
+    private readonly Dictionary<ToastViewModel, CancellationTokenSource> _toastTimers = new();
+
     private CancellationTokenSource? _runCts;
     private Task? _runLoop;
 
@@ -122,11 +130,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _isDragOver;
 
+    /// <summary>首次关闭窗口时的「收进托盘」说明（U2）。</summary>
     [ObservableProperty]
-    private string _toastMessage = string.Empty;
+    private bool _isTrayHintVisible;
 
-    [ObservableProperty]
-    private bool _isToastVisible;
+    /// <summary>应用内提示队列，最多同时 3 条（U7）。</summary>
+    public ObservableCollection<ToastViewModel> Toasts { get; } = new();
 
     [ObservableProperty]
     private int _selectedCount;
@@ -327,6 +336,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _proxyEnabled = settings.Current.ProxyEnabled;
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
         _debugMode = settings.Current.DebugMode;
+        _sidebarWidth = settings.Current.SidebarWidthPx > 0 ? settings.Current.SidebarWidthPx : DefaultSidebarWidth;
+        _inspectorWidth = settings.Current.InspectorWidthPx > 0
+            ? settings.Current.InspectorWidthPx
+            : DefaultInspectorWidth;
 
         // 旧版本只有 general / video 两页，video 迁移为「高级」。
         _activePreferencesTab = settings.Current.PreferencesTab?.ToLowerInvariant() switch
@@ -716,8 +729,151 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsGroupTabActive => !IsFileMode;
     public bool IsFileTabActive => IsFileMode;
-    public double InspectorWidth => IsInspectorCollapsed ? 44 : 342;
-    public double SidebarWidth => IsSidebarCollapsed ? 56 : 178;
+
+    // ==================== 布局宽度与紧凑模式（U9 / U10） ====================
+
+    private const double CollapsedSidebarWidth = 56;
+    private const double CollapsedInspectorWidth = 44;
+    private const double DefaultSidebarWidth = 178;
+    private const double DefaultInspectorWidth = 342;
+
+    /// <summary>窄于此宽度进入紧凑布局：自动收起检查器，状态栏转两行。</summary>
+    private const double CompactWidthThreshold = 1200;
+
+    private double _sidebarWidth;
+    private double _inspectorWidth;
+
+    /// <summary>检查器是否由「窗口变窄」自动收起；用户手动展开后不再自动干预。</summary>
+    private bool _inspectorCollapsedByLayout;
+
+    [ObservableProperty]
+    private bool _isCompactLayout;
+
+    /// <summary>
+    /// 侧栏列宽（U9）。View 通过 <c>PixelsToGridLength</c> 双向绑定到 <c>ColumnDefinition.Width</c>；
+    /// 收起时固定为 rail 宽度，但不覆盖用户拖出来的宽度。
+    /// </summary>
+    public double SidebarWidth
+    {
+        get => IsSidebarCollapsed ? CollapsedSidebarWidth : Math.Clamp(_sidebarWidth, 120, 360);
+        set
+        {
+            if (IsSidebarCollapsed || double.IsNaN(value))
+            {
+                return;
+            }
+
+            // 拖过头时夹到可用区间，再通知一次让分隔条立刻弹回边界。
+            _sidebarWidth = Math.Clamp(value, 120, 360);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>检查器列在文件页且未收起时才显示分隔条（U9）。</summary>
+    public bool ShowInspectorSplitter => IsFilePage && !IsInspectorCollapsed;
+
+    /// <summary>侧栏列的最小宽度：折叠时允许收到 rail 宽度，展开时不低于 120。</summary>
+    public double SidebarMinWidth => IsSidebarCollapsed ? 0 : 120;
+
+    /// <summary>侧栏列的最大宽度。</summary>
+    public double SidebarMaxWidth => IsSidebarCollapsed ? CollapsedSidebarWidth : 360;
+
+    /// <summary>检查器列的最小宽度：收起 / 非文件页时为 0，展开时不低于 240。</summary>
+    public double InspectorMinWidth => IsFilePage && !IsInspectorCollapsed ? 240 : 0;
+
+    /// <summary>检查器列的最大宽度。</summary>
+    public double InspectorMaxWidth => IsFilePage ? 520 : 0;
+
+    /// <summary>
+    /// 检查器列宽（U9）。非文件页时为 0（整列不占位），收起时固定为 rail 宽度；
+    /// 最小 240 px，避免参数标签被压到只剩图标。
+    /// </summary>
+    public double InspectorWidth
+    {
+        get => !IsFilePage
+            ? 0
+            : IsInspectorCollapsed
+                ? CollapsedInspectorWidth
+                : Math.Clamp(_inspectorWidth, 240, 520);
+        set
+        {
+            if (!IsFilePage || IsInspectorCollapsed || double.IsNaN(value))
+            {
+                return;
+            }
+
+            _inspectorWidth = Math.Clamp(value, 240, 520);
+            OnPropertyChanged();
+        }
+    }
+
+    /// <summary>拖拽分隔条结束后由 View 调用，把当前宽度写进设置（U9）。</summary>
+    public void PersistLayout()
+    {
+        // 拖拽过程中 GridSplitter 会直接写列宽，可能压到约束边界之外；
+        // 结束时按可用区间收回并通知一次，避免「拖到 0 后列宽与设置不一致」。
+        var sidebar = Math.Clamp(_sidebarWidth, 120, 360);
+        var inspector = Math.Clamp(_inspectorWidth, 240, 520);
+        if (Math.Abs(sidebar - _sidebarWidth) > 0.5)
+        {
+            _sidebarWidth = sidebar;
+            OnPropertyChanged(nameof(SidebarWidth));
+        }
+
+        if (Math.Abs(inspector - _inspectorWidth) > 0.5)
+        {
+            _inspectorWidth = inspector;
+            OnPropertyChanged(nameof(InspectorWidth));
+        }
+
+        var current = _settings.Current;
+        if (Math.Abs(current.SidebarWidthPx - _sidebarWidth) < 0.5
+            && Math.Abs(current.InspectorWidthPx - _inspectorWidth) < 0.5)
+        {
+            return;
+        }
+
+        current.SidebarWidthPx = _sidebarWidth;
+        current.InspectorWidthPx = _inspectorWidth;
+        _settings.Save();
+    }
+
+    /// <summary>
+    /// 窗口尺寸变化（View 在 SizeChanged 里调用）。窄窗口自动收起检查器，
+    /// 变宽时只在「是布局收起的」情况下自动展开，不覆盖用户手动折叠（U10）。
+    /// </summary>
+    public void UpdateWindowWidth(double width)
+    {
+        if (double.IsNaN(width) || width <= 0)
+        {
+            return;
+        }
+
+        var compact = width < CompactWidthThreshold;
+        if (compact == IsCompactLayout)
+        {
+            return;
+        }
+
+        IsCompactLayout = compact;
+
+        if (compact)
+        {
+            if (!IsInspectorCollapsed)
+            {
+                _inspectorCollapsedByLayout = true;
+                IsInspectorCollapsed = true;
+            }
+
+            return;
+        }
+
+        if (_inspectorCollapsedByLayout)
+        {
+            _inspectorCollapsedByLayout = false;
+            IsInspectorCollapsed = false;
+        }
+    }
 
     public string MiniName
     {
@@ -1402,7 +1558,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    private void ToggleInspector() => IsInspectorCollapsed = !IsInspectorCollapsed;
+    private void ToggleInspector()
+    {
+        // 用户手动展开后，紧凑布局不再自动把它收回去（U10）。
+        _inspectorCollapsedByLayout = false;
+        IsInspectorCollapsed = !IsInspectorCollapsed;
+    }
 
     [RelayCommand]
     private void ToggleSidebar() => IsSidebarCollapsed = !IsSidebarCollapsed;
@@ -2922,6 +3083,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnIsModelsPageChanged(bool value)
     {
         OnPropertyChanged(nameof(IsFilePage));
+        OnPropertyChanged(nameof(InspectorWidth));
+        OnPropertyChanged(nameof(InspectorMinWidth));
+        OnPropertyChanged(nameof(InspectorMaxWidth));
+        OnPropertyChanged(nameof(ShowInspectorSplitter));
         OnPropertyChanged(nameof(IsAllFilter));
         OnPropertyChanged(nameof(IsVideoFilter));
         OnPropertyChanged(nameof(IsAudioFilter));
@@ -3680,6 +3845,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(FfmpegBadgeText));
         OnPropertyChanged(nameof(GpuBadgeText));
         OnPropertyChanged(nameof(TaskLogSubtitle));
+        OnPropertyChanged(nameof(SupportedFormatsText));
+        OnPropertyChanged(nameof(TrayHintTitle));
+        OnPropertyChanged(nameof(TrayHintText));
+        OnPropertyChanged(nameof(TrayHintHideText));
+        OnPropertyChanged(nameof(TrayHintExitText));
         NotifySettingsSaved();
         NotifySubtitlePreview();
 
@@ -4416,6 +4586,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     ? Localize("TaskLog.StepDone", label)
                     : Localize("TaskLog.StepDoneWith", label, detail),
                 TaskLogLevel.Success);
+
+            // U8：用已完成的步骤数刷新剩余时间估算
+            task.UpdateEta(stepIndex + 1, task.Steps.Count);
         }
 
         task.Refresh();
@@ -4433,6 +4606,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var total = task.Steps.Sum(step => step.Status == QueueStepStatus.Done ? 100 : step.Progress);
         task.Progress = task.Steps.Count > 0 ? Math.Round(total / task.Steps.Count) : 0;
+
+        // U8：单步耗时很长时（转录 / 合成），按步骤内的百分比折算进度，ETA 才不会一直空着
+        task.UpdateEta(stepIndex + (Math.Clamp(percent, 0, 100) / 100.0), task.Steps.Count);
         task.Refresh();
 
         if (IsTaskLogOpen && ReferenceEquals(LogTask, task))
@@ -4588,7 +4764,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             file.Status = BatchStatus.Failed;
         }
 
-        ShowToast(Localize("Toast.TaskFailed", task.Name, detail));
+        ShowFailureToast(task, Localize("Toast.TaskFailed", task.Name), detail);
         RefreshQueue();
         NotifyGroupCounts();
         UpdateQueueHint();
@@ -5501,27 +5677,255 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ => BatchFileType.Video
     };
 
-    private void ShowToast(string message)
-    {
-        ToastMessage = message;
-        IsToastVisible = true;
+    private void ShowToast(string message) => ShowToast(message, ToastLevel.Info);
 
-        _toastCts?.Cancel();
-        var cts = new CancellationTokenSource();
-        _toastCts = cts;
-        _ = HideToastAsync(cts.Token);
+    /// <summary>
+    /// 推入一条提示（U7）：同文案同级别合并计数，最多同时显示 <see cref="MaxToasts"/> 条，
+    /// 超出时先挤掉最旧的临时提示，常驻提示（失败）保留。
+    /// </summary>
+    private ToastViewModel ShowToast(string message, ToastLevel level, string? detail = null,
+        bool persistent = false)
+    {
+        var existing = Toasts.FirstOrDefault(toast =>
+            toast.Level == level && string.Equals(toast.Message, message, StringComparison.Ordinal));
+
+        if (existing is not null)
+        {
+            existing.Count++;
+            RescheduleToast(existing, persistent || existing.IsPersistent);
+            return existing;
+        }
+
+        var toast = new ToastViewModel(message, level, persistent, detail, DismissToast);
+        Toasts.Add(toast);
+
+        while (Toasts.Count > MaxToasts)
+        {
+            var victim = Toasts.FirstOrDefault(candidate => !candidate.IsPersistent) ?? Toasts[0];
+            DismissToast(victim);
+        }
+
+        RescheduleToast(toast, persistent);
+        return toast;
     }
 
-    private async Task HideToastAsync(CancellationToken token)
+    /// <summary>失败提示：常驻，并给出「重试」「打开日志」两个下一步动作（U6）。</summary>
+    private void ShowFailureToast(QueueTaskViewModel task, string summary, string detail)
+    {
+        var toast = ShowToast(summary, ToastLevel.Error, detail, persistent: true);
+
+        toast.PrimaryActionText = Localize("Toast.Action.Retry");
+        toast.PrimaryActionCommand = new AsyncRelayCommand(() =>
+        {
+            DismissToast(toast);
+            RetryTask(task);
+
+            // 重试只是重排队首；队列没在跑时顺手启动，避免点了「重试」却什么都不发生。
+            if (!QueueRunning && CanToggleQueue && ToggleQueueCommand.CanExecute(null))
+            {
+                ToggleQueueCommand.Execute(null);
+            }
+
+            return Task.CompletedTask;
+        });
+
+        toast.SecondaryActionText = Localize("Toast.Action.OpenLog");
+        toast.SecondaryActionCommand = new RelayCommand(() =>
+        {
+            DismissToast(toast);
+            OpenTaskLog(task);
+        });
+    }
+
+    private void RescheduleToast(ToastViewModel toast, bool persistent)
+    {
+        if (_toastTimers.Remove(toast, out var previous))
+        {
+            previous.Cancel();
+            previous.Dispose();
+        }
+
+        if (persistent)
+        {
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _toastTimers[toast] = cts;
+        _ = ExpireToastAsync(toast, cts);
+    }
+
+    private async Task ExpireToastAsync(ToastViewModel toast, CancellationTokenSource cts)
     {
         try
         {
-            await Task.Delay(2200, token);
-            _dispatcher.Post(() => IsToastVisible = false);
+            await Task.Delay(ToastLifetime, cts.Token).ConfigureAwait(false);
+            _dispatcher.Post(() => DismissToast(toast));
         }
         catch (OperationCanceledException)
         {
         }
+    }
+
+    private void DismissToast(ToastViewModel toast)
+    {
+        if (_toastTimers.Remove(toast, out var cts))
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+
+        Toasts.Remove(toast);
+    }
+
+    /// <summary>Esc / 关闭浮层时清掉会自动消失的提示，常驻的失败提示留给用户自己处理。</summary>
+    private void DismissTransientToasts()
+    {
+        foreach (var toast in Toasts.Where(candidate => !candidate.IsPersistent).ToList())
+        {
+            DismissToast(toast);
+        }
+    }
+
+    // ==================== U1 / U3：支持格式说明 ====================
+
+    /// <summary>空状态与拖拽遮罩共用的「支持哪些格式」（U1 / U3）。</summary>
+    public string SupportedFormatsText => Localize("Drop.SupportedFormats",
+        FormatExtensions(BatchFileTypes.VideoExtensionsOrdered),
+        FormatExtensions(BatchFileTypes.AudioExtensionsOrdered),
+        FormatExtensions(BatchFileTypes.SubtitleExtensionsOrdered));
+
+    private static string FormatExtensions(IReadOnlyList<string> extensions)
+        => string.Join(" ", extensions.Select(extension => extension.TrimStart('.', '*').ToUpperInvariant()));
+
+    // ==================== U2：首次关闭到托盘的说明 ====================
+
+    /// <summary>用户确认「知道了」：之后窗口直接收进托盘。</summary>
+    public event EventHandler? TrayHintHideRequested;
+
+    /// <summary>用户在说明里选择「直接退出」。</summary>
+    public event EventHandler? TrayHintExitRequested;
+
+    /// <summary>快捷键 Ctrl+Q 请求退出应用。</summary>
+    public event EventHandler? ExitRequested;
+
+    public string TrayHintTitle => Localize("Tray.Hint.Title");
+
+    public string TrayHintText => Localize("Tray.Hint.Text");
+
+    public string TrayHintHideText => Localize("Tray.Hint.Hide");
+
+    public string TrayHintExitText => Localize("Tray.Hint.Exit");
+
+    /// <summary>
+    /// 关闭窗口时由 View 调用（U2）：首次返回 false 并把「收进托盘」讲清楚，
+    /// 之后返回 true 表示可以按原逻辑直接隐藏。
+    /// </summary>
+    public bool RequestTrayClose()
+    {
+        if (_settings.Current.TrayHintShown)
+        {
+            return true;
+        }
+
+        IsTrayHintVisible = true;
+        return false;
+    }
+
+    [RelayCommand]
+    private void ConfirmTrayHint()
+    {
+        RememberTrayHint();
+        IsTrayHintVisible = false;
+        TrayHintHideRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void ExitFromTrayHint()
+    {
+        RememberTrayHint();
+        IsTrayHintVisible = false;
+        TrayHintExitRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RememberTrayHint()
+    {
+        if (_settings.Current.TrayHintShown)
+        {
+            return;
+        }
+
+        _settings.Current.TrayHintShown = true;
+        _settings.Save();
+    }
+
+    // ==================== U4：全局快捷键对应的命令 ====================
+
+    /// <summary>
+    /// Ctrl+Enter：有勾选文件就入队，否则切换队列运行状态。
+    /// 让「一直按同一个键往前推」成为可能，而不必记住当前该按哪个按钮。
+    /// </summary>
+    [RelayCommand]
+    private void PrimaryAction()
+    {
+        if (IsFilePage && SelectedCount > 0 && EnqueueSelectedCommand.CanExecute(null))
+        {
+            EnqueueSelectedCommand.Execute(null);
+            return;
+        }
+
+        if (ToggleQueueCommand.CanExecute(null))
+        {
+            ToggleQueueCommand.Execute(null);
+        }
+    }
+
+    /// <summary>Ctrl+A：勾选当前筛选下的全部文件。</summary>
+    [RelayCommand]
+    private void SelectAllFiles()
+    {
+        if (IsFilePage)
+        {
+            IsAllChecked = true;
+        }
+    }
+
+    /// <summary>Ctrl+Q：请求退出；由 View 决定走托盘还是直接关闭。</summary>
+    [RelayCommand]
+    private void RequestExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
+
+    /// <summary>
+    /// Esc：按「最外侧优先」逐层收起托盘说明 → 任务日志 → 首选项 → 队列 → 临时提示。
+    /// 队列收起后不影响正在运行的任务。
+    /// </summary>
+    [RelayCommand]
+    private void CloseOverlays()
+    {
+        if (IsTrayHintVisible)
+        {
+            ConfirmTrayHint();
+            return;
+        }
+
+        if (IsTaskLogOpen)
+        {
+            IsTaskLogOpen = false;
+            return;
+        }
+
+        if (IsPreferencesOpen)
+        {
+            ClosePreferences();
+            return;
+        }
+
+        if (IsQueueOpen)
+        {
+            IsQueueOpen = false;
+            return;
+        }
+
+        DismissTransientToasts();
     }
 
     partial void OnFilterChanged(string value)
@@ -5543,6 +5947,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnIsMergePageChanged(bool value)
     {
         OnPropertyChanged(nameof(IsFilePage));
+        OnPropertyChanged(nameof(InspectorWidth));
+        OnPropertyChanged(nameof(InspectorMinWidth));
+        OnPropertyChanged(nameof(InspectorMaxWidth));
+        OnPropertyChanged(nameof(ShowInspectorSplitter));
         OnPropertyChanged(nameof(ProjectTitle));
         OnPropertyChanged(nameof(ProjectSummary));
         OnPropertyChanged(nameof(IsAllFilter));
@@ -5563,10 +5971,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     partial void OnIsInspectorCollapsedChanged(bool value)
-        => OnPropertyChanged(nameof(InspectorWidth));
+    {
+        OnPropertyChanged(nameof(InspectorWidth));
+        OnPropertyChanged(nameof(InspectorMinWidth));
+        OnPropertyChanged(nameof(InspectorMaxWidth));
+        OnPropertyChanged(nameof(ShowInspectorSplitter));
+    }
 
     partial void OnIsSidebarCollapsedChanged(bool value)
-        => OnPropertyChanged(nameof(SidebarWidth));
+    {
+        OnPropertyChanged(nameof(SidebarWidth));
+        OnPropertyChanged(nameof(SidebarMinWidth));
+        OnPropertyChanged(nameof(SidebarMaxWidth));
+    }
 
     partial void OnNowTaskChanged(QueueTaskViewModel? value)
     {
@@ -5589,8 +6006,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _localizer.LanguageChanged -= OnLanguageChanged;
         _ttsHost.StatusChanged -= OnTtsServiceStatusChanged;
         _timer.Dispose();
-        _toastCts?.Cancel();
-        _toastCts?.Dispose();
+
+        foreach (var cts in _toastTimers.Values)
+        {
+            cts.Cancel();
+            cts.Dispose();
+        }
+
+        _toastTimers.Clear();
+
         _runCts?.Cancel();
         _runCts?.Dispose();
         Models.PropertyChanged -= OnModelsPropertyChanged;

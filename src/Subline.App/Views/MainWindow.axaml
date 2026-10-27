@@ -150,6 +150,24 @@
         </DataTemplate>
     </Window.DataTemplates>
 
+    <!-- U4：全局快捷键。都复用已有命令，不额外引入新的执行路径。 -->
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+O" Command="{Binding AddFilesCommand}" />
+        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding PrimaryActionCommand}" />
+        <KeyBinding Gesture="Ctrl+OemComma" Command="{Binding OpenPreferencesCommand}" />
+        <KeyBinding Gesture="Ctrl+Q" Command="{Binding RequestExitCommand}" />
+        <KeyBinding Gesture="Delete" Command="{Binding RemoveSelectedCommand}" />
+        <KeyBinding Gesture="Ctrl+A" Command="{Binding SelectAllFilesCommand}" />
+        <KeyBinding Gesture="Escape" Command="{Binding CloseOverlaysCommand}" />
+        <KeyBinding Gesture="Ctrl+D1" Command="{Binding SelectFilterCommand}" CommandParameter="all" />
+        <KeyBinding Gesture="Ctrl+D2" Command="{Binding SelectFilterCommand}" CommandParameter="video" />
+        <KeyBinding Gesture="Ctrl+D3" Command="{Binding SelectFilterCommand}" CommandParameter="audio" />
+        <KeyBinding Gesture="Ctrl+D4" Command="{Binding SelectFilterCommand}" CommandParameter="subtitle" />
+        <!-- 侧栏按钮已排除在 Tab 序之外（U5），页面切换用这两组键补齐键盘通路 -->
+        <KeyBinding Gesture="Ctrl+D5" Command="{Binding OpenMergePageCommand}" />
+        <KeyBinding Gesture="Ctrl+D6" Command="{Binding OpenModelsPageCommand}" CommandParameter="local" />
+    </Window.KeyBindings>
+
     <Border Name="RootFrame" Classes="root-content" Background="{DynamicResource BgBrush}"
             CornerRadius="12" ClipToBounds="True" RenderTransformOrigin="50%,50%">
     <Grid RowDefinitions="46,*,38">
@@ -204,15 +222,27 @@
             </Grid>
         </Border>
 
-        <!-- ==================== 主体 ==================== -->
-        <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto">
+        <!-- ==================== 主体（U9：侧栏 / 检查器可拖拽调宽） ==================== -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <!-- MinWidth/MaxWidth 交给列定义，拖拽时布局层直接兜住，不会出现「拖到 0 看不见」 -->
+                <ColumnDefinition Width="{Binding SidebarWidth, Mode=TwoWay, Converter={StaticResource PixelsToGridLength}}"
+                                  MinWidth="{Binding SidebarMinWidth}" MaxWidth="{Binding SidebarMaxWidth}" />
+                <!-- 分隔条列本身不占宽：视觉上是相邻面板自带的 1px 边框，命中区靠分隔条负边距向两侧扩到 9px -->
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="320" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="{Binding InspectorWidth, Mode=TwoWay, Converter={StaticResource PixelsToGridLength}}"
+                                  MinWidth="{Binding InspectorMinWidth}" MaxWidth="{Binding InspectorMaxWidth}" />
+            </Grid.ColumnDefinitions>
 
             <!-- 侧边栏 -->
-            <Border Grid.Column="0" Classes="sidebar" Width="{Binding SidebarWidth}"
-                    Background="{DynamicResource PanelBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0" ClipToBounds="True">
+            <Border Grid.Column="0" Classes="sidebar"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0" ClipToBounds="True">
                 <Panel>
-                <Grid Classes="side-body" Width="178" HorizontalAlignment="Left"
+                <!-- 宽度跟随列宽（U9）：用户可以把侧栏拖宽/拖窄 -->
+                <Grid Classes="side-body" HorizontalAlignment="Stretch"
                       RowDefinitions="Auto,*,Auto" Margin="0,12"
                       Opacity="{Binding !IsSidebarCollapsed, Converter={StaticResource BoolToOpacity}}"
                       IsHitTestVisible="{Binding !IsSidebarCollapsed}">
@@ -436,9 +466,10 @@
                 </Panel>
             </Border>
 
-            <!-- 侧栏展开/收起：骑在侧栏右边框上，垂直对齐第一个菜单 -->
+            <!-- 侧栏展开/收起：骑在侧栏右边框上，垂直对齐第一个菜单。
+                 ZIndex 必须高于分隔条（10），按钮 20x20 正好压在 9px 手柄中间，否则点击会变成拖拽 -->
             <Button Grid.Column="0" Classes="side-toggle" Classes.collapsed="{Binding IsSidebarCollapsed}"
-                    ZIndex="10"
+                    ZIndex="20"
                     Command="{Binding ToggleSidebarCommand}"
                     AutomationProperties.Name="ToggleSidebar"
                     HorizontalAlignment="Right" VerticalAlignment="Top"
@@ -451,8 +482,15 @@
                 </Panel>
             </Button>
 
+            <!-- 侧栏分隔条：视觉上仍是相邻面板的 1px 边框，手柄本体 9px 宽（左 5 右 4）盖在两侧面板上，
+                 ZIndex 抬高，保证压在面板边缘的那几像素也能命中（1px 宽手柄在 1.75 缩放下几乎点不到） -->
+            <GridSplitter Grid.Column="1" Width="9" Margin="-5,0,-4,0" ResizeDirection="Columns"
+                          Cursor="SizeWestEast" Background="Transparent" ZIndex="10"
+                          IsHitTestVisible="{Binding !IsSidebarCollapsed}"
+                          DragCompleted="OnLayoutSplitterDragCompleted" />
+
             <!-- 主区：文件列表页 / 合并页 二选一 -->
-            <Panel Grid.Column="1">
+            <Panel Grid.Column="2">
             <Grid RowDefinitions="44,*" IsVisible="{Binding IsFilePage}">
                 <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
                         BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
@@ -608,7 +646,8 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <StackPanel Grid.Row="1" IsVisible="{Binding IsFilesEmpty}" Spacing="10"
+                <!-- U1：空状态自带主操作，避免视线在窗口右上角与内容区之间来回找入口 -->
+                <StackPanel Grid.Row="1" IsVisible="{Binding IsFilesEmpty}" Spacing="12"
                             HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,60">
                     <PathIcon Data="{StaticResource Icon.Files}" Width="28" Height="28" Opacity="0.6"
                               HorizontalAlignment="Center" Foreground="{DynamicResource Dim2Brush}" />
@@ -617,6 +656,16 @@
                     <TextBlock Text="{DynamicResource L.Empty.NoFilesHint}" FontSize="11.5" LineHeight="18"
                                TextAlignment="Center" HorizontalAlignment="Center"
                                Foreground="{DynamicResource Dim2Brush}" />
+                    <Button Classes="btn primary" Command="{Binding AddFilesCommand}"
+                            HorizontalAlignment="Center" Margin="0,4,0,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
+                            <TextBlock Text="{DynamicResource L.Empty.AddFiles}" />
+                        </StackPanel>
+                    </Button>
+                    <TextBlock Text="{Binding SupportedFormatsText}" FontSize="10.5" LineHeight="17"
+                               MaxWidth="460" TextWrapping="Wrap" TextAlignment="Center"
+                               HorizontalAlignment="Center" Foreground="{DynamicResource Dim2Brush}" />
                 </StackPanel>
             </Grid>
 
@@ -629,11 +678,17 @@
                 </Panel>
             </Panel>
 
+            <!-- 检查器分隔条：同理，9px 手柄盖在左右面板边缘；非文件页整列隐藏 -->
+            <GridSplitter Grid.Column="3" Width="9" Margin="-5,0,-4,0" ResizeDirection="Columns"
+                          Cursor="SizeWestEast" Background="Transparent" ZIndex="10"
+                          IsVisible="{Binding IsFilePage}" IsHitTestVisible="{Binding ShowInspectorSplitter}"
+                          DragCompleted="OnLayoutSplitterDragCompleted" />
+
             <!-- 参数面板 -->
-            <Border Grid.Column="2" Classes="inspector" Width="{Binding InspectorWidth}"
-                    IsVisible="{Binding IsFilePage}"
-                    Background="{DynamicResource PanelBrush}"
-                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" ClipToBounds="True">
+            <Border Grid.Column="4" Classes="inspector"
+                IsVisible="{Binding IsFilePage}"
+                Background="{DynamicResource PanelBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" ClipToBounds="True">
                 <Grid>
                     <StackPanel Classes="insp-rail"
                                 Opacity="{Binding IsInspectorCollapsed, Converter={StaticResource BoolToOpacity}}"
@@ -655,7 +710,7 @@
                           RowDefinitions="Auto,Auto,Auto,*">
                         <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
                                 Padding="14,14,14,10">
-                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                                 <StackPanel Spacing="3">
                                     <TextBlock Text="{DynamicResource L.Inspector.Title}" FontSize="13" FontWeight="SemiBold"
                                                LetterSpacing="0.3" />
@@ -670,7 +725,16 @@
                                     <TextBlock Text="{Binding InspectorDescription}" FontSize="11"
                                                Foreground="{DynamicResource Dim2Brush}" TextWrapping="Wrap" />
                                 </StackPanel>
+                                <!-- U11：重置覆盖原在滚动区底部，提到标题行常驻，任意滚动态都能点到 -->
                                 <Button Grid.Column="1" Classes="rail-btn"
+                                        Command="{Binding ResetOverridesCommand}"
+                                        IsVisible="{Binding IsResetVisible}"
+                                        AutomationProperties.Name="ResetOverrides"
+                                        ToolTip.Tip="{DynamicResource L.Inspector.Reset}"
+                                        VerticalAlignment="Top">
+                                    <PathIcon Data="{StaticResource Icon.Reset}" Width="10" Height="10" />
+                                </Button>
+                                <Button Grid.Column="2" Classes="rail-btn"
                                         Command="{Binding ToggleInspectorCommand}"
                                         AutomationProperties.Name="ToggleInspector"
                                         ToolTip.Tip="{DynamicResource L.Inspector.Collapse}"
@@ -766,10 +830,6 @@
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
 
-                                <Button Classes="btn sm ghost" Content="{DynamicResource L.Inspector.Reset}"
-                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                        Margin="0,4,0,0" IsVisible="{Binding IsResetVisible}"
-                                        Command="{Binding ResetOverridesCommand}" />
                             </StackPanel>
                         </ScrollViewer>
                     </Grid>
@@ -780,7 +840,9 @@
         <!-- ==================== 状态栏 ==================== -->
         <Border Grid.Row="2" Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="14,0">
+            <!-- U10：窄窗口把次要状态（TTS / ffmpeg / 显卡）折到第二行，主行不再被截断 -->
+            <Grid RowDefinitions="Auto,Auto" Margin="14,0">
+            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
                 <Border Grid.Column="0" Classes="queue-pill">
                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                         <Button Classes="mb-icon" Classes.active="{Binding IsQueueOpen}"
@@ -827,15 +889,18 @@
                 </Border>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                            IsVisible="{Binding !IsCompactLayout}"
                             ToolTip.Tip="{Binding TtsServiceStatusText}">
                     <Ellipse Width="6" Height="6" Fill="{Binding TtsServiceDotBrush}" VerticalAlignment="Center" />
                     <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="10.5"
                                MaxWidth="280" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                 </StackPanel>
-                <Border Grid.Column="3" Width="1" Height="16" Background="{DynamicResource BorderBrush}" Margin="14,0" />
+                <Border Grid.Column="3" Width="1" Height="16" Background="{DynamicResource BorderBrush}" Margin="14,0"
+                        IsVisible="{Binding !IsCompactLayout}" />
                 <!-- 真实环境信息：显卡型号（+驱动版本）与 ffmpeg 版本，启动后台探测 -->
-                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+                            IsVisible="{Binding !IsCompactLayout}">
                     <TextBlock Classes="mono" Text="{Binding FfmpegBadgeText}" FontSize="10.5"
                                MaxWidth="160" TextTrimming="CharacterEllipsis"
                                ToolTip.Tip="{Binding FfmpegBadgeTip}"
@@ -847,12 +912,32 @@
                                Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>
+
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" Margin="2,0,0,6"
+                        IsVisible="{Binding IsCompactLayout}">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Ellipse Width="6" Height="6" Fill="{Binding TtsServiceDotBrush}" VerticalAlignment="Center" />
+                    <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="10.5"
+                               MaxWidth="240" TextTrimming="CharacterEllipsis"
+                               Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Classes="mono" Text="{Binding FfmpegBadgeText}" FontSize="10.5"
+                           MaxWidth="140" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding FfmpegBadgeTip}"
+                           Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                <TextBlock Classes="mono" Text="{Binding GpuBadgeText}" FontSize="10.5"
+                           MaxWidth="200" TextTrimming="CharacterEllipsis"
+                           ToolTip.Tip="{Binding GpuBadgeTip}"
+                           Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+            </StackPanel>
+            </Grid>
         </Border>
 
         <!-- ==================== 任务队列弹窗 ==================== -->
         <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsQueueOpen}"
               Background="#A606080C">
-            <Border Classes="modal" Classes.modal-visible="{Binding IsQueueOpen}"
+            <Border Name="QueueHost" Classes="modal" Classes.modal-visible="{Binding IsQueueOpen}"
+                    Focusable="True"
                     HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
                 <Grid RowDefinitions="Auto,*">
                     <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
@@ -901,9 +986,10 @@
                                         <TextBlock Text="{DynamicResource L.Queue.Collapse}" VerticalAlignment="Center" />
                                     </StackPanel>
                                 </Button>
+                                <!-- U12：X 与「收起」现在是同一语义（只收不删），tooltip 也统一 -->
                                 <Button Classes="mini-btn"
                                         Command="{Binding CloseQueueCommand}" VerticalAlignment="Center"
-                                        ToolTip.Tip="{DynamicResource L.Window.Close}">
+                                        ToolTip.Tip="{DynamicResource L.Queue.Collapse}">
                                     <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
                                 </Button>
                             </StackPanel>
@@ -924,8 +1010,14 @@
                                                   Foreground="{Binding NowTask.AccentBrush}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{Binding NowTask.Name}" FontSize="12.5"
                                                    FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Classes="mono" Text="{Binding NowTask.Progress, StringFormat={}{0:0}%}"
-                                                   FontSize="11" Foreground="#9DBCFF" VerticalAlignment="Center" />
+                                        <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                            <!-- U8：剩余时间按已完成步骤平均耗时推算，样本不足时不显示 -->
+                                            <TextBlock Classes="mono" Text="{Binding NowTask.EtaText}" FontSize="10.5"
+                                                       IsVisible="{Binding NowTask.HasEta}"
+                                                       Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                                            <TextBlock Classes="mono" Text="{Binding NowTask.Progress, StringFormat={}{0:0}%}"
+                                                       FontSize="11" Foreground="#9DBCFF" VerticalAlignment="Center" />
+                                        </StackPanel>
                                     </Grid>
 
                                     <controls:ThinBar Height="5" Value="{Binding NowTask.Progress}" Margin="0,9,0,10" />
@@ -991,6 +1083,9 @@
                                                                    TextTrimming="CharacterEllipsis" />
                                                         <TextBlock Text="{Binding StepInfo}" FontSize="10"
                                                                    Foreground="{DynamicResource Dim2Brush}"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding EtaText}" IsVisible="{Binding HasEta}"
+                                                                   FontSize="10" Foreground="{DynamicResource DimBrush}"
                                                                    TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
                                                     <controls:ThinBar Grid.Column="3" Height="4" Value="{Binding Progress}"
@@ -1068,8 +1163,8 @@
         <!-- ==================== 任务执行详情弹窗 ==================== -->
         <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsTaskLogOpen}"
               Background="#A606080C">
-            <Border Classes="modal" Classes.modal-visible="{Binding IsTaskLogOpen}"
-                    Width="720" MaxHeight="560"
+            <Border Name="TaskLogHost" Classes="modal" Classes.modal-visible="{Binding IsTaskLogOpen}"
+                    Width="720" MaxHeight="560" Focusable="True"
                     HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
@@ -1124,7 +1219,8 @@
              内层不设 ClipToBounds，否则 BoxShadow 会被自身裁掉。 -->
         <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsPreferencesOpen}"
               Name="PreferencesOverlay" Background="#A606080C">
-            <Border Name="PreferencesHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Name="PreferencesHost" Focusable="True"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
             <Border Classes="modal" Classes.modal-visible="{Binding IsPreferencesOpen}" Width="760" MaxHeight="640">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
@@ -1956,15 +2052,66 @@
                                HorizontalAlignment="Center" />
                     <TextBlock Text="{DynamicResource L.Drop.Hint}" FontSize="11"
                                Classes="dim2" HorizontalAlignment="Center" />
+                    <!-- U3：放下之前就能预期「哪些能收」，不必等导入后的 Toast -->
+                    <TextBlock Text="{Binding SupportedFormatsText}" FontSize="10.5" LineHeight="17"
+                               MaxWidth="480" TextWrapping="Wrap" TextAlignment="Center"
+                               Classes="dim2" HorizontalAlignment="Center" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
         </Border>
 
-        <!-- ==================== Toast ==================== -->
-        <Border Grid.RowSpan="3" Classes="toast" Classes.toast-visible="{Binding IsToastVisible}"
-                IsHitTestVisible="False"
-                HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,56">
-            <TextBlock Text="{Binding ToastMessage}" />
+        <!-- ==================== Toast（U6 / U7：可堆叠、失败可处置） ==================== -->
+        <ItemsControl Grid.RowSpan="3" ItemsSource="{Binding Toasts}"
+                      HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                      Margin="0,0,0,50" MaxWidth="560">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:ToastViewModel">
+                    <Border Classes="toast toast-item" Margin="0,0,0,8">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                            <Ellipse Width="6" Height="6" VerticalAlignment="Center"
+                                     Fill="{Binding AccentBrush}" />
+                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding DisplayMessage}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding Detail}" IsVisible="{Binding HasDetail}"
+                                           FontSize="10.5" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource Dim2Brush}" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Classes="btn sm" Content="{Binding PrimaryActionText}"
+                                    Command="{Binding PrimaryActionCommand}"
+                                    IsVisible="{Binding HasPrimaryAction}" />
+                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+                                <Button Classes="btn sm ghost" Content="{Binding SecondaryActionText}"
+                                        Command="{Binding SecondaryActionCommand}"
+                                        IsVisible="{Binding HasSecondaryAction}" />
+                                <Button Classes="mb-icon" Command="{Binding DismissCommand}"
+                                        IsVisible="{Binding IsPersistent}" ToolTip.Tip="{DynamicResource L.Common.Close}">
+                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                </Button>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- ==================== U2：首次「关闭 = 收进托盘」说明 ==================== -->
+        <Border Grid.RowSpan="3" Background="#A606080C" IsVisible="{Binding IsTrayHintVisible}">
+            <!-- Border.modal 默认 Opacity=0，必须同时加 modal-visible 才会显示 -->
+            <Border Classes="modal" Classes.modal-visible="{Binding IsTrayHintVisible}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Width="420" Padding="20">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding TrayHintTitle}" FontSize="13.5" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding TrayHintText}" FontSize="11.5" LineHeight="18"
+                               TextWrapping="Wrap" Classes="dim" />
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Classes="btn sm ghost" Content="{Binding TrayHintExitText}"
+                                Command="{Binding ExitFromTrayHintCommand}" />
+                        <Button Classes="btn sm primary" Content="{Binding TrayHintHideText}"
+                                Command="{Binding ConfirmTrayHintCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
         </Border>
     </Grid>
     </Border>

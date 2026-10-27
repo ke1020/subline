@@ -46,6 +46,18 @@ public sealed class AppSettings
     public string? PreferencesTab { get; set; }
 
     /// <summary>
+    /// 是否已经向用户解释过「关闭窗口只是收进托盘」。
+    /// 只在首次关闭时弹一次说明，避免每次关闭都打断（U2）。
+    /// </summary>
+    public bool TrayHintShown { get; set; }
+
+    /// <summary>侧栏宽度（像素），由分隔条拖拽写入；0 表示用默认值（U9）。</summary>
+    public double SidebarWidthPx { get; set; }
+
+    /// <summary>检查器宽度（像素），同上。</summary>
+    public double InspectorWidthPx { get; set; }
+
+    /// <summary>
     /// 调试模式：开启后把每个任务的执行细节（参数、ffmpeg 命令行与输出、识别分段、大模型请求与原始返回）
     /// 写入任务输出目录的 <c>{stem}.debug.log</c>，字幕纠错另存 <c>*.llm.txt</c>。
     /// </summary>

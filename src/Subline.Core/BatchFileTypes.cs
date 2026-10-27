@@ -2,20 +2,31 @@ namespace Subline.Core;
 
 public static class BatchFileTypes
 {
-    private static readonly HashSet<string> VideoExtensions = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly string[] VideoList =
     {
         ".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".ts", ".flv", ".wmv"
     };
 
-    private static readonly HashSet<string> AudioExtensions = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly string[] AudioList =
     {
         ".wav", ".mp3", ".m4a", ".flac", ".aac", ".ogg", ".opus", ".wma"
     };
 
-    private static readonly HashSet<string> SubtitleExtensions = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly string[] SubtitleList =
     {
         ".ass", ".srt", ".ssa", ".vtt"
     };
+
+    private static readonly HashSet<string> VideoExtensions = new(VideoList, StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> AudioExtensions = new(AudioList, StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> SubtitleExtensions = new(SubtitleList, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>视频扩展名（含点，按展示顺序）；界面上的「支持格式」说明直接取它。</summary>
+    public static IReadOnlyList<string> VideoExtensionsOrdered { get; } = VideoList;
+
+    public static IReadOnlyList<string> AudioExtensionsOrdered { get; } = AudioList;
+
+    public static IReadOnlyList<string> SubtitleExtensionsOrdered { get; } = SubtitleList;
 
     public static IReadOnlyList<string> MediaPatterns { get; } = new[]
     {

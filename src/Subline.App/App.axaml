@@ -18,6 +18,7 @@
 
             <conv:BatchFileIconConverter x:Key="FileTypeIcon" />
             <conv:BoolToOpacityConverter x:Key="BoolToOpacity" />
+        <conv:PixelsToGridLengthConverter x:Key="PixelsToGridLength" />
 
             <SolidColorBrush x:Key="ClearBrush" Color="#00000000" />
             <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#171B22" />
@@ -763,6 +764,9 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="FontSize" Value="12.5" />
+            <!-- U5：侧栏不参与 Tab 序（否则到文件列表要按十余次 Tab）；
+                 键盘通路改由 Ctrl+1..6（分类 / 合并 / 模型）提供。 -->
+            <Setter Property="IsTabStop" Value="False" />
         </Style>
 
         <Style Selector="Button.side-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -1773,6 +1777,12 @@
         </Style>
 
         <Style Selector="Border.toast.toast-visible">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="RenderTransform" Value="translateY(0px)" />
+        </Style>
+
+        <!-- U7：堆叠的提示条目自身始终可见（渐隐渐现由列表增删的过渡承担） -->
+        <Style Selector="Border.toast.toast-item">
             <Setter Property="Opacity" Value="1" />
             <Setter Property="RenderTransform" Value="translateY(0px)" />
         </Style>

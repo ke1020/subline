@@ -103,6 +103,16 @@ public sealed partial class QueueTaskViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(StepInfo))]
     private string? _failureSummary;
 
+    /// <summary>
+    /// 剩余时间估算（U8）。按「已完成步骤的平均耗时 × 剩余步骤数」推算，
+    /// 样本不足或已完成时为空，宁可不说也不乱报。
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasEta))]
+    private string? _etaText;
+
+    public bool HasEta => !string.IsNullOrEmpty(EtaText);
+
     [ObservableProperty]
     private int _index;
 
@@ -170,6 +180,33 @@ public sealed partial class QueueTaskViewModel : ObservableObject
                 ? $"{span.TotalSeconds:0.0}s"
                 : $"{(int)span.TotalMinutes:00}:{span.Seconds:00}";
         }
+    }
+
+    /// <summary>
+    /// 每完成一步后刷新剩余时间（U8）。至少一步且平均单步 ≥1.5 秒才给出数字，
+    /// 避免逐句合成的短步骤让 ETA 来回跳。
+    /// </summary>
+    public void UpdateEta(double completedSteps, int totalSteps)
+    {
+        if (Status != BatchStatus.Running || StartedAt is not { } started
+            || completedSteps <= 0 || totalSteps <= 0 || completedSteps >= totalSteps)
+        {
+            EtaText = null;
+            return;
+        }
+
+        var elapsed = DateTime.Now - started;
+        var averageSeconds = elapsed.TotalSeconds / completedSteps;
+        if (averageSeconds < 1.5)
+        {
+            EtaText = null;
+            return;
+        }
+
+        var remaining = TimeSpan.FromSeconds(averageSeconds * (totalSteps - completedSteps));
+        EtaText = remaining.TotalMinutes < 1
+            ? _owner.Localize("Queue.EtaSoon")
+            : _owner.Localize("Queue.Eta", (int)Math.Round(remaining.TotalMinutes));
     }
 
     public void AddLog(string message, TaskLogLevel level = TaskLogLevel.Info)
@@ -265,6 +302,11 @@ public sealed partial class QueueTaskViewModel : ObservableObject
 
     public void Refresh()
     {
+        if (Status != BatchStatus.Running)
+        {
+            EtaText = null;
+        }
+
         OnPropertyChanged(nameof(StepInfo));
         OnPropertyChanged(nameof(DurationText));
         OnPropertyChanged(nameof(StatusLabel));
