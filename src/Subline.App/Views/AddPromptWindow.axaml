@@ -1,0 +1,76 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:Subline.ViewModels"
+        xmlns:ctl="using:Subline.Controls"
+        x:Class="Subline.Views.AddPromptWindow"
+        x:DataType="vm:AddPromptViewModel"
+        Title="{Binding Title}"
+        Width="616" SizeToContent="Height"
+        CanResize="False" CanMinimize="False" CanMaximize="False" ShowInTaskbar="False"
+        WindowDecorations="None"
+        TransparencyLevelHint="Transparent"
+        Background="Transparent"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- 窗口主体用 PanelBrush + 亮边框 + 投影；四周留透明边距给阴影（底部按偏移量多留），
+         否则外发光会被窗口边界裁成一条硬边。
+         首帧按 Opacity=0 / scale(0.96) 渲染，OnOpened 切到终态触发 App.axaml 里 root-content 的过渡。 -->
+    <Border Name="RootFrame" Classes="root-content" Margin="28,24,28,44"
+            Background="{DynamicResource PanelBrush}"
+            BorderBrush="{DynamicResource BorderLightBrush}" BorderThickness="1"
+            CornerRadius="14"
+            Opacity="0" RenderTransformOrigin="50%,50%" RenderTransform="scale(0.96)"
+            BoxShadow="0 16 48 0 #B3000000">
+        <Grid RowDefinitions="Auto,Auto,Auto">
+
+            <ctl:DialogTitleBar Grid.Row="0" Title="{Binding Title}"
+                                CloseCommand="{Binding CancelCommand}" />
+
+            <StackPanel Grid.Row="1" Spacing="11" Margin="20,16,20,16">
+                <Grid ColumnDefinitions="*,160" ColumnSpacing="10">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="{Binding NameLabel}" Classes="field-label" />
+                        <TextBox Text="{Binding Name, Mode=TwoWay}" AutomationProperties.Name="PromptName" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="5">
+                        <TextBlock Text="{Binding CategoryLabel}" Classes="field-label" />
+                        <ComboBox Classes="param"
+                                  ItemsSource="{Binding CategoryOptions}"
+                                  SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
+                                  HorizontalAlignment="Stretch"
+                                  AutomationProperties.Name="PromptCategory">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PromptCategoryOption">
+                                    <TextBlock Text="{Binding Label}" />
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                    </StackPanel>
+                </Grid>
+
+                <StackPanel Spacing="5">
+                    <TextBlock Text="{Binding ContentLabel}" Classes="field-label" />
+                    <TextBox Text="{Binding Content, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                             AcceptsReturn="True" TextWrapping="Wrap"
+                             Height="170" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                             AutomationProperties.Name="PromptContent" />
+                </StackPanel>
+
+                <Border Classes="pref-status error" IsVisible="{Binding HasError}">
+                    <TextBlock Text="{Binding ErrorText}" FontSize="10.5" TextWrapping="Wrap"
+                               Foreground="{DynamicResource RedBrush}" />
+                </Border>
+            </StackPanel>
+
+            <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                    Padding="18,10">
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                    <Button Classes="btn sm" Content="{Binding CancelText}"
+                            Command="{Binding CancelCommand}" AutomationProperties.Name="CancelPrompt" />
+                    <Button Classes="btn sm primary" Content="{Binding ConfirmText}"
+                            Command="{Binding ConfirmCommand}" AutomationProperties.Name="ConfirmPrompt" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Border>
+</Window>

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
@@ -6,6 +7,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
@@ -20,6 +22,13 @@ public partial class MainWindow : Window
     private bool _queueDragActive;
     private bool _sectionDragActive;
     private bool _minimizing;
+
+    /// <summary>首选项弹窗拖动：位移作用在外层 <c>PreferencesHost</c> 上，内层保留 modal 的缩放过渡。</summary>
+    private TranslateTransform? _preferencesDrag;
+    private MainViewModel? _viewModel;
+    private Point _preferencesDragStart;
+    private Vector _preferencesDragOffset;
+    private bool _preferencesDragging;
 
     /// <summary>托盘是否可用；不可用时关闭/最小化退回系统默认行为。</summary>
     public bool TrayAvailable { get; set; } = true;
@@ -317,6 +326,133 @@ public partial class MainWindow : Window
         }
 
         BeginMoveDrag(e);
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        if (_viewModel is not null)
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        }
+
+        _viewModel = DataContext as MainViewModel;
+
+        if (_viewModel is not null)
+        {
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        }
+
+        base.OnDataContextChanged(e);
+    }
+
+    /// <summary>首选项关闭后把拖动位移复位，下次打开仍居中显示。</summary>
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsPreferencesOpen) && _viewModel?.IsPreferencesOpen == false)
+        {
+            ResetPreferencesDrag();
+        }
+    }
+
+    private void OnPreferencesHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        // 标题栏上的关闭按钮不触发拖动。
+        if (e.Source is Visual visual && visual.FindAncestorOfType<Button>(includeSelf: true) is not null)
+        {
+            return;
+        }
+
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            return;
+        }
+
+        _preferencesDrag ??= CreatePreferencesDragTransform();
+        _preferencesDragStart = e.GetPosition(PreferencesOverlay);
+        _preferencesDragging = true;
+        e.Pointer.Capture(sender as IInputElement);
+        e.Handled = true;
+    }
+
+    private void OnPreferencesHeaderPointerMoved(object? sender, PointerEventArgs e)
+    {
+        if (!_preferencesDragging || _preferencesDrag is null)
+        {
+            return;
+        }
+
+        var offset = ClampPreferencesOffset(
+            _preferencesDragOffset + (e.GetPosition(PreferencesOverlay) - _preferencesDragStart));
+
+        _preferencesDrag.X = offset.X;
+        _preferencesDrag.Y = offset.Y;
+        e.Handled = true;
+    }
+
+    private void OnPreferencesHeaderPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (!_preferencesDragging)
+        {
+            return;
+        }
+
+        EndPreferencesDrag();
+        e.Pointer.Capture(null);
+        e.Handled = true;
+    }
+
+    private void OnPreferencesHeaderPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
+    {
+        if (_preferencesDragging)
+        {
+            EndPreferencesDrag();
+        }
+    }
+
+    private TranslateTransform CreatePreferencesDragTransform()
+    {
+        var transform = new TranslateTransform();
+        PreferencesHost.RenderTransform = transform;
+        return transform;
+    }
+
+    private void EndPreferencesDrag()
+    {
+        _preferencesDragging = false;
+
+        if (_preferencesDrag is not null)
+        {
+            _preferencesDragOffset = new Vector(_preferencesDrag.X, _preferencesDrag.Y);
+        }
+    }
+
+    private void ResetPreferencesDrag()
+    {
+        _preferencesDragging = false;
+        _preferencesDragOffset = default;
+
+        if (_preferencesDrag is not null)
+        {
+            _preferencesDrag.X = 0;
+            _preferencesDrag.Y = 0;
+        }
+    }
+
+    /// <summary>限制拖动范围，保证弹窗始终有至少 12px 留在窗口内。</summary>
+    private Vector ClampPreferencesOffset(Vector offset)
+    {
+        var overlay = PreferencesOverlay.Bounds.Size;
+        var host = PreferencesHost.Bounds.Size;
+
+        if (overlay.Width <= 0 || host.Width <= 0)
+        {
+            return offset;
+        }
+
+        var maxX = Math.Max(0, (overlay.Width - host.Width) / 2 - 12);
+        var maxY = Math.Max(0, (overlay.Height - host.Height) / 2 - 12);
+
+        return new Vector(Math.Clamp(offset.X, -maxX, maxX), Math.Clamp(offset.Y, -maxY, maxY));
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)

@@ -95,6 +95,10 @@ public partial class WindowTitleBar : UserControl
         {
             _window.PropertyChanged += OnWindowPropertyChanged;
             UpdateWindowFrame();
+
+            // 固定尺寸的窗口（对话框）不显示最小化/最大化，避免点了没反应。
+            MinimizeButton.IsVisible = _window.CanMinimize;
+            MaximizeButton.IsVisible = _window.CanMaximize;
         }
     }
 
@@ -134,7 +138,7 @@ public partial class WindowTitleBar : UserControl
 
     private void ToggleMaximize()
     {
-        if (_window is null)
+        if (_window is null || !_window.CanMaximize)
         {
             return;
         }

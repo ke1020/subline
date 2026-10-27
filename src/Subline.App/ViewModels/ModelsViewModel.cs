@@ -27,6 +27,7 @@ public sealed partial class ModelsViewModel : ObservableObject
     private readonly IPromptLibraryStore _promptLibrary;
     private readonly ILlmClient _llm;
     private readonly LlmOptions _llmOptions;
+    private readonly IModelsDialogService _dialogs;
     private readonly Action<string> _notify;
     private readonly Action _close;
 
@@ -36,7 +37,8 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
         ILlmProfileStore profiles, ISecretStore secrets, IPromptLibraryStore promptLibrary,
-        ILlmClient llm, LlmOptions llmOptions, Action<string> notify, Action close)
+        ILlmClient llm, LlmOptions llmOptions, IModelsDialogService dialogs, Action<string> notify,
+        Action close)
     {
         _installer = installer;
         _localizer = localizer;
@@ -46,6 +48,7 @@ public sealed partial class ModelsViewModel : ObservableObject
         _promptLibrary = promptLibrary;
         _llm = llm;
         _llmOptions = llmOptions;
+        _dialogs = dialogs;
         _notify = notify;
         _close = close;
 
@@ -106,8 +109,8 @@ public sealed partial class ModelsViewModel : ObservableObject
     public string StorageText => _localizer.Format("Models.Local.Storage", _installedCount,
         FormatSize(_installedBytes));
 
-    [RelayCommand]
-    private void SelectTab(string? key)
+    /// <summary>切换标签页：侧栏「模型管理」分组直接用这个方法跳转。</summary>
+    public void SelectTab(string? key)
         => ActiveTab = key switch
         {
             "api" => ModelsTab.Api,
@@ -119,10 +122,14 @@ public sealed partial class ModelsViewModel : ObservableObject
     private void Close() => _close();
 
     [RelayCommand]
-    private void AddPrompt()
+    private async Task AddPromptAsync()
     {
-        var prompt = new PromptTemplate($"prompt-{Guid.NewGuid():N}",
-            _localizer.Get("Models.Prompts.NewName"), PromptCategory.Proofread, string.Empty);
+        var prompt = await _dialogs.AddPromptAsync().ConfigureAwait(true);
+        if (prompt is null)
+        {
+            return;
+        }
+
         Prompts.Add(new PromptTemplateViewModel(this, prompt, _localizer));
         SavePromptLibrary();
     }
@@ -164,17 +171,30 @@ public sealed partial class ModelsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void AddProvider()
+    private async Task AddProviderAsync()
     {
-        var profile = new LlmProviderProfile
+        var draft = await _dialogs.AddProviderAsync().ConfigureAwait(true);
+        if (draft is null)
         {
-            Id = NextProviderId(),
-            Name = _localizer.Get("Models.Api.Custom"),
-            Endpoint = "https://api.openai.com/v1",
-            Model = "gpt-4o-mini"
-        };
+            return;
+        }
 
-        var card = new ApiProviderViewModel(profile, this, _localizer);
+        draft.Profile.Id = NextProviderId();
+
+        if (!string.IsNullOrWhiteSpace(draft.ApiKey))
+        {
+            try
+            {
+                _secrets.SetSecret(LlmSecrets.For(draft.Profile.Id), draft.ApiKey);
+            }
+            catch (Exception ex)
+            {
+                _notify(_localizer.Format("Models.Api.KeySaveFailed", ex.Message));
+                return;
+            }
+        }
+
+        var card = new ApiProviderViewModel(draft.Profile, this, _localizer);
         ApiProviders.Insert(0, card);
         PersistProviders(_profiles.Active?.Id);
         _notify(_localizer.Format("Models.Api.Added", card.Name));
@@ -561,6 +581,7 @@ public sealed partial class LocalModelViewModel : ObservableObject
         ModelKind.Punctuation => "Models.Kind.Punctuation",
         ModelKind.Tts => "Models.Kind.Tts",
         ModelKind.Aligner => "Models.Kind.Aligner",
+        ModelKind.Enhance => "Models.Kind.Enhance",
         _ => "Models.Kind.Asr"
     });
 

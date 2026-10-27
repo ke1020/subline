@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -170,8 +171,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(TaskLogSubtitle))]
     private QueueTaskViewModel? _logTask;
 
+    /// <summary>是否停留在「模型管理」页面；false 表示显示文件列表页。</summary>
     [ObservableProperty]
-    private bool _isModelsOpen;
+    private bool _isModelsPage;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneralTabActive))]
@@ -274,7 +276,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
-        ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner)
+        ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner, IModelsDialogService modelsDialogs)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -348,8 +350,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Localize, SelectPreferencesTab));
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
-            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions, ShowToast,
-            () => IsModelsOpen = false);
+            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions, modelsDialogs, ShowToast,
+            () => IsModelsPage = false);
+
+        // 模型页的三个侧栏入口要跟随标签页高亮。
+        Models.PropertyChanged += OnModelsPropertyChanged;
 
         SyncLanguageOptions();
         SyncPreferencesTabs();
@@ -662,18 +667,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>标题栏主标题：跟随左侧筛选，始终与列表内容一致。</summary>
     public string ProjectTitle => IsMergePage
         ? Localize("Merge.Title")
-        : Filter switch
-        {
-            "video" => Localize("Side.Video"),
-            "audio" => Localize("Side.Audio"),
-            "subtitle" => Localize("Side.Subtitle"),
-            _ => Localize("Side.All")
-        };
+        : IsModelsPage
+            ? Localize("Models.Title")
+            : Filter switch
+            {
+                "video" => Localize("Side.Video"),
+                "audio" => Localize("Side.Audio"),
+                "subtitle" => Localize("Side.Subtitle"),
+                _ => Localize("Side.All")
+            };
 
     public string ProjectSummary => IsMergePage
         ? Localize("Merge.Summary")
-        : Localize("Project.Summary", _files.Count,
-            CountOf(BatchFileType.Video), CountOf(BatchFileType.Audio), CountOf(BatchFileType.Subtitle));
+        : IsModelsPage
+            ? Localize("Models.Subtitle")
+            : Localize("Project.Summary", _files.Count,
+                CountOf(BatchFileType.Video), CountOf(BatchFileType.Audio), CountOf(BatchFileType.Subtitle));
 
     public string AllCountText => _files.Count.ToString(CultureInfo.InvariantCulture);
     public string VideoCountText => CountOf(BatchFileType.Video).ToString(CultureInfo.InvariantCulture);
@@ -685,13 +694,18 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<ParamSectionViewModel> Sections { get; } = new();
     public ObservableCollection<QueueTaskViewModel> QueueTasks { get; } = new();
 
-    public bool IsFilePage => !IsMergePage;
+    public bool IsFilePage => !IsMergePage && !IsModelsPage;
 
-    // 侧栏同一时刻只允许一个菜单处于激活态：进合并页时文件筛选全部让位。
-    public bool IsAllFilter => !IsMergePage && Filter == "all";
-    public bool IsVideoFilter => !IsMergePage && Filter == "video";
-    public bool IsAudioFilter => !IsMergePage && Filter == "audio";
-    public bool IsSubtitleFilter => !IsMergePage && Filter == "subtitle";
+    // 侧栏同一时刻只允许一个菜单处于激活态：进合并/模型页时文件筛选全部让位。
+    public bool IsAllFilter => !IsMergePage && !IsModelsPage && Filter == "all";
+    public bool IsVideoFilter => !IsMergePage && !IsModelsPage && Filter == "video";
+    public bool IsAudioFilter => !IsMergePage && !IsModelsPage && Filter == "audio";
+    public bool IsSubtitleFilter => !IsMergePage && !IsModelsPage && Filter == "subtitle";
+
+    // 模型管理在侧栏是三个一级入口，激活态还要看当前标签页。
+    public bool IsModelsLocalActive => IsModelsPage && Models.IsLocalTabActive;
+    public bool IsModelsApiActive => IsModelsPage && Models.IsApiTabActive;
+    public bool IsModelsPromptActive => IsModelsPage && Models.IsPromptTabActive;
 
     public bool IsGroupTabActive => !IsFileMode;
     public bool IsFileTabActive => IsFileMode;
@@ -887,6 +901,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>进入合并页面：新建时复用已有编辑态，从队列编辑时按任务参数重建。</summary>
     private void ShowMergePage(MergeJob? job)
     {
+        IsModelsPage = false;
+
         if (job is null && MergePage is not null)
         {
             IsMergePage = true;
@@ -1347,6 +1363,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         Filter = filter ?? "all";
         IsMergePage = false;
+        IsModelsPage = false;
         RebuildGroups();
         RefreshSelectionCounts();
     }
@@ -1773,11 +1790,27 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ => "subtitle"
     };
 
+    /// <summary>切到「模型管理」页面并选中对应标签页（与合并页、文件列表页互斥）。</summary>
+    /// <param name="tab">local / api / prompts，空值按本页模型处理。</param>
     [RelayCommand]
-    private void ShowModels()
+    private void OpenModelsPage(string? tab)
     {
         Models.RefreshStates();
-        IsModelsOpen = true;
+        Models.SelectTab(tab);
+        IsMergePage = false;
+        IsModelsPage = true;
+    }
+
+    private void OnModelsPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ModelsViewModel.IsLocalTabActive)
+            or nameof(ModelsViewModel.IsApiTabActive)
+            or nameof(ModelsViewModel.IsPromptTabActive))
+        {
+            OnPropertyChanged(nameof(IsModelsLocalActive));
+            OnPropertyChanged(nameof(IsModelsApiActive));
+            OnPropertyChanged(nameof(IsModelsPromptActive));
+        }
     }
 
     [RelayCommand]
@@ -2746,8 +2779,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         BuildInspector();
     }
 
-    partial void OnIsModelsOpenChanged(bool value)
+    partial void OnIsModelsPageChanged(bool value)
     {
+        OnPropertyChanged(nameof(IsFilePage));
+        OnPropertyChanged(nameof(IsAllFilter));
+        OnPropertyChanged(nameof(IsVideoFilter));
+        OnPropertyChanged(nameof(IsAudioFilter));
+        OnPropertyChanged(nameof(IsSubtitleFilter));
+        OnPropertyChanged(nameof(IsModelsLocalActive));
+        OnPropertyChanged(nameof(IsModelsApiActive));
+        OnPropertyChanged(nameof(IsModelsPromptActive));
+        OnPropertyChanged(nameof(ProjectTitle));
+        OnPropertyChanged(nameof(ProjectSummary));
+
         if (value)
         {
             return;
@@ -5280,6 +5324,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _toastCts?.Dispose();
         _runCts?.Cancel();
         _runCts?.Dispose();
+        Models.PropertyChanged -= OnModelsPropertyChanged;
         MergePage?.Dispose();
     }
 

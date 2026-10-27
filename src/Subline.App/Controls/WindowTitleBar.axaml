@@ -34,12 +34,12 @@
 
             <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="2"
                         VerticalAlignment="Center" Margin="8,0,0,0">
-                <Button Classes="win-btn" Click="OnMinimizeClick"
+                <Button x:Name="MinimizeButton" Classes="win-btn" Click="OnMinimizeClick"
                         AutomationProperties.Name="MinimizeWindow"
                         ToolTip.Tip="{DynamicResource L.Window.MinimizeWindow}">
                     <PathIcon Data="{StaticResource Icon.Subtract}" Width="10" Height="10" />
                 </Button>
-                <Button Classes="win-btn" Click="OnMaximizeClick"
+                <Button x:Name="MaximizeButton" Classes="win-btn" Click="OnMaximizeClick"
                         AutomationProperties.Name="MaximizeWindow"
                         ToolTip.Tip="{DynamicResource L.Window.Maximize}">
                     <PathIcon Data="{StaticResource Icon.Square}" Width="9" Height="9" />

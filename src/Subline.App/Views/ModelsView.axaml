@@ -3,65 +3,12 @@
              xmlns:vm="using:Subline.ViewModels"
              x:Class="Subline.Views.ModelsView"
              x:DataType="vm:ModelsViewModel">
-    <Grid RowDefinitions="Auto,*,Auto">
+    <!-- 页面模式：标题与副标题由主窗口标题栏显示（ProjectTitle/ProjectSummary），这里不再重复。 -->
+    <Grid RowDefinitions="*,Auto">
 
-        <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
-                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
-                CornerRadius="13,13,0,0">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                <PathIcon Data="{StaticResource Icon.Models}" Width="14" Height="14"
-                          Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold"
-                               LetterSpacing="0.2" />
-                    <TextBlock Text="{Binding Subtitle}" FontSize="10.5" Classes="dim2" />
-                </StackPanel>
-                <Button Grid.Column="2" Classes="mini-btn" Command="{Binding CloseCommand}"
-                        AutomationProperties.Name="CloseModels" VerticalAlignment="Center"
-                        ToolTip.Tip="{Binding CloseText}">
-                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
-                </Button>
-            </Grid>
-        </Border>
-
-        <Grid Grid.Row="1" ColumnDefinitions="172,*">
-            <Border Background="{DynamicResource Panel2Brush}" BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="0,0,1,0" Padding="9,12">
-                <StackPanel Spacing="3">
-                    <Button Classes="pref-tab" Classes.active="{Binding IsLocalTabActive}"
-                            Command="{Binding SelectTabCommand}" CommandParameter="local"
-                            AutomationProperties.Name="ModelsTabLocal">
-                        <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
-                            <PathIcon Data="{StaticResource Icon.Models}" Width="12" Height="12"
-                                      Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding LocalTabText}" FontSize="12"
-                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                    </Button>
-                    <Button Classes="pref-tab" Classes.active="{Binding IsApiTabActive}"
-                            Command="{Binding SelectTabCommand}" CommandParameter="api"
-                            AutomationProperties.Name="ModelsTabApi">
-                        <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
-                            <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="12" Height="12"
-                                      Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding ApiTabText}" FontSize="12"
-                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                    </Button>
-                    <Button Classes="pref-tab" Classes.active="{Binding IsPromptTabActive}"
-                            Command="{Binding SelectTabCommand}" CommandParameter="prompts"
-                            AutomationProperties.Name="ModelsTabPrompts">
-                        <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
-                            <PathIcon Data="{StaticResource Icon.Logs}" Width="12" Height="12"
-                                      Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
-                            <TextBlock Grid.Column="1" Text="{Binding PromptTabText}" FontSize="12"
-                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                        </Grid>
-                    </Button>
-                </StackPanel>
-            </Border>
-
-            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
+        <!-- 三个标签页已提升为侧栏一级菜单（模型管理分组），页内不再重复 tab 列表。 -->
+        <Grid Grid.Row="0">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
                 <Panel Margin="18,14,18,16">
                     <StackPanel Spacing="10" IsVisible="{Binding IsLocalTabActive}">
@@ -261,7 +208,7 @@
             </ScrollViewer>
         </Grid>
 
-        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+        <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
                 Padding="18,12">
             <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Text="{Binding StorageText}" FontSize="10.5" Classes="dim2"

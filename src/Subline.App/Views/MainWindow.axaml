@@ -275,6 +275,53 @@
 
                         </StackPanel>
 
+                        <!-- 模型管理：页面内的三个标签页提到一级菜单 -->
+                        <TextBlock Classes="side-label" Text="{DynamicResource L.Side.ModelsGroup}"
+                                   Margin="16,14,0,8" />
+                        <StackPanel Spacing="2" Margin="8,0">
+                            <Button Classes="side-btn" Classes.active="{Binding IsModelsLocalActive}"
+                                    Command="{Binding OpenModelsPageCommand}" CommandParameter="local"
+                                    AutomationProperties.Name="SideModelsLocal">
+                                <Grid ColumnDefinitions="3,18,*" ColumnSpacing="8">
+                                    <Border Width="3" Height="16" CornerRadius="0,3,3,0"
+                                            Background="{DynamicResource AccentBrush}"
+                                            IsVisible="{Binding IsModelsLocalActive}" />
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Models}" Width="12" Height="12"
+                                              VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Models.Tab.Local}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+
+                            <Button Classes="side-btn" Classes.active="{Binding IsModelsApiActive}"
+                                    Command="{Binding OpenModelsPageCommand}" CommandParameter="api"
+                                    AutomationProperties.Name="SideModelsApi">
+                                <Grid ColumnDefinitions="3,18,*" ColumnSpacing="8">
+                                    <Border Width="3" Height="16" CornerRadius="0,3,3,0"
+                                            Background="{DynamicResource AccentBrush}"
+                                            IsVisible="{Binding IsModelsApiActive}" />
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.ArrowSwap}" Width="12" Height="12"
+                                              VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Models.Tab.Api}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+
+                            <Button Classes="side-btn" Classes.active="{Binding IsModelsPromptActive}"
+                                    Command="{Binding OpenModelsPageCommand}" CommandParameter="prompts"
+                                    AutomationProperties.Name="SideModelsPrompts">
+                                <Grid ColumnDefinitions="3,18,*" ColumnSpacing="8">
+                                    <Border Width="3" Height="16" CornerRadius="0,3,3,0"
+                                            Background="{DynamicResource AccentBrush}"
+                                            IsVisible="{Binding IsModelsPromptActive}" />
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.SlideTextEdit}"
+                                              Width="12" Height="12" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Models.Tab.Prompts}"
+                                               VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                        </StackPanel>
+
                         <!-- 工具：不属于文件分类的独立页面 -->
                         <TextBlock Classes="side-label" Text="{DynamicResource L.Side.Tools}" Margin="16,14,0,8" />
                         <StackPanel Spacing="2" Margin="8,0">
@@ -296,14 +343,6 @@
 
                     <StackPanel Grid.Row="2" Spacing="2" Margin="8,0">
                         <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0,4,6" />
-                        <Button Classes="side-action" Command="{Binding ShowModelsCommand}"
-                                AutomationProperties.Name="ShowModels">
-                            <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
-                                <PathIcon Data="{StaticResource Icon.Models}" Width="12" Height="12"
-                                          Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Models}" VerticalAlignment="Center" />
-                            </Grid>
-                        </Button>
                         <Button Classes="side-action" Command="{Binding OpenPreferencesCommand}"
                                 AutomationProperties.Name="OpenPreferences">
                             <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
@@ -358,16 +397,31 @@
                             <PathIcon Data="{StaticResource Icon.Video}" Width="13" Height="13"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
+                        <Button Classes="side-icon" Classes.active="{Binding IsModelsLocalActive}"
+                                Command="{Binding OpenModelsPageCommand}" CommandParameter="local"
+                                AutomationProperties.Name="SideIconModelsLocal"
+                                ToolTip.Tip="{DynamicResource L.Models.Tab.Local}">
+                            <PathIcon Data="{StaticResource Icon.Models}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button Classes="side-icon" Classes.active="{Binding IsModelsApiActive}"
+                                Command="{Binding OpenModelsPageCommand}" CommandParameter="api"
+                                AutomationProperties.Name="SideIconModelsApi"
+                                ToolTip.Tip="{DynamicResource L.Models.Tab.Api}">
+                            <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
+                        <Button Classes="side-icon" Classes.active="{Binding IsModelsPromptActive}"
+                                Command="{Binding OpenModelsPageCommand}" CommandParameter="prompts"
+                                AutomationProperties.Name="SideIconModelsPrompts"
+                                ToolTip.Tip="{DynamicResource L.Models.Tab.Prompts}">
+                            <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="13" Height="13"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
+                        </Button>
                     </StackPanel>
 
                     <StackPanel Grid.Row="2" Spacing="2" Margin="8,0">
                         <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0,4,6" />
-                        <Button Classes="side-icon" Command="{Binding ShowModelsCommand}"
-                                AutomationProperties.Name="SideIconModels"
-                                ToolTip.Tip="{DynamicResource L.Side.Models}">
-                            <PathIcon Data="{StaticResource Icon.Models}" Width="13" Height="13"
-                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
-                        </Button>
                         <Button Classes="side-icon" Command="{Binding OpenPreferencesCommand}"
                                 AutomationProperties.Name="SideIconPreferences"
                                 ToolTip.Tip="{DynamicResource L.Side.Preferences}">
@@ -563,6 +617,10 @@
 
                 <Panel IsVisible="{Binding IsMergePage}">
                     <views:MergeView DataContext="{Binding MergePage}" />
+                </Panel>
+
+                <Panel IsVisible="{Binding IsModelsPage}">
+                    <views:ModelsView DataContext="{Binding Models}" />
                 </Panel>
             </Panel>
 
@@ -1019,14 +1077,20 @@
         </Grid>
 
         <!-- ==================== 首选项弹窗 ==================== -->
+        <!-- 外层 Border 只负责拖动位移（RenderTransform），内层保留 modal 的缩放/淡入过渡；
+             内层不设 ClipToBounds，否则 BoxShadow 会被自身裁掉。 -->
         <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsPreferencesOpen}"
-              Background="#A606080C">
-            <Border Classes="modal" Classes.modal-visible="{Binding IsPreferencesOpen}" Width="760" MaxHeight="640"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
+              Name="PreferencesOverlay" Background="#A606080C">
+            <Border Name="PreferencesHost" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <Border Classes="modal" Classes.modal-visible="{Binding IsPreferencesOpen}" Width="760" MaxHeight="640">
                 <Grid RowDefinitions="Auto,*,Auto">
                     <Border Grid.Row="0" Background="{DynamicResource Panel2Brush}"
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
-                            CornerRadius="13,13,0,0">
+                            CornerRadius="13,13,0,0"
+                            PointerPressed="OnPreferencesHeaderPointerPressed"
+                            PointerMoved="OnPreferencesHeaderPointerMoved"
+                            PointerReleased="OnPreferencesHeaderPointerReleased"
+                            PointerCaptureLost="OnPreferencesHeaderPointerCaptureLost">
                         <Grid ColumnDefinitions="*,Auto">
                             <TextBlock Text="{DynamicResource L.Pref.Title}" FontSize="13.5" FontWeight="SemiBold"
                                        LetterSpacing="0.2" VerticalAlignment="Center" />
@@ -1830,14 +1894,6 @@
                     </Border>
                 </Grid>
             </Border>
-        </Grid>
-
-        <!-- ==================== 模型管理弹窗 ==================== -->
-        <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsModelsOpen}"
-              Background="#A606080C">
-            <Border Classes="modal" Classes.modal-visible="{Binding IsModelsOpen}" Width="880" Height="720" MaxHeight="720"
-                    HorizontalAlignment="Center" VerticalAlignment="Center" ClipToBounds="True">
-                <views:ModelsView DataContext="{Binding Models}" />
             </Border>
         </Grid>
 

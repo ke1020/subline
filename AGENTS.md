@@ -706,7 +706,7 @@ public interface IDialogService
 - **写盘释放顺序**：若自行写盘，`FileStream` MUST 在 `File.Move` 之前 Dispose。禁止用声明式 `await using var`（释放点在整个语句块末尾），MUST 用显式嵌套 `await using (...) { ... }` 块。（Downloader 下载路径内部已处理重命名）
 - 代理唯一入口是 `Subline.Core.Options.NetworkOptions`（`ProxyEnabled` / `ProxyUrl`）+ `Subline.Ai.ProxyFactory`；`ModelInstaller` 经 `RequestConfiguration.Proxy`、`AddHttpClient<ILlmClient>` 的 PrimaryHandler 经 `ProxyFactory.CreateHandler` 装配。UI 入口在首选项「通用」页底部的「网络代理」区（`ProxyEnabled` / `ProxyUrlText` / `ProxyStatusText`），MUST NOT 在下载器内部各自 new `WebProxy`。
 - 代理地址 MUST 校验为绝对 `http`/`https` URI 后才能生效；非法时界面提示且回落到直连。保存走 `AppSettings.ProxyEnabled` / `ProxyUrl` 并经 `ISettingsStore.Save()` 落盘。
-- 模型弹窗的操作按钮随状态切换（下载 / 取消 / 删除 / 重试），取消态 MUST 保持可点击；运行设备 `ComboBox` 仅在该模型已安装时启用。
+- 模型管理页（侧栏「工具 → 模型」，页面而非弹窗）的操作按钮随状态切换（下载 / 取消 / 删除 / 重试），取消态 MUST 保持可点击；运行设备 `ComboBox` 仅在该模型已安装时启用。
 
 ### 11.11 语音转写（Subline 项目约定）
 
@@ -747,7 +747,7 @@ public interface IDialogService
 - 默认不写入字幕文本：剥离标点时 Latin 模式 MUST 用空格替换标点，再压缩连续空格；直接删除会把 `hello，how` 拼成 `hellohow`（实测）。
 - 写入模式：CJK 保留全角；Latin 映射 `，→, `、`、→, `、`。→. `、`？→? `、`！→! `，并 Trim 行尾空格。
 - 段尾的句末标点按真实句界处理（模型语义判断），MUST NOT 仅按「下一段间隙小」丢弃；否则跨段合并后会丢句号。
-- 模型路径 MUST 由 `MainViewModel.SyncPunctuationModel()` 自动解析：取 `ModelCatalog` 中 `Kind == Punctuation` 且 `IModelInstaller.IsInstalled` 的模型目录，结果写入 `PunctuationOptions.ModelPath`，为空即禁用。MUST NOT 保留任何人工路径配置项或历史临时路径回退（`AppSettings` 中无 `PunctuationModelPath`）。调用时机：构造末尾、模型弹窗关闭、模型存储目录变更、`RunAsrAsync` 前。
+- 模型路径 MUST 由 `MainViewModel.SyncPunctuationModel()` 自动解析：取 `ModelCatalog` 中 `Kind == Punctuation` 且 `IModelInstaller.IsInstalled` 的模型目录，结果写入 `PunctuationOptions.ModelPath`，为空即禁用。MUST NOT 保留任何人工路径配置项或历史临时路径回退（`AppSettings` 中无 `PunctuationModelPath`）。调用时机：构造末尾、离开模型管理页、模型存储目录变更、`RunAsrAsync` 前。
 - 写入开关 MUST 位于「转写」参数节：`ParamSchema.PunctuationFields` 提供 `punctRestore`（`ParamFieldKind.Note`，只读标注「已启用标点恢复」）与 `punctWrite`（`ParamFieldKind.Toggle`）；仅当 `MainViewModel.IsPunctuationAvailable` 为真时由 `BuildInspector()` 追加到 `asr` 节，MUST NOT 常驻显示。
 - 传递链路：`punctWrite` → `MediaParameterResolver.ResolveAsr` → `AsrSettings.PunctuationWriteToText` → `TranscriptionRequest.PunctuationWriteToText` → `PunctuationRestorer.Restore(..., writeToText)`（逐任务生效，不改全局配置）。
 - 首选项 MUST NOT 再出现标点模型路径、浏览按钮、写入开关或标点状态框；模型**已进入** `ModelCatalog` 下载清单（`kind: punctuation`）。
@@ -762,7 +762,7 @@ public interface IDialogService
 - `ISecretStore` 含 `Get/Has/Set/Delete`；`EnvironmentSecretStore` 只读（`SUBLINE_LLM_API_KEY` 作为 CI/高阶覆盖），`DpapiSecretStore` 写入失败 MUST 提示用户且不得回退明文；非 Windows 平台 `SetSecret` 抛 `PlatformNotSupportedException`（Keychain 未接入）。
 - 密钥条目名固定为 `llm.provider.{providerId}`（`LlmSecrets.For`）；`HttpLlmClient` 先取条目，缺失时回退 `LlmOptions.ApiKeyEnvironmentVariable`。
 - `HttpLlmClient` MUST 每次请求从 `ILlmProfileStore` 解析 Active 或指定 id 的 profile（`CompleteAsync(request, profileId)`），MUST NOT 把 endpoint / model 固定进 `HttpClient.BaseAddress`；错误信息与日志 MUST NOT 包含密钥。
-- UI：模型弹窗「远程 API」页支持新增 / 编辑 / 删除 / 设为默认 / 测试连接；Key 输入框只写不读（保存后清空草稿），状态只显示「密钥已保存 / 未保存」，MUST NOT 回显明文；至少保留一个 provider。
+- UI：模型管理页「远程 API」标签页支持新增 / 编辑 / 删除 / 设为默认 / 测试连接；Key 输入框只写不读（保存后清空草稿），状态只显示「密钥已保存 / 未保存」，MUST NOT 回显明文；至少保留一个 provider。
 - 测试连接 MUST 走真实 `ILlmClient.CompleteAsync(new LlmRequest("ping", ...), providerId)`，MUST NOT 只校验 URI 就标记为已连接。
 - 验证：SmokeTest 覆盖默认种子、新增/保存/删除、密钥写入 `InMemorySecretStore`、`DpapiSecretStore` 往返与「文件不含明文」；`dotnet build` 0 警告 0 错误。
 

@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctl="using:Subline.Controls"
+             x:Class="Subline.Controls.DialogTitleBar">
+
+    <!-- 与首选项弹窗同一套头部件：面板色底 + 分隔线 + 13.5 半粗标题 + 22px 关闭按钮，自带拖动。 -->
+    <Border Background="{DynamicResource Panel2Brush}"
+            BorderBrush="{DynamicResource BorderBrush}"
+            BorderThickness="0,0,0,1"
+            CornerRadius="13,13,0,0"
+            Padding="16,13"
+            PointerPressed="OnHeaderPointerPressed">
+        <Grid ColumnDefinitions="*,Auto">
+            <TextBlock VerticalAlignment="Center"
+                       FontSize="13.5" FontWeight="SemiBold" LetterSpacing="0.2"
+                       TextTrimming="CharacterEllipsis"
+                       Text="{Binding $parent[ctl:DialogTitleBar].Title}" />
+
+            <Button Grid.Column="1" Classes="mini-btn" VerticalAlignment="Center"
+                    Command="{Binding $parent[ctl:DialogTitleBar].CloseCommand}"
+                    Click="OnCloseClick"
+                    ToolTip.Tip="{DynamicResource L.Window.CloseWindow}"
+                    AutomationProperties.Name="CloseDialog">
+                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+            </Button>
+        </Grid>
+    </Border>
+</UserControl>

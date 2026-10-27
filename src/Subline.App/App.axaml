@@ -920,6 +920,11 @@
             <Setter Property="BorderBrush" Value="{DynamicResource AmberBorderBrush}" />
         </Style>
 
+        <Style Selector="Border.pref-status.error">
+            <Setter Property="Background" Value="{DynamicResource RedSoftBrush}" />
+            <Setter Property="BorderBrush" Value="#4DFF6B6B" />
+        </Style>
+
         <!-- 首选项：区块卡片与文字层级（标题 12.5 半粗 / 标签 11 / 说明 10.5 dim2） -->
         <Style Selector="Border.pref-card">
             <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
