@@ -8,6 +8,9 @@ public enum PreferencesTab
     /// <summary>通用：文件位置（模型 / 输出）、界面语言。</summary>
     General,
 
+    /// <summary>水印：全局水印的开关与样式。</summary>
+    Watermark,
+
     /// <summary>字幕：默认字幕样式。</summary>
     Subtitle,
 
@@ -38,6 +41,8 @@ public sealed partial class PreferencesTabViewModel : ObservableObject
     public string Label => _localize(LabelKey);
 
     public bool IsGeneral => Tab == PreferencesTab.General;
+
+    public bool IsWatermark => Tab == PreferencesTab.Watermark;
 
     public bool IsSubtitle => Tab == PreferencesTab.Subtitle;
 

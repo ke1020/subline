@@ -177,6 +177,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGeneralTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsWatermarkTabActive))]
     [NotifyPropertyChangedFor(nameof(IsSubtitleTabActive))]
     [NotifyPropertyChangedFor(nameof(IsEnginesTabActive))]
     [NotifyPropertyChangedFor(nameof(IsAdvancedTabActive))]
@@ -329,6 +330,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         // 旧版本只有 general / video 两页，video 迁移为「高级」。
         _activePreferencesTab = settings.Current.PreferencesTab?.ToLowerInvariant() switch
         {
+            "watermark" => PreferencesTab.Watermark,
             "subtitle" => PreferencesTab.Subtitle,
             "engines" => PreferencesTab.Engines,
             "advanced" or "video" => PreferencesTab.Advanced,
@@ -341,6 +343,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.General, "Pref.Tab.General",
+            Localize, SelectPreferencesTab));
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Watermark, "Pref.Tab.Watermark",
             Localize, SelectPreferencesTab));
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Subtitle, "Pref.Tab.Subtitle",
             Localize, SelectPreferencesTab));
@@ -411,6 +415,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public ModelsViewModel Models { get; }
 
     public bool IsGeneralTabActive => ActivePreferencesTab == PreferencesTab.General;
+
+    public bool IsWatermarkTabActive => ActivePreferencesTab == PreferencesTab.Watermark;
 
     public bool IsSubtitleTabActive => ActivePreferencesTab == PreferencesTab.Subtitle;
 
@@ -1843,6 +1849,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var key = tab switch
         {
+            PreferencesTab.Watermark => "watermark",
             PreferencesTab.Subtitle => "subtitle",
             PreferencesTab.Engines => "engines",
             PreferencesTab.Advanced => "advanced",
@@ -1859,8 +1866,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             DetectFfmpegCommand.Execute(null);
         }
-
-        RefreshPreferencesSearch();
     }
 
     private void SyncPreferencesTabs()
@@ -2644,99 +2649,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    // ===== 首选项：搜索过滤与保存提示 =====
-
-    [ObservableProperty]
-    private string _preferencesSearchText = string.Empty;
+    // ===== 首选项：保存提示 =====
 
     [ObservableProperty]
     private string _settingsSavedText = string.Empty;
-
-    [ObservableProperty]
-    private bool _showLocationsBlock = true;
-
-    [ObservableProperty]
-    private bool _showLanguageBlock = true;
-
-    [ObservableProperty]
-    private bool _showSubtitleStyleBlock = true;
-
-    [ObservableProperty]
-    private bool _showTtsBlock = true;
-
-    [ObservableProperty]
-    private bool _showAsrBlock = true;
-
-    [ObservableProperty]
-    private bool _showFfmpegBlock = true;
-
-    [ObservableProperty]
-    private bool _showNetworkBlock = true;
-
-    [ObservableProperty]
-    private bool _showDebugBlock = true;
-
-    [ObservableProperty]
-    private bool _showSearchEmptyHint;
-
-    partial void OnPreferencesSearchTextChanged(string value) => RefreshPreferencesSearch();
-
-    partial void OnActivePreferencesTabChanged(PreferencesTab value) => UpdateSearchEmptyHint();
-
-    private void RefreshPreferencesSearch()
-    {
-        var query = PreferencesSearchText.Trim();
-
-        if (query.Length == 0)
-        {
-            ShowLocationsBlock = true;
-            ShowLanguageBlock = true;
-            ShowSubtitleStyleBlock = true;
-            ShowTtsBlock = true;
-            ShowAsrBlock = true;
-            ShowFfmpegBlock = true;
-            ShowNetworkBlock = true;
-            ShowDebugBlock = true;
-            UpdateSearchEmptyHint();
-            return;
-        }
-
-        ShowLocationsBlock = Matches(query, "Pref.ModelsRoot.Title", "Pref.OutputDir.Title",
-            "Pref.OutputDir.Open");
-        ShowLanguageBlock = Matches(query, "Settings.Language", "Settings.LanguageHint");
-        ShowSubtitleStyleBlock = Matches(query, "Pref.SubtitleStyle.Title", "Pref.SubtitleStyle.Font",
-            "Pref.SubtitleStyle.Primary", "Pref.SubtitleStyle.Outline", "Pref.SubtitleStyle.Alignment");
-        ShowTtsBlock = Matches(query, "Pref.Tts.Title", "Pref.Tts.Device", "Param.TtsModel", "Param.Voice",
-            "Param.ReferenceText", "Pref.Tts.Speaker");
-        ShowAsrBlock = Matches(query, "Pref.Asr.Title", "Pref.Asr.DeviceHint");
-        ShowFfmpegBlock = Matches(query, "Pref.Video.Ffmpeg", "Pref.Video.Ffprobe", "Pref.Video.Hint");
-        ShowNetworkBlock = Matches(query, "Pref.Network.Title", "Pref.Network.Hint");
-        ShowDebugBlock = Matches(query, "Pref.Debug.Title", "Pref.Debug.Hint");
-
-        UpdateSearchEmptyHint();
-    }
-
-    /// <summary>当前页内一个区块都没命中时给出提示（其它页命中不算）。</summary>
-    private void UpdateSearchEmptyHint()
-    {
-        if (PreferencesSearchText.Trim().Length == 0)
-        {
-            ShowSearchEmptyHint = false;
-            return;
-        }
-
-        ShowSearchEmptyHint = ActivePreferencesTab switch
-        {
-            PreferencesTab.General => !(ShowLocationsBlock || ShowLanguageBlock),
-            PreferencesTab.Subtitle => !ShowSubtitleStyleBlock,
-            PreferencesTab.Engines => !(ShowTtsBlock || ShowAsrBlock),
-            PreferencesTab.Advanced => !(ShowFfmpegBlock || ShowNetworkBlock || ShowDebugBlock),
-            _ => false
-        };
-    }
-
-    private bool Matches(string query, params string[] labelKeys) =>
-        labelKeys.Any(key => Localize(key).Contains(query, StringComparison.OrdinalIgnoreCase));
 
     private void NotifySettingsSaved() =>
         SettingsSavedText = Localize("Pref.AutoSaved", DateTime.Now.ToString("HH:mm"));
@@ -3514,7 +3430,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(TaskLogSubtitle));
         NotifySettingsSaved();
         NotifySubtitlePreview();
-        RefreshPreferencesSearch();
 
         foreach (var file in _files)
         {
