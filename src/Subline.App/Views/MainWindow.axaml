@@ -582,6 +582,7 @@
 
                                                     <Button Grid.Column="5" Classes="mini-btn"
                                                             Command="{Binding EditSubtitleCommand}"
+                                                            IsVisible="{Binding CanEditSubtitle}"
                                                             ToolTip.Tip="{DynamicResource L.Toolbar.EditSubtitle}"
                                                             AutomationProperties.Name="EditSubtitle">
                                                         <PathIcon Data="{StaticResource Icon.SlideTextEdit}"
