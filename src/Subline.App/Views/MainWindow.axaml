@@ -1907,7 +1907,7 @@
                                             Command="{Binding CancelTtsEngineInstallCommand}"
                                             IsVisible="{Binding IsTtsEngineInstallBusy}" />
                                     <Button Classes="btn sm"
-                                            Content="{DynamicResource L.Pref.Tts.Start}"
+                                            Content="{Binding TtsServiceStartText}"
                                             Command="{Binding StartTtsServiceCommand}"
                                             IsEnabled="{Binding CanStartTtsService}" />
                                     <Button Classes="btn sm"

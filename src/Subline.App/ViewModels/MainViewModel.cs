@@ -28,6 +28,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private static readonly IBrush AmberDotBrush = new SolidColorBrush(Color.Parse("#F5B942"));
     private static readonly IBrush GreenDotBrush = new SolidColorBrush(Color.Parse("#3DDC97"));
     private static readonly IBrush StoppedDotBrush = new SolidColorBrush(Color.Parse("#5C6370"));
+    private static readonly IBrush CrashedDotBrush = new SolidColorBrush(Color.Parse("#FF6B6B"));
 
     private readonly IUiDispatcher _dispatcher;
     private readonly IDialogService _dialogs;
@@ -3007,9 +3008,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool CanStopTtsService => !_ttsServiceBusy && _ttsHost.Status.IsRunning;
 
+    /// <summary>进程异常退出后按钮改成「重新启动」，引导用户一键恢复。</summary>
+    public string TtsServiceStartText => _ttsHost.Status.Crashed && !_ttsServiceBusy
+        ? Localize("Pref.Tts.Restart")
+        : Localize("Pref.Tts.Start");
+
     public IBrush TtsServiceDotBrush => _ttsHost.Status.IsRunning
         ? GreenDotBrush
-        : _ttsServiceBusy ? AmberDotBrush : StoppedDotBrush;
+        : _ttsServiceBusy ? AmberDotBrush
+        : _ttsHost.Status.Crashed ? CrashedDotBrush : StoppedDotBrush;
 
     public string TtsServiceStatusText
     {
@@ -3023,7 +3030,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var status = _ttsHost.Status;
             if (!status.IsRunning)
             {
-                return Localize("Tts.Status.Stopped");
+                return status.Crashed
+                    ? Localize("Tts.Status.Crashed",
+                        status.ExitCode?.ToString(CultureInfo.InvariantCulture) ?? "?")
+                    : Localize("Tts.Status.Stopped");
             }
 
             var host = Uri.TryCreate(status.BaseUrl, UriKind.Absolute, out var uri)
@@ -3044,29 +3054,54 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        // 引擎固定取自应用目录 tools/crispasr，按手动选择的 CPU / GPU 设备挑构建。
+        _ttsServiceBusy = true;
+        NotifyTtsService();
+
+        try
+        {
+            await EnsureTtsServiceAsync(trace: null, cancellationToken).ConfigureAwait(true);
+            var model = ResolveTtsModel();
+            ShowToast(Localize("Toast.TtsServiceStarted",
+                $"{model?.DisplayName ?? string.Empty} · {_ttsActiveRuntime?.Variant ?? string.Empty}"));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            ShowToast(ex.Message);
+        }
+        finally
+        {
+            _ttsServiceBusy = false;
+            NotifyTtsService();
+        }
+    }
+
+    /// <summary>
+    /// 按当前配置确保配音服务就绪：未启动时拉起，模型 / 音色 / 设备变更时自动热重启。
+    /// 手动启停与配音任务共用这一条路径；配置缺失或启动失败时抛出带可操作提示的异常。
+    /// </summary>
+    private async Task EnsureTtsServiceAsync(DebugTrace? trace, CancellationToken cancellationToken)
+    {
+        if (IsTtsServiceCurrent)
+        {
+            return;
+        }
+
+        // 引擎固定取自应用目录 tools/crispasr，按选择的 CPU / GPU 设备挑构建。
         var candidates = _crispAsr
             .ResolveCandidates(null, TtsVariantPreference, managedOnly: true)
             .ToList();
         if (candidates.Count == 0)
         {
-            ShowToast(Localize("Toast.TtsExeMissing"));
-            return;
+            throw new InvalidOperationException(Localize("Toast.TtsExeMissing"));
         }
 
-        var model = ResolveTtsModel();
-        if (model is null)
-        {
-            ShowToast(Localize("Toast.TtsModelMissing"));
-            return;
-        }
-
-        var voice = ResolveTtsVoice();
-        if (voice is null)
-        {
-            ShowToast(Localize("Toast.TtsVoiceMissing"));
-            return;
-        }
+        var model = ResolveTtsModel()
+            ?? throw new InvalidOperationException(Localize("Toast.TtsModelMissing"));
+        var voice = ResolveTtsVoice()
+            ?? throw new InvalidOperationException(Localize("Toast.TtsVoiceMissing"));
 
         // qwen3-tts 这类音色克隆后端缺参考文本会直接拒绝启动，先给出可操作的提示。
         var referenceText = ResolveTtsReferenceText();
@@ -3074,73 +3109,57 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             && voice.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
             && referenceText is null)
         {
-            ShowToast(Localize("Toast.TtsReferenceTextMissing"));
-            return;
+            throw new InvalidOperationException(Localize("Toast.TtsReferenceTextMissing"));
         }
 
-        _ttsServiceBusy = true;
-        NotifyTtsService();
+        // qwen3-tts 要求参考音频为 24 kHz：采样率不符时需要用 ffmpeg 先转一份缓存副本。
+        var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken).ConfigureAwait(true);
 
-        try
+        var errors = new List<string>();
+        foreach (var candidate in candidates)
         {
-            // qwen3-tts 要求参考音频为 24 kHz：采样率不符时需要用 ffmpeg 先转一份缓存副本。
-            var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken).ConfigureAwait(true);
+            cancellationToken.ThrowIfCancellationRequested();
 
-            var errors = new List<string>();
-            foreach (var candidate in candidates)
+            try
             {
-                cancellationToken.ThrowIfCancellationRequested();
+                var session = await _ttsHost
+                    .EnsureAsync(candidate.ExecutablePath, model, voice, referenceText, TtsDevice.UseGpu,
+                        trace, cancellationToken, toolchain?.FfmpegPath)
+                    .ConfigureAwait(true);
 
+                // /backends 报的是模型后端名与当前激活项（indextts / whisper / …），
+                // 不是计算设备（cpu / cuda / vulkan），只校验「模型后端是否按预期激活」。
+                var backends = await _ttsHost.GetBackendsAsync(session, cancellationToken).ConfigureAwait(true);
+                if (backends.Active is not null
+                    && !string.Equals(backends.Active, model.Backend, StringComparison.OrdinalIgnoreCase))
+                {
+                    errors.Add($"{candidate.Variant}：服务激活的后端是 {backends.Active}，期望 {model.Backend}");
+                    await _ttsHost.StopAsync(trace).ConfigureAwait(true);
+                    continue;
+                }
+
+                _ttsActiveRuntime = candidate;
+                return;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{candidate.Variant}：{ex.Message}");
                 try
                 {
-                    var session = await _ttsHost
-                        .EnsureAsync(candidate.ExecutablePath, model, voice, referenceText, TtsDevice.UseGpu,
-                            trace: null, cancellationToken, toolchain?.FfmpegPath)
-                        .ConfigureAwait(true);
-
-                    // /backends 报的是模型后端名与当前激活项（indextts / whisper / …），
-                    // 不是计算设备（cpu / cuda / vulkan），只校验「模型后端是否按预期激活」。
-                    var backends = await _ttsHost.GetBackendsAsync(session, cancellationToken).ConfigureAwait(true);
-                    if (backends.Active is not null
-                        && !string.Equals(backends.Active, model.Backend, StringComparison.OrdinalIgnoreCase))
-                    {
-                        errors.Add($"{candidate.Variant}：服务激活的后端是 {backends.Active}，期望 {model.Backend}");
-                        await _ttsHost.StopAsync(trace: null).ConfigureAwait(true);
-                        continue;
-                    }
-
-                    _ttsActiveRuntime = candidate;
-                    ShowToast(Localize("Toast.TtsServiceStarted", $"{model.DisplayName} · {candidate.Variant}"));
-                    return;
+                    await _ttsHost.StopAsync(trace).ConfigureAwait(true);
                 }
-                catch (OperationCanceledException)
+                catch (Exception)
                 {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    errors.Add($"{candidate.Variant}：{ex.Message}");
-                    try
-                    {
-                        await _ttsHost.StopAsync(trace: null).ConfigureAwait(true);
-                    }
-                    catch (Exception)
-                    {
-                        // 清理失败不影响继续尝试下一个变体。
-                    }
+                    // 清理失败不影响继续尝试下一个变体。
                 }
             }
+        }
 
-            ShowToast(Localize("Toast.TtsServiceFailed", string.Join(" | ", errors)));
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        finally
-        {
-            _ttsServiceBusy = false;
-            NotifyTtsService();
-        }
+        throw new InvalidOperationException(Localize("Toast.TtsServiceFailed", string.Join(" | ", errors)));
     }
 
     [RelayCommand]
@@ -3534,6 +3553,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsTtsServiceStarting));
         OnPropertyChanged(nameof(CanStartTtsService));
         OnPropertyChanged(nameof(CanStopTtsService));
+        OnPropertyChanged(nameof(TtsServiceStartText));
         OnPropertyChanged(nameof(IsTtsSpeakerMode));
         OnPropertyChanged(nameof(IsTtsReferenceVoiceMode));
     }
@@ -4175,12 +4195,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             throw new InvalidOperationException(Localize("Toast.TtsReferenceTextMissing"));
         }
 
-        // 服务生命周期由用户在首选项手动管理：未启动或配置已变更时直接失败，不自动拉起。
+        // 服务是可选的基础设施：未启动或配置已变更时自动拉起 / 热重启，用户无需理解这一层。
         if (!IsTtsServiceCurrent)
         {
-            throw new InvalidOperationException(_ttsHost.Status.IsRunning
-                ? Localize("Toast.TtsServiceStale")
-                : Localize("Toast.TtsServiceNotRunning"));
+            _ttsServiceBusy = true;
+            NotifyTtsService();
+
+            try
+            {
+                await EnsureTtsServiceAsync(trace, cancellationToken).ConfigureAwait(true);
+            }
+            finally
+            {
+                _ttsServiceBusy = false;
+                NotifyTtsService();
+            }
+
+            task.AddLog(Localize("TaskLog.TtsServiceAutoStart",
+                _ttsHost.Status.ModelFileName ?? _ttsHost.Status.ModelDisplayName ?? string.Empty));
         }
 
         // 引擎定位结果写入任务调试日志，便于事后确认到底用了哪个变体/版本。

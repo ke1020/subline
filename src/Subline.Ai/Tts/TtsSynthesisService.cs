@@ -93,20 +93,20 @@ public sealed class TtsSynthesisService : ITtsService
 
         var stopwatch = Stopwatch.StartNew();
 
-        // 服务生命周期由用户在首选项手动管理：配置与运行中的会话不一致时报错，而不是悄悄重启。
+        // 兜底：任务入口已按当前配置拉起/重启服务，走到这里说明服务在准备期间退出或被并发停止。
         var status = _host.Status;
         var session = _host.Session;
         if (!status.IsRunning || session is null)
         {
             throw new InvalidOperationException(
-                "配音服务未运行：请先在首选项 → 通用 → 配音引擎中点击「启动服务」。");
+                "配音服务已退出：请重新运行任务（会自动重新拉起服务）。");
         }
 
         if (!string.Equals(status.ModelPath, request.Model.ModelPath, StringComparison.OrdinalIgnoreCase)
             || !string.Equals(status.VoicePath, request.VoicePath, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
-                "参考音色或配音模型已变更：请先在首选项停止并重新启动配音服务。");
+                "配音服务的模型或音色与当前任务不一致：请重新运行任务（会自动重启服务）。");
         }
 
         var voiceName = Path.GetFileNameWithoutExtension(request.VoicePath);

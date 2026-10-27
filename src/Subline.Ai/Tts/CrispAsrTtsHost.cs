@@ -21,10 +21,16 @@ public sealed record TtsServiceStatus(
     string? VoicePath,
     string? ReferenceText,
     DateTimeOffset StartedAt,
-    bool UseGpu = true)
+    bool UseGpu = true,
+    bool Crashed = false,
+    int? ExitCode = null)
 {
     public static TtsServiceStatus Stopped { get; } =
         new(false, null, null, null, null, null, null, DateTimeOffset.MinValue);
+
+    /// <summary>服务进程异常退出（非用户主动停止）。</summary>
+    public static TtsServiceStatus CrashedWith(int? exitCode) =>
+        Stopped with { Crashed = true, ExitCode = exitCode };
 }
 
 public interface ICrispAsrTtsHost : IDisposable
@@ -306,7 +312,25 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         _process = null;
         _session = null;
         DeletePidFile();
-        SetStatus(TtsServiceStatus.Stopped);
+
+        // 走到这里说明不是主动停止（StopServer 会先摘掉 _process 引用），保留退出码供 UI 展示。
+        int? exitCode = null;
+        try
+        {
+            if (process.HasExited)
+            {
+                exitCode = process.ExitCode;
+            }
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException)
+        {
+        }
+        finally
+        {
+            process.Dispose();
+        }
+
+        SetStatus(TtsServiceStatus.CrashedWith(exitCode));
     }
 
     /// <summary>PID 文件位置：应用崩溃后据此清理残留的 crispasr。</summary>
@@ -708,17 +732,21 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
 
     private void StopServer(IDebugTrace? trace)
     {
-        if (_process is null)
+        var process = _process;
+        if (process is null)
         {
             _session = null;
             return;
         }
 
-        trace?.Write("停止旧的 TTS 服务进程");
         var wasRunning = _session is not null;
-        StopProcess(_process);
+
+        // 先摘掉引用：Exited 回调据此判定「主动停止」，不会把 kill 记成异常退出。
         _process = null;
         _session = null;
+
+        trace?.Write("停止旧的 TTS 服务进程");
+        StopProcess(process);
         DeletePidFile();
 
         if (wasRunning)
