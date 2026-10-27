@@ -64,8 +64,8 @@ public sealed class TtsSynthesisService : ITtsService
         var outputDirectory = request.OutputDirectory;
         Directory.CreateDirectory(outputDirectory);
 
+        // 临时目录留到「服务确认可用」之后再建：此前任何一条校验失败都不应该留下空目录。
         var tempDirectory = Path.Combine(outputDirectory, ".tts", stem);
-        PrepareDirectory(tempDirectory);
 
         var ffmpeg = request.FfmpegPath;
         var canTempo = !string.IsNullOrWhiteSpace(ffmpeg) && File.Exists(ffmpeg);
@@ -77,6 +77,13 @@ public sealed class TtsSynthesisService : ITtsService
         trace?.Write($"音色：{request.VoicePath}");
         trace?.Write($"语速：{request.SpeedRatio:0.00} · 对齐策略：{request.AlignMode}");
         trace?.Write($"变速工具：{(canTempo ? ffmpeg! : "不可用（全部按音频驱动回写时间轴）")}");
+
+        // 降级必须留痕：任务结束的提示与任务日志都靠它判断是否要告诉用户「和所选模式不一致」。
+        if (!canTempo && request.AlignMode != TtsAlignMode.Audio)
+        {
+            trace?.Write($"警告：未找到 ffmpeg，「{request.AlignMode}」无法变速贴合字幕槽位，"
+                + "已按音频驱动回写时间轴（将另存 .dub.srt）。");
+        }
 
         // 服务是独立进程、按需常驻，出问题时必须能回溯它是用什么参数、哪个模型拉起来的。
         var startupCommand = _host.LastCommandLine;
@@ -110,6 +117,8 @@ public sealed class TtsSynthesisService : ITtsService
         }
 
         var voiceName = Path.GetFileNameWithoutExtension(request.VoicePath);
+
+        PrepareDirectory(tempDirectory);
 
         var bases = new List<string?>(cues.Count);
         var naturals = new List<TimeSpan>(cues.Count);
@@ -243,7 +252,7 @@ public sealed class TtsSynthesisService : ITtsService
             trace?.Write($"总耗时：{stopwatch.Elapsed.TotalSeconds:0.00}s");
 
             return new TtsResult(audioPath, subtitlePath, cues.Count, total, stretched, reflowed,
-                (int)Math.Round(maxDrift * 100), voiceName);
+                (int)Math.Round(maxDrift * 100), voiceName, canTempo);
         }
         finally
         {

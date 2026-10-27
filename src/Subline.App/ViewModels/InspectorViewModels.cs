@@ -36,6 +36,16 @@ public abstract partial class ParamFieldViewModel : ObservableObject
     [ObservableProperty]
     private string? _hint;
 
+    /// <summary>
+    /// 字段级的「不适用 / 会降级」提示（例如缺 ffmpeg 时的字幕驱动对齐）。
+    /// 与 <see cref="Hint"/> 分开：Hint 只在悬停时可见，而这类信息必须一直看得见。
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasWarning))]
+    private string? _warning;
+
+    public bool HasWarning => !string.IsNullOrEmpty(Warning);
+
     [ObservableProperty]
     private bool _isVisible = true;
 
@@ -92,30 +102,39 @@ public sealed partial class NoteFieldViewModel : ParamFieldViewModel
 public sealed partial class SelectFieldViewModel : ParamFieldViewModel
 {
     private readonly Func<string, string?>? _hintFactory;
+    private readonly Func<string, string?>? _warningFactory;
     private bool _syncing;
 
     [ObservableProperty]
     private ParamOptionViewModel? _selectedOption;
 
     public SelectFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden,
-        IReadOnlyList<ParamOption> options, string value, Func<string, string?>? hintFactory = null)
+        IReadOnlyList<ParamOption> options, string value, Func<string, string?>? hintFactory = null,
+        Func<string, string?>? warningFactory = null)
         : base(owner, key, label, isOverridden)
     {
         _hintFactory = hintFactory;
+        _warningFactory = warningFactory;
         Options = options
             .Select(option => new ParamOptionViewModel(option.Value, owner.Localize(option.LabelKey)))
             .ToList();
 
         _selectedOption = Options.FirstOrDefault(option => option.Value == value) ?? Options.FirstOrDefault();
         Hint = _hintFactory?.Invoke(_selectedOption?.Value ?? value);
+        Warning = _warningFactory?.Invoke(_selectedOption?.Value ?? value);
     }
 
     public IReadOnlyList<ParamOptionViewModel> Options { get; }
     public override string DisplayText => SelectedOption?.Display ?? string.Empty;
 
+    /// <summary>外部状态（如 ffmpeg 是否可用）变化后重算提示。</summary>
+    public void RefreshWarning()
+        => Warning = _warningFactory?.Invoke(SelectedOption?.Value ?? string.Empty);
+
     partial void OnSelectedOptionChanged(ParamOptionViewModel? value)
     {
         Hint = value is null ? null : _hintFactory?.Invoke(value.Value);
+        Warning = value is null ? null : _warningFactory?.Invoke(value.Value);
 
         if (_syncing || value is null || string.IsNullOrEmpty(value.Value))
         {

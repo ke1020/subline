@@ -2083,7 +2083,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     ? Localize("Pref.Tts.EngineDownloadable", _ttsInstallCandidate.SizeBytes > 0
                         ? FormatSize(_ttsInstallCandidate.SizeBytes)
                         : _ttsInstallCandidate.Variant)
-                    : Localize("Pref.Tts.EngineNoSource");
+                    : Localize("Pref.Tts.EngineNoSource", TtsEngineInstallDirectory);
             NotifyTtsEngineState();
         }
         catch (OperationCanceledException)
@@ -2151,20 +2151,82 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         => HasTtsEngineDownload && _ttsInstallCandidate is not null && !_ttsEngineInstallBusy;
 
     /// <summary>
-    /// 引擎未安装但当前平台可下载：首选项「通用」页顶部据此显示置顶提示条。
-    /// 该页内容较长，底部状态行里的「下载引擎」常被滚动遮住，需要一个不用滚动就能看到的入口。
+    /// 引擎未安装且当前没有安装任务在跑。
+    /// 这里刻意不再要求「有可下载的构建」：没有下载源时用户更需要「放到哪里、放完怎么继续」的指引，
+    /// 而不是一个说不清原因的置灰按钮。
     /// </summary>
     public bool IsTtsEngineMissing
-        => !_ttsEngineInstalled && _ttsInstallCandidate is not null && !_ttsEngineInstallBusy;
+        => !_ttsEngineInstalled && !_ttsEngineInstallBusy;
 
     /// <summary>顶部提示条是否需要显示（引擎未安装）。</summary>
     public bool ShowTtsEngineBanner => IsTtsEngineMissing;
 
-    public string TtsEngineBannerText => Localize("Pref.Tts.EngineBanner");
+    /// <summary>底部状态行显示「下载引擎」：只在确实有下载源时出现，避免点了没反应。</summary>
+    public bool ShowTtsEngineDownload => IsTtsEngineMissing && HasTtsEngineDownload;
 
-    public string TtsEngineBannerActionText => Localize("Pref.Tts.Download");
+    /// <summary>无下载源时的手动放置入口（打开目录 + 重新检测）。</summary>
+    public bool ShowTtsEngineManual => IsTtsEngineMissing && !HasTtsEngineDownload;
+
+    /// <summary>
+    /// 引擎应落盘的目录（<c>tools/crispasr/&lt;rid&gt;/&lt;variant&gt;/</c>）。
+    /// 路径是固定的，这里只用于提示文案与「打开目录」；没有安装清单时按设备设置猜一个变体目录。
+    /// </summary>
+    public string TtsEngineInstallDirectory
+        => _crispAsr.GetInstallDirectory(_ttsInstallCandidate?.Variant
+            ?? (TtsDevice.UseGpu ? "cuda" : "cpu"));
+
+    public string TtsEngineBannerText => HasTtsEngineDownload
+        ? Localize("Pref.Tts.EngineBanner")
+        : Localize("Pref.Tts.EngineBannerManual", TtsEngineInstallDirectory);
+
+    public string TtsEngineBannerActionText => HasTtsEngineDownload
+        ? Localize("Pref.Tts.Download")
+        : Localize("Pref.Tts.OpenFolder");
 
     public bool IsTtsEngineInstallBusy => _ttsEngineInstallBusy;
+
+    /// <summary>提示条右侧按钮：有下载源时下载，否则打开目标目录，用户拖入二进制后再「重新检测」。</summary>
+    [RelayCommand]
+    private async Task TtsEngineBannerActionAsync(CancellationToken cancellationToken)
+    {
+        if (ShowTtsEngineDownload)
+        {
+            await InstallTtsEngineAsync(cancellationToken).ConfigureAwait(true);
+            return;
+        }
+
+        OpenTtsEngineFolder();
+    }
+
+    /// <summary>打开引擎落盘目录（不存在先创建），省去用户自己拼 rid / 变体路径。</summary>
+    [RelayCommand]
+    private void OpenTtsEngineFolder()
+    {
+        var path = TtsEngineInstallDirectory;
+        try
+        {
+            Directory.CreateDirectory(path);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 建目录失败也让后面的打开动作给出统一提示，不在这里单独报错。
+        }
+
+        if (!_shell.OpenFolder(path))
+        {
+            ShowToast(Localize("Toast.OpenFolderFailed", path));
+        }
+    }
+
+    /// <summary>手动放置二进制后重新扫描，不必重启应用。</summary>
+    [RelayCommand]
+    private async Task RescanTtsEngineAsync(CancellationToken cancellationToken)
+    {
+        await RefreshTtsEngineInfoAsync(cancellationToken).ConfigureAwait(true);
+        ShowToast(_ttsEngineInstalled
+            ? TtsEngineInfoText
+            : Localize("Toast.TtsEngineStillMissing", TtsEngineInstallDirectory));
+    }
 
     [RelayCommand]
     private void CancelTtsEngineInstall() => _ttsInstallCts?.Cancel();
@@ -2239,6 +2301,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsTtsEngineInstallBusy));
         OnPropertyChanged(nameof(IsTtsEngineMissing));
         OnPropertyChanged(nameof(ShowTtsEngineBanner));
+        OnPropertyChanged(nameof(ShowTtsEngineDownload));
+        OnPropertyChanged(nameof(ShowTtsEngineManual));
+        OnPropertyChanged(nameof(TtsEngineInstallDirectory));
         OnPropertyChanged(nameof(TtsEngineBannerText));
         OnPropertyChanged(nameof(TtsEngineBannerActionText));
         NotifyTtsService();
@@ -2952,6 +3017,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(FfmpegBadgeText));
         OnPropertyChanged(nameof(FfmpegBadgeDotBrush));
         OnPropertyChanged(nameof(FfmpegBadgeTip));
+
+        // 对齐策略字段的「会降级」提示依赖 ffmpeg 检测结果，状态一变就要重算。
+        foreach (var field in Sections.SelectMany(section => section.Fields).OfType<SelectFieldViewModel>())
+        {
+            if (field.Key == "alignMode")
+            {
+                field.RefreshWarning();
+            }
+        }
     }
 
     /// <summary>常驻 TTS 服务的当前状态快照。</summary>
@@ -4260,6 +4334,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 result.Duration.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture),
                 result.StretchedCount, result.ReflowedCount),
             result.ReflowedCount > 0 ? TaskLogLevel.Warn : TaskLogLevel.Success);
+
+        // T10：没装 ffmpeg 时「字幕驱动 / 混合」只能退化成音频驱动，必须让用户知道时间轴被回写了。
+        var alignDegraded = !result.TempoAvailable && settings.AlignMode != TtsAlignMode.Audio;
+        if (alignDegraded)
+        {
+            task.AddLog(Localize("TaskLog.TtsAlignDegraded"), TaskLogLevel.Warn);
+        }
+
         task.AddLog(Localize("TaskLog.OutputFile", result.AudioPath), TaskLogLevel.Success);
 
         if (!string.IsNullOrEmpty(result.SubtitlePath))
@@ -4268,7 +4350,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         CompleteStep(task, stepIndex, Path.GetFileName(result.AudioPath));
-        ShowToast(Localize("Toast.TtsDone", Path.GetFileName(result.AudioPath)));
+        ShowToast(alignDegraded
+            ? Localize("Toast.TtsAlignDegraded", Path.GetFileName(result.AudioPath))
+            : Localize("Toast.TtsDone", Path.GetFileName(result.AudioPath)));
     }
 
     private string ResolveTranslatePrompt(TranslateSettings settings)
@@ -4939,7 +5023,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private SelectFieldViewModel CreateSelectField(ParamFieldDef field, bool isOverridden, string value)
     {
         var model = new SelectFieldViewModel(this, field.Key, Localize(field.LabelKey), isOverridden,
-            field.Options, value, field.Key == "asrModel" ? GetAsrModelHint : null);
+            field.Options, value, field.Key == "asrModel" ? GetAsrModelHint : null,
+            field.Key == "alignMode" ? GetAlignModeWarning : null);
 
         if (field.HintKey is not null && field.Key != "asrModel")
         {
@@ -4948,6 +5033,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         return model;
     }
+
+    /// <summary>
+    /// T10：ffmpeg 缺失时，「字幕驱动 / 混合」都无法按槽位变速，会静默退化成音频驱动回写时间轴。
+    /// 这里在字段下方常驻标注，避免用户以为拿到的是所选模式的时间轴。
+    /// </summary>
+    private string? GetAlignModeWarning(string alignMode)
+        => _ffmpegStatus == FfmpegStatus.NotFound
+           && !string.Equals(alignMode, MediaParameterValues.TtsAlignAudio, StringComparison.Ordinal)
+            ? Localize("Param.AlignModeNoFfmpeg")
+            : null;
 
     private ParamFieldDef CreateAsrModelField()
         => new("asrModel", "Param.AsrModel", ParamFieldKind.Select, GetInstalledAsrModelOptions());

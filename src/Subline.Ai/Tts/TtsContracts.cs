@@ -34,6 +34,10 @@ public sealed record TtsRequest(
     IDebugTrace? Trace = null);
 
 /// <summary>配音产物：音频为必产出，时间轴被回写时才另出字幕。</summary>
+/// <param name="TempoAvailable">
+/// 变速工具（ffmpeg）是否可用。为 false 时「字幕驱动」无法把音频压/拉进字幕槽位，
+/// 一律退化为音频驱动回写时间轴，调用方应把这一点告诉用户，而不是静默交付。
+/// </param>
 public sealed record TtsResult(
     string AudioPath,
     string? SubtitlePath,
@@ -42,7 +46,8 @@ public sealed record TtsResult(
     int StretchedCount,
     int ReflowedCount,
     int MaxDriftPercent,
-    string VoiceName);
+    string VoiceName,
+    bool TempoAvailable = true);
 
 public interface ITtsService
 {

@@ -1,7 +1,7 @@
 # TTS 配音接入任务书
 
-> 状态：P0 / P1 已落地（T1–T4 完成，T5 已验证 IndexTTS 主链路）
-> 更新：2026-10-24
+> 状态：P0 / P1 已落地（T1–T4 完成，T5 已验证 IndexTTS 主链路，T8–T10 补齐引擎引导 / 降级提示 / 中断验证）
+> 更新：2026-10-27
 > 适用模块：`Subline.Core` / `Subline.Ai` / `Subline.App`
 
 ## 1. 目标与范围
@@ -64,6 +64,8 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 4. **对齐用后处理实现**：`indextts` / `voxcpm2` 不支持语速参数，统一用 ffmpeg `atempo` 变速。
 5. **安装式模型**：配音模型登记在 `models.json`（`kind=tts`，含 `backend`、主权重与可选 codec 文件），由「模型管理」下载到 `models/tts/<id>/`；`TtsModelLocator` 只解析清单中**已安装**的条目，不再扫描 `models/` 下的任意目录，避免"能选但跑不起来"的半成品目录。
 6. **可执行文件外置但位置固定**：`crispasr` 一律取应用目录 `tools/crispasr/<rid>/<variant>/`，不提供自定义路径，也不查 PATH；同一 RID 下的构建按首选项中手动选择的 CPU / GPU 设备挑选。
+   - 为什么不做自定义路径：引擎不是单个 exe，同目录下还有按 GPU 后端编译的 ggml 运行库；允许指针指向任意目录，最典型的失败是「选了却缺依赖、启动即崩」，比固定路径更难支持。`--version` 探测只用于展示版本号，不作为可用性门槛。
+   - 未安装时（对应未完成清单 T9）：首选项「引擎」页的提示条写明**应放置的具体目录**（`CrispAsrLocator.GetInstallDirectory(variant)` 计算，随平台 / 设备变化），并提供「打开目录」与「重新检测」；没有下载源时不再把「下载引擎」置灰了事，用户拖入二进制后点「重新检测」即可，不必重启应用。
 
 ## 4. 任务分解与验收
 
@@ -104,7 +106,7 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 - [x] `atempo` 调用成功，单条合成 2.9–3.8 s 音频耗时 14–19 s（CPU）。
 - [ ] 长句（> 60 字）与语速 80 / 120 待人工试听确认。
 - [ ] `Audio` 模式与 VoxCPM2 待实测（5 GB f16，预期更慢）。
-- [ ] 取消中断仅覆盖代码路径，未做运行态验证。
+- [x] 取消中断的运行态验证见下方 T10（自动用例覆盖合成中途取消、服务中途被杀、取消后重跑）。
 
 ### T6 后续（不做）
 
@@ -122,6 +124,43 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 - [x] 配音模型下拉与 `--backend` 解析只认已安装条目；模型管理页卸载后下拉同步消失。
 - [x] `atempo` 不再强制 24 kHz，保留输入采样格式——VoxCPM2 输出 48 kHz，与未变速段拼接时不再报"采样格式不一致"。
 
+### T8 引擎安装与未安装引导（对应未完成清单 T9，已完成）
+
+- [x] `IsTtsEngineMissing` 只判断「未安装且无安装任务在跑」，不再要求存在可下载构建——没有下载源时也能看到提示条。
+- [x] 无下载源时提示条文案改为「应放置的目录 + 放完点重新检测」（`Pref.Tts.EngineBannerManual`，参数为实际目录）；按钮从「下载引擎」切换为「打开目录」。
+- [x] 底部状态行拆成两个入口：`ShowTtsEngineDownload`（有下载源才出现「下载引擎」）/ `ShowTtsEngineManual`（「打开目录」+「重新检测」）；「重新检测」走 `RefreshTtsEngineInfoAsync`，不必重启应用。
+- [x] 固定路径作为设计决定写死在 §3 第 6 条，不再提供自定义路径 / PATH 回退。
+
+### T9 对齐模式降级提示（对应未完成清单 T10，已完成）
+
+- [x] `TtsResult.TempoAvailable` 暴露 ffmpeg 是否可用；`TtsSynthesisService` 在 trace 里另写一条降级警告。
+- [x] `RunTtsAsync` 在「选了字幕驱动 / 混合但没有 ffmpeg」时写 `TaskLog.TtsAlignDegraded`（Warn），Toast 换成 `Toast.TtsAlignDegraded`，不再只报「配音完成」。
+- [x] 参数面板的「对齐策略」字段常驻一行警告（`Param.AlignModeNoFfmpeg`，`ParamFieldViewModel.Warning`）；ffmpeg 检测结果变化时由 `NotifyFfmpegStatus` 触发重算，切到「音频驱动」后警告自动消失。
+
+### T10 取消中断的运行态验证（对应未完成清单 T11，已完成）
+
+用例位置：`tests/Subline.Tests/TtsSynthesisInterruptionTests.cs`（xUnit + 假宿主 `FakeTtsHost`，不依赖真实引擎）。
+
+| 场景 | 断言 |
+|---|---|
+| 合成中途取消（第二句合成中取消） | 抛 `OperationCanceledException`；`.tts/<stem>/` 被删除；无 `{stem}.dub.wav` / `.srt`；已写入的临时片段文件不存在 |
+| 服务进程中途被杀（宿主抛 IO 异常） | 异常原样冒泡；`.tts/` 清理；无半成品产物 |
+| 取消后重跑 | 换健康宿主重跑成功，产出 `{stem}.dub.wav`，临时片段同样清理 |
+| 启动前服务已崩溃 | 直接抛 `InvalidOperationException`（「配音服务已退出」），**不再**预先创建 `.tts/` 空目录 |
+| 无 ffmpeg + 字幕驱动 | `TempoAvailable=false`、`StretchedCount=0`、`ReflowedCount=N` 且产出 `.dub.srt`（即 T9 的降级信号） |
+
+结论：
+
+- 临时片段统一在 `finally` 中删除；`PrepareDirectory` 已挪到「服务可用性校验之后」，因此启动前失败也不会留下空的 `.tts/<stem>/`。
+- `NormalizedAudioCache`（`FileNormalizedAudioCache`）**不在配音链路上**：参考音色由引擎以 `--voice` 直接读取原始文件，`Subline.Ai/Tts` 下无任何引用，取消后不存在该缓存的残留问题。
+- 真实引擎下的长句 / 中断手感仍属人工确认项（见 T5 未勾选项）；自动用例覆盖的是服务层的异常传播与文件清理契约。
+
+运行方式：
+
+```powershell
+dotnet test tests/Subline.Tests/Subline.Tests.csproj -c Release
+```
+
 ## 5. 产物与命名
 
 | 产物 | 说明 |
@@ -129,11 +168,11 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 | `{stem}.dub.wav` | 配音音频，24 kHz mono |
 | `{stem}.dub.srt` | 音频驱动 / 混合模式回写时间轴后的字幕 |
 | `{stem}.debug.log` | 调试模式下的完整执行日志 |
-| `{out}/.tts/` | 逐句中间产物，任务结束清理 |
+| `{out}/.tts/` | 逐句中间产物；任务结束（成功 / 取消 / 异常）一律清理，不留空目录 |
 
 ## 6. 已知风险
 
-1. CPU 版合成慢（约 5 倍实时），长字幕任务耗时长，需要进度与取消可用。
+1. CPU 版合成慢（约 5 倍实时），长字幕任务耗时长，需要进度与取消可用（取消后的清理已由 T10 的自动用例覆盖）。
 2. 逐条独立合成可能出现音色轻微漂移；若明显，改为按段落合并合成。
 3. 水印 / C2PA 会写入音频元数据，部分播放器可能提示 AI 生成；已按需求保留。
 4. 参考音频质量直接决定音色，需在 UI 提示 3–10 秒、单人、无背景音乐。

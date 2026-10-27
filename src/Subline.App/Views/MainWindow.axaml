@@ -50,6 +50,9 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
+                <!-- 会静默降级的选项在这里常驻标注（T10），不依赖悬停提示 -->
+                <TextBlock Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Margin="0,4,0,0"
+                           TextWrapping="Wrap" FontSize="10" Foreground="{DynamicResource AmberBrush}" />
             </StackPanel>
         </DataTemplate>
 
@@ -1655,10 +1658,11 @@
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                                             <TextBlock Classes="pref-desc" Text="{Binding TtsEngineBannerText}"
                                                        VerticalAlignment="Center" />
+                                            <!-- 有下载源→下载引擎；无下载源→打开目标目录（T9）。
+                                                 不绑 IsEnabled：无下载源时按钮仍需可点（打开目录），命令内部自己分流。 -->
                                             <Button Grid.Column="1" Classes="btn sm"
                                                     Content="{Binding TtsEngineBannerActionText}"
-                                                    Command="{Binding InstallTtsEngineCommand}"
-                                                    IsEnabled="{Binding CanInstallTtsEngine}" />
+                                                    Command="{Binding TtsEngineBannerActionCommand}" />
                                         </Grid>
                                     </Border>
 
@@ -1900,8 +1904,17 @@
                                     <Button Classes="btn sm"
                                             Content="{DynamicResource L.Pref.Tts.Download}"
                                             Command="{Binding InstallTtsEngineCommand}"
-                                            IsVisible="{Binding IsTtsEngineMissing}"
+                                            IsVisible="{Binding ShowTtsEngineDownload}"
                                             IsEnabled="{Binding CanInstallTtsEngine}" />
+                                    <!-- T9：没有下载源时不置灰，给出「放到哪里 + 扫一次」的可操作路径 -->
+                                    <Button Classes="btn sm"
+                                            Content="{DynamicResource L.Pref.Tts.OpenFolder}"
+                                            Command="{Binding OpenTtsEngineFolderCommand}"
+                                            IsVisible="{Binding ShowTtsEngineManual}" />
+                                    <Button Classes="btn sm"
+                                            Content="{DynamicResource L.Pref.Tts.Rescan}"
+                                            Command="{Binding RescanTtsEngineCommand}"
+                                            IsVisible="{Binding ShowTtsEngineManual}" />
                                     <Button Classes="btn sm"
                                             Content="{DynamicResource L.Pref.Tts.Cancel}"
                                             Command="{Binding CancelTtsEngineInstallCommand}"

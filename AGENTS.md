@@ -98,7 +98,8 @@ MyApp/
 - 每个非 App 程序集 MUST 提供自己的 `AddXxx(...)` 扩展方法（`IServiceCollection`），由 `App.axaml.cs` 与 `Cli` 各自组装，禁止在 App 里 new 具体实现。
 - 密钥/凭证 MUST NOT 进入 `Core` 的选项对象；选项只放端点、模型名、超时、重试等非敏感配置，密钥走 `ISecretStore` 之类抽象。
 - 程序集名与根命名空间 SHOULD 保持 `MyApp.*`；若外壳需要不同的可执行文件名，用 `AssemblyName` 单独设置，`RootNamespace` 保持一致，避免 XAML `using:` 前缀大范围改动。
-- 解决方案根 MUST 只保留 `*.sln`、`.gitignore`、`README.md`、`AGENTS.md`、`docs/`、`src/` 与 `.tmp/`，不得在根目录散落工程文件。
+- 解决方案根 MUST 只保留 `*.sln`、`.gitignore`、`README.md`、`AGENTS.md`、`docs/`、`src/`、`tests/` 与 `.tmp/`，不得在根目录散落工程文件。
+- `tests/` MUST 为独立测试程序集（如 `tests/MyApp.Tests/`），只引用被测的 `Core` / `Media` / `Ai` / App 程序集，MUST NOT 反向被产品代码引用。
 
 ### 2.3 调试与测试临时产物
 
