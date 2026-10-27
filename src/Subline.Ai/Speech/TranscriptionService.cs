@@ -12,12 +12,12 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
     private readonly object _gate = new();
     private readonly Dictionary<string, IAsrEngine> _engines = new(StringComparer.OrdinalIgnoreCase);
     private readonly PunctuationRestorer _punctuation;
-    private readonly SpeechEnhancer _enhancer;
+    private readonly IAudioNormalizer _audio;
 
-    public TranscriptionService(PunctuationRestorer punctuation, SpeechEnhancer enhancer)
+    public TranscriptionService(PunctuationRestorer punctuation, IAudioNormalizer audio)
     {
         _punctuation = punctuation;
-        _enhancer = enhancer;
+        _audio = audio;
     }
 
     public bool IsModelAvailable(string modelDirectory) =>
@@ -73,25 +73,13 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
         trace?.Write($"语言：{request.Language} · VAD：{request.UseVad} · 语音增强：{request.EnhanceSpeech}"
             + $" · 每行字数上限：{request.MaxCharsPerLine} · 标点写入正文：{request.PunctuationWriteToText}");
 
-        var decodeProgress = new Progress<double>(value => progress?.Report(value * 28));
-        var audio = await FfmpegPcmDecoder.DecodeAsync(request.SourcePath, request.FfmpegPath,
-            decodeProgress, cancellationToken, trace).ConfigureAwait(false);
+        var normalizeProgress = new Progress<double>(value => progress?.Report(value * 38));
+        var audio = await _audio.NormalizeAsync(request.SourcePath, request.FfmpegPath!, request.EnhanceSpeech,
+            normalizeProgress, cancellationToken, trace).ConfigureAwait(false);
 
         cancellationToken.ThrowIfCancellationRequested();
-        progress?.Report(30);
-        trace?.Write($"音频就绪：{audio.Duration}（解码累计 {stopwatch.Elapsed.TotalSeconds:0.00}s）");
-
-        if (request.EnhanceSpeech)
-        {
-            progress?.Report(32);
-            var enhanced = await Task.Run(
-                    () => _enhancer.Enhance(audio.Samples, audio.SampleRate, cancellationToken),
-                    cancellationToken)
-                .ConfigureAwait(false);
-            audio = new DecodedAudio(enhanced.Samples, enhanced.SampleRate);
-            progress?.Report(38);
-            trace?.Write($"语音增强完成（累计 {stopwatch.Elapsed.TotalSeconds:0.00}s）");
-        }
+        progress?.Report(38);
+        trace?.Write($"音频就绪：{audio.Duration}（规整累计 {stopwatch.Elapsed.TotalSeconds:0.00}s）");
 
         var (segmenter, vadMode) = SpeechSegmenterFactory.Create(request.UseVad);
         IReadOnlyList<SpeechRange> ranges;
@@ -189,20 +177,12 @@ public sealed class TranscriptionService : ITranscriptionService, IDisposable
 
         try
         {
-            var decodeProgress = new Progress<double>(value => progress?.Report(value * 28));
-            var audio = await FfmpegPcmDecoder.DecodeAsync(request.SourcePath, request.FfmpegPath!,
-                decodeProgress, cancellationToken, trace).ConfigureAwait(false);
-
-            if (request.EnhanceSpeech)
-            {
-                var enhanced = await Task.Run(
-                        () => _enhancer.Enhance(audio.Samples, audio.SampleRate, cancellationToken),
-                        cancellationToken)
-                    .ConfigureAwait(false);
-                audio = new DecodedAudio(enhanced.Samples, enhanced.SampleRate);
-            }
+            var normalizeProgress = new Progress<double>(value => progress?.Report(value * 30));
+            var audio = await _audio.NormalizeAsync(request.SourcePath, request.FfmpegPath!, request.EnhanceSpeech,
+                normalizeProgress, cancellationToken, trace).ConfigureAwait(false);
 
             progress?.Report(30);
+            trace?.Write($"音频就绪：{audio.Duration}（规整累计 {stopwatch.Elapsed.TotalSeconds:0.00}s）");
             var wavPath = Path.Combine(tempRoot, "input.wav");
             WavFile.Write(wavPath, new WavAudio(FfmpegPcmDecoder.TargetSampleRate, 1, 16,
                 ToPcm16(audio.Samples)));

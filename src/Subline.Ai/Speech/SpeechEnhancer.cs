@@ -16,6 +16,24 @@ public sealed class SpeechEnhancer : IDisposable
 
     public bool ModelFileExists => ModelPath is not null;
 
+    /// <summary>
+    /// 增强结果的缓存标识：模型文件路径 + 大小 + 修改时间，模型更新后旧缓存自动失效。
+    /// </summary>
+    public string CacheVariant
+    {
+        get
+        {
+            var path = ModelPath;
+            if (path is null)
+            {
+                return "enhance:missing";
+            }
+
+            var info = new FileInfo(path);
+            return $"enhance:{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}";
+        }
+    }
+
     public EnhancedAudio Enhance(float[] samples, int sampleRate, CancellationToken cancellationToken)
     {
         var path = ModelPath ?? throw new FileNotFoundException(

@@ -33,6 +33,8 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton(models);
         services.AddSingleton<PunctuationRestorer>();
         services.AddSingleton<SpeechEnhancer>();
+        services.AddSingleton<INormalizedAudioCache, FileNormalizedAudioCache>();
+        services.AddSingleton<IAudioNormalizer, CachedAudioNormalizer>();
         services.AddSingleton<ISecretStore, EnvironmentSecretStore>();
         services.AddSingleton<ILlmProfileStore, SingleProfileStore>();
         services.AddSingleton<IModelInstaller>(provider => new ModelInstaller(
