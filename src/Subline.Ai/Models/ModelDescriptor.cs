@@ -22,6 +22,10 @@ public enum ModelKind
     Aligner
 }
 
+/// <param name="Backend">
+/// 引擎后端 id（如 <c>indextts</c> / <c>voxcpm2-tts</c>），配音模型必需；
+/// 为空时由调用方按文件名推断。
+/// </param>
 public sealed record ModelDescriptor(
     string Id,
     string Name,
@@ -37,7 +41,8 @@ public sealed record ModelDescriptor(
     ModelKind Kind = ModelKind.Asr,
     IReadOnlyList<string>? RequiredFiles = null,
     IReadOnlyList<ModelFileRef>? ExtraFiles = null,
-    string? Subdirectory = null)
+    string? Subdirectory = null,
+    string? Backend = null)
 {
     public IReadOnlyList<string> RequiredFilePatterns => RequiredFiles ?? Array.Empty<string>();
 

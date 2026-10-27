@@ -74,6 +74,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _syncingCheckAll;
     private bool _syncingTtsModel;
     private bool _syncingTtsDevice;
+    private bool _syncingTtsSpeaker;
     private bool _syncingAsrDevice;
     private IReadOnlyList<CrispAsrDeviceInfo>? _asrDevices;
     private bool _ttsServiceBusy;
@@ -204,6 +205,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>配音引擎推理设备：手动选择 CPU 或 GPU（crispasr 后端生效）。</summary>
     [ObservableProperty]
     private ParamOptionViewModel? _selectedTtsDeviceOption;
+
+    /// <summary>CustomVoice 后端的固定音色；其它后端不使用（改为参考音频 + 参考文本）。</summary>
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedTtsSpeakerOption;
 
     /// <summary>识别推理设备：自动 / 仅 CPU / GPU 0、GPU 1 …（crispasr 后端生效）。</summary>
     [ObservableProperty]
@@ -354,6 +359,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncPunctuationModel();
         SyncTtsModelOptions();
         SyncTtsDeviceOptions();
+        SyncTtsSpeakerOptions();
         SyncAsrDeviceOptions();
         BuildSubtitleStyleOptions();
         ApplySubtitleStyle(_settings.Current.SubtitleStyle ?? new SubtitleStyle());
@@ -376,11 +382,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public ObservableCollection<PreferencesTabViewModel> PreferencesTabs { get; } = new();
 
-    /// <summary>首选项中可选的配音模型（models 目录扫描结果）。</summary>
+    /// <summary>首选项中可选的配音模型（模型清单里已安装的 kind=tts 条目）。</summary>
     public ObservableCollection<ParamOptionViewModel> TtsModelOptions { get; } = new();
 
     /// <summary>配音引擎推理设备（仅 CPU / GPU 两项，手动选择）。</summary>
     public ObservableCollection<ParamOptionViewModel> TtsDeviceOptions { get; } = new();
+
+    /// <summary>CustomVoice 后端的固定音色（其它后端改为参考音频 + 参考文本，此项不生效）。</summary>
+    public ObservableCollection<ParamOptionViewModel> TtsSpeakerOptions { get; } = new();
 
     /// <summary>首选项中可选的识别推理设备。</summary>
     public ObservableCollection<ParamOptionViewModel> AsrDeviceOptions { get; } = new();
@@ -2665,7 +2674,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ShowSubtitleStyleBlock = Matches(query, "Pref.SubtitleStyle.Title", "Pref.SubtitleStyle.Font",
             "Pref.SubtitleStyle.Primary", "Pref.SubtitleStyle.Outline", "Pref.SubtitleStyle.Alignment");
         ShowTtsBlock = Matches(query, "Pref.Tts.Title", "Pref.Tts.Device", "Param.TtsModel", "Param.Voice",
-            "Param.ReferenceText");
+            "Param.ReferenceText", "Pref.Tts.Speaker");
         ShowAsrBlock = Matches(query, "Pref.Asr.Title", "Pref.Asr.DeviceHint");
         ShowFfmpegBlock = Matches(query, "Pref.Video.Ffmpeg", "Pref.Video.Ffprobe", "Pref.Video.Hint");
         ShowNetworkBlock = Matches(query, "Pref.Network.Title", "Pref.Network.Hint");
@@ -2845,13 +2854,34 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             var model = ResolveTtsModel();
+            if (model is null)
+            {
+                return false;
+            }
+
             var voice = ResolveTtsVoice();
-            return model is not null && voice is not null
-                   && status.UseGpu == TtsDevice.UseGpu
+            if (voice is null)
+            {
+                return false;
+            }
+
+            // 内置音色（CustomVoice）不用参考文本，残留的旧文本不应让服务被误判为过期。
+            var needsReferenceText = TtsModelLocator.RequiresReferenceText(model.Backend);
+            var configuredReferenceText = ResolveTtsReferenceText();
+
+            // 克隆后端（--voice 是 WAV）缺参考文本时服务必然返回空音频；
+            // 这种「旧构建拉起、配置却缺项」的服务不能算当前配置，否则会一路跑到合成才报 500。
+            if (needsReferenceText && configuredReferenceText is null)
+            {
+                return false;
+            }
+
+            return status.UseGpu == TtsDevice.UseGpu
                    && string.Equals(status.ModelPath, model.ModelPath, StringComparison.OrdinalIgnoreCase)
                    && string.Equals(status.VoicePath, voice, StringComparison.OrdinalIgnoreCase)
-                   && string.Equals(status.ReferenceText ?? string.Empty, ResolveTtsReferenceText() ?? string.Empty,
-                       StringComparison.Ordinal);
+                   && (!needsReferenceText
+                       || string.Equals(status.ReferenceText ?? string.Empty, configuredReferenceText ?? string.Empty,
+                           StringComparison.Ordinal));
         }
     }
 
@@ -2935,6 +2965,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         try
         {
+            // qwen3-tts 要求参考音频为 24 kHz：采样率不符时需要用 ffmpeg 先转一份缓存副本。
+            var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken).ConfigureAwait(true);
+
             var errors = new List<string>();
             foreach (var candidate in candidates)
             {
@@ -2944,7 +2977,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 {
                     var session = await _ttsHost
                         .EnsureAsync(candidate.ExecutablePath, model, voice, referenceText, TtsDevice.UseGpu,
-                            trace: null, cancellationToken)
+                            trace: null, cancellationToken, toolchain?.FfmpegPath)
                         .ConfigureAwait(true);
 
                     // /backends 报的是模型后端名与当前激活项（indextts / whisper / …），
@@ -3034,10 +3067,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _dispatcher.Post(NotifyTtsService);
     }
 
-    /// <summary>重新扫描 models 目录，刷新首选项里的配音模型下拉项。</summary>
+    /// <summary>重新读取已安装的配音模型（模型清单 kind=tts），刷新首选项里的下拉项。</summary>
     private void SyncTtsModelOptions()
     {
-        var models = TtsModelLocator.Scan(_modelInstaller.ModelsRoot);
+        var models = TtsModelLocator.ScanInstalled(_modelInstaller);
         var previous = _settings.Current.TtsModelId;
 
         TtsModelOptions.Clear();
@@ -3124,6 +3157,52 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         // 设备变化会影响可用构建与「启动服务」的前置条件；引擎信息在后台刷新。
         NotifyTtsService();
         _ = RefreshTtsEngineInfoAsync(CancellationToken.None);
+    }
+
+    /// <summary>重建 CustomVoice 音色下拉项，并回填当前设置（缺省用 ryan）。</summary>
+    private void SyncTtsSpeakerOptions()
+    {
+        var current = NormalizeReferenceText(_settings.Current.TtsSpeaker) ?? TtsModelLocator.DefaultSpeaker;
+
+        TtsSpeakerOptions.Clear();
+        foreach (var speaker in TtsModelLocator.BuiltInSpeakers)
+        {
+            TtsSpeakerOptions.Add(new ParamOptionViewModel(speaker, speaker));
+        }
+
+        var target = TtsSpeakerOptions.FirstOrDefault(option =>
+                         string.Equals(option.Value, current, StringComparison.OrdinalIgnoreCase))
+                     ?? TtsSpeakerOptions.FirstOrDefault(option =>
+                         string.Equals(option.Value, TtsModelLocator.DefaultSpeaker, StringComparison.OrdinalIgnoreCase))
+                     ?? TtsSpeakerOptions[0];
+
+        _syncingTtsSpeaker = true;
+        SelectedTtsSpeakerOption = target;
+        _syncingTtsSpeaker = false;
+
+        if (!string.Equals(_settings.Current.TtsSpeaker, target.Value, StringComparison.OrdinalIgnoreCase))
+        {
+            _settings.Current.TtsSpeaker = target.Value;
+            _settings.Save();
+        }
+    }
+
+    partial void OnSelectedTtsSpeakerOptionChanged(ParamOptionViewModel? value)
+    {
+        if (_syncingTtsSpeaker || value is null)
+        {
+            return;
+        }
+
+        if (string.Equals(_settings.Current.TtsSpeaker, value.Value, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _settings.Current.TtsSpeaker = value.Value;
+        _settings.Save();
+        NotifySettingsSaved();
+        NotifyTtsService();
     }
 
     /// <summary>重建识别设备下拉项（自动 / 仅 CPU / GPU 0–2），并回填当前设置。</summary>
@@ -3291,13 +3370,29 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         NotifyTtsService();
     }
 
-    /// <summary>首选项中配置的配音模型；未配置时回退到扫描到的第一个。</summary>
+    /// <summary>首选项中配置的配音模型；未配置时回退到已安装的第一个。</summary>
     private TtsModelInfo? ResolveTtsModel()
-        => TtsModelLocator.Find(_modelInstaller.ModelsRoot, _settings.Current.TtsModelId);
+        => TtsModelLocator.FindInstalled(_modelInstaller, _settings.Current.TtsModelId);
 
-    /// <summary>首选项中配置的参考音色；文件不存在时返回 null。</summary>
+    /// <summary>当前配音模型是否走内置音色（CustomVoice 系列：<c>--voice</c> 传音色名）。</summary>
+    public bool IsTtsSpeakerMode => ResolveTtsModel() is { } model
+                                    && TtsModelLocator.UsesBuiltInSpeaker(model.Backend);
+
+    /// <summary>是否走「参考音频 + 参考文本」的音色克隆流程。</summary>
+    public bool IsTtsReferenceVoiceMode => !IsTtsSpeakerMode;
+
+    /// <summary>
+    /// 首选项中配置的音色：CustomVoice 返回内置音色名（缺省 <see cref="TtsModelLocator.DefaultSpeaker"/>），
+    /// 其它后端返回存在的参考音频路径（文件不存在时 null）。
+    /// </summary>
     private string? ResolveTtsVoice()
     {
+        var model = ResolveTtsModel();
+        if (model is not null && TtsModelLocator.UsesBuiltInSpeaker(model.Backend))
+        {
+            return NormalizeReferenceText(_settings.Current.TtsSpeaker) ?? TtsModelLocator.DefaultSpeaker;
+        }
+
         var voice = NormalizePath(_settings.Current.TtsVoicePath);
         return voice is not null && File.Exists(voice) ? voice : null;
     }
@@ -3321,6 +3416,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsTtsServiceStarting));
         OnPropertyChanged(nameof(CanStartTtsService));
         OnPropertyChanged(nameof(CanStopTtsService));
+        OnPropertyChanged(nameof(IsTtsSpeakerMode));
+        OnPropertyChanged(nameof(IsTtsReferenceVoiceMode));
     }
 
     [RelayCommand]
@@ -3981,6 +4078,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             throw new InvalidOperationException(Localize("Toast.TtsVoiceMissing"));
         }
 
+        // 克隆后端缺参考文本时引擎只会回「空音频」，先给出可操作的提示，而不是让用户去猜。
+        if (TtsModelLocator.RequiresReferenceText(model.Backend)
+            && ResolveTtsReferenceText() is null)
+        {
+            throw new InvalidOperationException(Localize("Toast.TtsReferenceTextMissing"));
+        }
+
         // 服务生命周期由用户在首选项手动管理：未启动或配置已变更时直接失败，不自动拉起。
         if (!IsTtsServiceCurrent)
         {
@@ -4001,7 +4105,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 ? "变体：未知"
                 : $"变体：{runtime.Variant}（版本 {runtime.Version ?? _crispAsrManifest.Version}）");
             trace.Write($"模型：{model.ModelPath}");
-            trace.Write($"参考音色：{voicePath}");
+            trace.Write(TtsModelLocator.UsesBuiltInSpeaker(model.Backend)
+                ? $"内置音色：{voicePath}"
+                : $"参考音色：{voicePath}");
             trace.Write($"服务地址：{_ttsHost.Status.BaseUrl}");
         }
 

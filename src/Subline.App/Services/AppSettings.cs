@@ -1,3 +1,4 @@
+using Subline.Ai.Tts;
 using Subline.Core;
 
 namespace Subline.Services;
@@ -20,6 +21,12 @@ public sealed class AppSettings
 
     /// <summary>参考音频的逐字转写；qwen3-tts 这类音色克隆后端起服务时必需（<c>--ref-text</c>）。</summary>
     public string? TtsReferenceText { get; set; }
+
+    /// <summary>
+    /// CustomVoice 后端的固定音色名（<c>--voice</c> 传音色名而非 wav 路径）；
+    /// 留空时使用 <see cref="TtsModelLocator.DefaultSpeaker"/>。其它后端忽略此项。
+    /// </summary>
+    public string? TtsSpeaker { get; set; }
 
     /// <summary>crispasr 识别推理设备：<c>auto</c>（默认）/ <c>cpu</c> / <c>gpu0</c>、<c>gpu1</c> …</summary>
     public string? AsrDevice { get; set; }

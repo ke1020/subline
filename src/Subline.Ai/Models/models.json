@@ -179,6 +179,8 @@
       "id": "qwen3-tts-0.6b-base-q8",
       "name": "Qwen3-TTS 0.6B base Q8_0",
       "kind": "tts",
+      "backend": "qwen3-tts",
+      "subdirectory": "tts",
       "priority": "P1",
       "languages": ["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
       "isStreaming": false,
@@ -204,6 +206,161 @@
       "downloadUrls": [
         "https://huggingface.co/cstr/qwen3-tts-0.6b-base-GGUF/resolve/main/qwen3-tts-12hz-0.6b-base-q8_0.gguf?download=true",
         "https://hf-mirror.com/cstr/qwen3-tts-0.6b-base-GGUF/resolve/main/qwen3-tts-12hz-0.6b-base-q8_0.gguf?download=true"
+      ]
+    },
+    {
+      "id": "qwen3-tts-0.6b-customvoice-q8",
+      "name": "Qwen3-TTS 0.6B CustomVoice Q8_0",
+      "kind": "tts",
+      "backend": "qwen3-tts-customvoice",
+      "subdirectory": "tts",
+      "priority": "P1",
+      "languages": ["zh", "en", "ja", "ko", "de", "fr", "it", "es", "pt"],
+      "isStreaming": false,
+      "quantization": "q8_0",
+      "sizeBytes": 967980192,
+      "fileName": "qwen3-tts-12hz-0.6b-customvoice-q8_0.gguf",
+      "archive": "gguf",
+      "files": [
+        {
+          "name": "qwen3-tts-tokenizer-12hz.gguf",
+          "sizeBytes": 358453280,
+          "downloadUrls": [
+            "https://huggingface.co/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true",
+            "https://hf-mirror.com/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true"
+          ]
+        }
+      ],
+      "description": {
+        "zh-Hans": "Qwen3-TTS 0.6B CustomVoice，预置 9 个固定音色（aiden / dylan / eric / ono_anna / ryan / serena / sohee / uncle_fu / vivian），不需要参考音频与音色克隆；dylan、eric 分别带北京话与四川话覆盖。Q8_0 为上游推荐档位。",
+        "en": "Qwen3-TTS 0.6B CustomVoice with nine baked-in speakers (aiden / dylan / eric / ono_anna / ryan / serena / sohee / uncle_fu / vivian); no reference audio or cloning needed. dylan and eric carry Beijing and Sichuan dialect overrides. Q8_0 is the upstream-recommended quant.",
+        "ja": "Qwen3-TTS 0.6B CustomVoice。9 つの固定話者（aiden / dylan / eric / ono_anna / ryan / serena / sohee / uncle_fu / vivian）を内蔵し、参照音声や音色クローンは不要です。dylan と eric は北京語・四川語の方言上書き付き。Q8_0 は上流推奨の量子化です。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/qwen3-tts-0.6b-customvoice-GGUF/resolve/main/qwen3-tts-12hz-0.6b-customvoice-q8_0.gguf?download=true",
+        "https://hf-mirror.com/cstr/qwen3-tts-0.6b-customvoice-GGUF/resolve/main/qwen3-tts-12hz-0.6b-customvoice-q8_0.gguf?download=true"
+      ]
+    },
+    {
+      "id": "qwen3-tts-1.7b-base-q8",
+      "name": "Qwen3-TTS 1.7B base Q8_0",
+      "kind": "tts",
+      "backend": "qwen3-tts-1.7b-base",
+      "subdirectory": "tts",
+      "priority": "P1",
+      "languages": ["zh", "en", "ja", "ko", "de", "fr", "ru", "pt", "es", "it"],
+      "isStreaming": false,
+      "quantization": "q8_0",
+      "sizeBytes": 2066258176,
+      "fileName": "qwen3-tts-12hz-1.7b-base-q8_0.gguf",
+      "archive": "gguf",
+      "files": [
+        {
+          "name": "qwen3-tts-tokenizer-12hz.gguf",
+          "sizeBytes": 358453280,
+          "downloadUrls": [
+            "https://huggingface.co/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true",
+            "https://hf-mirror.com/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true"
+          ]
+        }
+      ],
+      "description": {
+        "zh-Hans": "Qwen3-TTS 1.7B base：0.6B 的大模型版本（talker 隐层 2048），十语覆盖，音色克隆更稳；权重只含 talker 与说话人编码器，必须搭配 12 Hz tokenizer（安装时一并下载）。Q8_0 是与 F16 数值最接近的量化档，启动服务前需填参考音频的逐字转写。",
+        "en": "Qwen3-TTS 1.7B base: the larger sibling of 0.6B (talker width 2048) with ten languages and steadier voice cloning. The weights contain only the talker and speaker encoder, so the 12 Hz tokenizer is downloaded alongside and passed as the codec. Q8_0 stays closest to F16; a verbatim transcript of the reference audio is required before starting.",
+        "ja": "Qwen3-TTS 1.7B base。0.6B の大型版（talker 隠れ層 2048）で 10 言語に対応し、音色クローンがより安定します。重みは talker と話者エンコーダのみなので 12 Hz トークナイザを同時に取得して codec として渡します。Q8_0 は F16 に最も近い量子化で、サービスの起動には参照音声の逐字書き起こしが必要です。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/qwen3-tts-1.7b-base-GGUF/resolve/main/qwen3-tts-12hz-1.7b-base-q8_0.gguf?download=true",
+        "https://hf-mirror.com/cstr/qwen3-tts-1.7b-base-GGUF/resolve/main/qwen3-tts-12hz-1.7b-base-q8_0.gguf?download=true"
+      ]
+    },
+    {
+      "id": "qwen3-tts-1.7b-customvoice-q8",
+      "name": "Qwen3-TTS 1.7B CustomVoice Q8_0",
+      "kind": "tts",
+      "backend": "qwen3-tts-1.7b-customvoice",
+      "subdirectory": "tts",
+      "priority": "P1",
+      "languages": ["zh", "en", "ja", "ko", "de", "fr", "it", "es", "pt"],
+      "isStreaming": false,
+      "quantization": "q8_0",
+      "sizeBytes": 2042225952,
+      "fileName": "qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf",
+      "archive": "gguf",
+      "files": [
+        {
+          "name": "qwen3-tts-tokenizer-12hz.gguf",
+          "sizeBytes": 358453280,
+          "downloadUrls": [
+            "https://huggingface.co/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true",
+            "https://hf-mirror.com/cstr/qwen3-tts-tokenizer-12hz-GGUF/resolve/main/qwen3-tts-tokenizer-12hz.gguf?download=true"
+          ]
+        }
+      ],
+      "description": {
+        "zh-Hans": "Qwen3-TTS 1.7B CustomVoice：0.6B CustomVoice 的大模型版本，预置同样 9 个固定音色（aiden / dylan / eric / ono_anna / ryan / serena / sohee / uncle_fu / vivian），不需要参考音频与参考文本；需与 12 Hz tokenizer 一起使用（安装时一并下载）。Q8_0 为推荐量化档。",
+        "en": "Qwen3-TTS 1.7B CustomVoice: the larger 0.6B CustomVoice with the same nine baked-in speakers (aiden / dylan / eric / ono_anna / ryan / serena / sohee / uncle_fu / vivian), so no reference audio or transcript is needed. Ships with the 12 Hz tokenizer downloaded alongside. Q8_0 is the recommended quantization.",
+        "ja": "Qwen3-TTS 1.7B CustomVoice。0.6B CustomVoice の大型版で、同じ 9 つの固定話者（aiden / dylan / eric / ono_anna / ryan / serena / sohee / uncle_fu / vivian）を内蔵し、参照音声や書き起こしは不要です。12 Hz トークナイザも同時に取得します。Q8_0 は推奨の量子化です。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/qwen3-tts-1.7b-customvoice-GGUF/resolve/main/qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf?download=true",
+        "https://hf-mirror.com/cstr/qwen3-tts-1.7b-customvoice-GGUF/resolve/main/qwen3-tts-12hz-1.7b-customvoice-q8_0.gguf?download=true"
+      ]
+    },
+    {
+      "id": "indextts-1.5-gpt-q8_0",
+      "name": "IndexTTS 1.5 GPT Q8_0",
+      "kind": "tts",
+      "backend": "indextts",
+      "subdirectory": "tts",
+      "priority": "P1",
+      "languages": ["zh", "en"],
+      "isStreaming": false,
+      "quantization": "q8_0",
+      "sizeBytes": 641977344,
+      "fileName": "indextts-gpt-q8_0.gguf",
+      "archive": "gguf",
+      "files": [
+        {
+          "name": "indextts-bigvgan.gguf",
+          "sizeBytes": 268168960,
+          "downloadUrls": [
+            "https://huggingface.co/cstr/indextts-1.5-GGUF/resolve/main/indextts-bigvgan.gguf?download=true",
+            "https://hf-mirror.com/cstr/indextts-1.5-GGUF/resolve/main/indextts-bigvgan.gguf?download=true"
+          ]
+        }
+      ],
+      "description": {
+        "zh-Hans": "IndexTTS 1.5 GPT Q8_0，配套共用 BigVGAN 声码器（安装时一并下载，约 256 MB），缺了它无法出音频。中英零样本音色克隆、24 kHz 输出，约 5 亿参数；Q8_0 是体积与质量最均衡的档位，使用前需准备 3–10 秒参考音频。",
+        "en": "IndexTTS 1.5 GPT Q8_0 with the shared BigVGAN vocoder (downloaded alongside, ~256 MB; without it no audio is produced). Zero-shot English/Chinese voice cloning at 24 kHz, roughly 500M parameters. Q8_0 balances size and quality; a 3–10 s reference clip is required.",
+        "ja": "IndexTTS 1.5 GPT Q8_0 と共用 BigVGAN ボコーダ（インストール時に約 256 MB も取得。無いと音声を生成できません）。中英のゼロショット音色クローンに 24 kHz で出力し、約 5 億パラメータ。Q8_0 はサイズと品質のバランスが良く、3〜10 秒の参照音声が必要です。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/indextts-1.5-GGUF/resolve/main/indextts-gpt-q8_0.gguf?download=true",
+        "https://hf-mirror.com/cstr/indextts-1.5-GGUF/resolve/main/indextts-gpt-q8_0.gguf?download=true"
+      ]
+    },
+    {
+      "id": "voxcpm2-q8_0",
+      "name": "VoxCPM2 Q8_0",
+      "kind": "tts",
+      "backend": "voxcpm2-tts",
+      "subdirectory": "tts",
+      "priority": "P1",
+      "languages": ["zh", "en"],
+      "isStreaming": false,
+      "quantization": "q8_0",
+      "sizeBytes": 2827049792,
+      "fileName": "voxcpm2-q8_0.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "VoxCPM2 Q8_0：单文件权重，声码器已内置，无需额外 codec；支持音色克隆，输出 48 kHz。体积约为 F16 的 61% 而音质接近，CPU 推理明显慢于 IndexTTS，适合追求音质的离线配音。",
+        "en": "VoxCPM2 Q8_0: single-file weights with the vocoder built in, no extra codec; supports voice cloning and outputs 48 kHz. About 61% of the F16 size at near-F16 quality; CPU inference is much slower than IndexTTS, so it suits quality-first offline dubbing.",
+        "ja": "VoxCPM2 Q8_0。ボコーダ内蔵の単一ファイルで追加 codec は不要、音色クローンに対応し 48 kHz で出力します。F16 の約 61% のサイズで品質はほぼ同等。CPU 推論は IndexTTS より明確に遅いため、音質重視のオフライン配音向けです。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/voxcpm2-GGUF/resolve/main/voxcpm2-q8_0.gguf?download=true",
+        "https://hf-mirror.com/cstr/voxcpm2-GGUF/resolve/main/voxcpm2-q8_0.gguf?download=true"
       ]
     }
   ]

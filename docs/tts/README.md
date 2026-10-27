@@ -18,8 +18,10 @@
 **不在本期范围**
 
 - 视频换配音、混流回视频、BGM 混合（需要扩展 `VideoExecution` 与 FFmpeg 混流步骤）。
-- 模型下载/安装 UI（模型由用户手工放入 `models/`，程序扫描识别）。
 - 云端 TTS。
+
+> 模型来源：已从「用户手工放入 `models/` + 目录扫描」改为**安装式调用**——配音模型与识别模型一样登记在
+> `models.json`（`kind=tts`），在「模型管理」中下载到 `models/tts/<id>/`，安装完成后才出现在配音模型下拉里。
 
 ## 2. 已实测事实（crispasr 0.8.43, CPU 版, 2026-10-24）
 
@@ -60,7 +62,7 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 2. **server 常驻 + 手动启停**：一个（后端 + 模型 + 音色）组合启动一个进程；服务由用户在首选项手动启动/停止，配音任务只复用已就绪的会话。音色由启动参数 `--voice` 固定，切换音色后需手动停止并重启。
 3. **逐条合成**：每条字幕一次请求，得到独立时长，便于对齐与失败重试；进度按条上报。
 4. **对齐用后处理实现**：`indextts` / `voxcpm2` 不支持语速参数，统一用 ffmpeg `atempo` 变速。
-5. **模型扫描而非下载清单**：直接扫描 `models/<目录>/*.gguf` 推断后端，避免给模型管理引入"无下载源"条目。
+5. **安装式模型**：配音模型登记在 `models.json`（`kind=tts`，含 `backend`、主权重与可选 codec 文件），由「模型管理」下载到 `models/tts/<id>/`；`TtsModelLocator` 只解析清单中**已安装**的条目，不再扫描 `models/` 下的任意目录，避免"能选但跑不起来"的半成品目录。
 6. **可执行文件外置但位置固定**：`crispasr` 一律取应用目录 `tools/crispasr/<rid>/<variant>/`，不提供自定义路径，也不查 PATH；同一 RID 下的构建按首选项中手动选择的 CPU / GPU 设备挑选。
 
 ## 4. 任务分解与验收
@@ -74,7 +76,7 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 ### T2 Ai TTS 服务（已完成）
 
 - [x] `Subline.Ai/Tts/TtsContracts.cs`：`ITtsService` / `TtsRequest` / `TtsResult`。
-- [x] `TtsModelLocator`：扫描模型目录，识别 `indextts` / `voxcpm2-tts` 及配套 codec 文件。
+- [x] `TtsModelLocator`：从模型清单解析已安装的配音模型（`backend` + 主权重 + codec），识别 `indextts` / `voxcpm2-tts` / `qwen3-tts`。
 - [x] `CrispAsrTtsHost`：进程启动、空闲端口、`/health` 等待、请求、异常日志、`Dispose` 杀进程。
 - [x] `TtsSynthesisService`：逐条合成 → 测时长 → 对齐 → 拼接 → 写 `{stem}.dub.wav`（音频驱动时另写 `{stem}.dub.srt`）。
 - [x] `WavFile`：24 kHz mono PCM 读写、静音填充、按时间轴拼接。
@@ -106,10 +108,19 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 
 ### T6 后续（不做）
 
-- VoxCPM2 CPU 性能实测（5 GB f16，预期明显慢于 IndexTTS）。
+- VoxCPM2 CPU 性能实测（q8_0 约 2.6 GB，预期明显慢于 IndexTTS）。
 - server 跨任务复用与空闲超时回收。
 - 视频换配音 / BGM 混流。
 - 音色库管理 UI（当前直接选参考音频文件）。
+
+### T7 安装式模型（已完成）
+
+- [x] `models.json` 新增 `indextts-1.5-gpt-q8_0`（含共用 `indextts-bigvgan.gguf` 声码器）与 `voxcpm2-q8_0`；**所有**配音模型（含原有 `qwen3-tts-*`）统一 `subdirectory: "tts"`，落盘 `models/tts/<id>/`。
+- [x] 配音模型补到 6 个档位：Qwen3-TTS 0.6B / 1.7B × base / CustomVoice，外加 IndexTTS 1.5 与 VoxCPM2。1.7B 权重只含 talker 与说话人编码器，清单把 `cstr/qwen3-tts-tokenizer-12hz-GGUF` 的 tokenizer 作为附加文件一起装，启动时经 `--codec-model` 传入；后端 id 取自 `crispasr --list-backends-json`（`qwen3-tts-1.7b-base` / `qwen3-tts-1.7b-customvoice`）。
+- [x] 旧布局自动迁移：`IsInstalled` 发现规范目录不存在时，若 `models/` 下某个目录已含清单声明的全部文件，就把这些文件搬进 `models/tts/<id>/`（其余权重不动），避免升级后重新下载。
+- [x] `ModelDescriptor.Backend`：清单显式声明引擎后端（`indextts` / `voxcpm2-tts` / `qwen3-tts`），不再靠文件名猜测。
+- [x] 配音模型下拉与 `--backend` 解析只认已安装条目；模型管理页卸载后下拉同步消失。
+- [x] `atempo` 不再强制 24 kHz，保留输入采样格式——VoxCPM2 输出 48 kHz，与未变速段拼接时不再报"采样格式不一致"。
 
 ## 5. 产物与命名
 

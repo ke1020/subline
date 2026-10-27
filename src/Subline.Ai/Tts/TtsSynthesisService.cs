@@ -78,6 +78,19 @@ public sealed class TtsSynthesisService : ITtsService
         trace?.Write($"语速：{request.SpeedRatio:0.00} · 对齐策略：{request.AlignMode}");
         trace?.Write($"变速工具：{(canTempo ? ffmpeg! : "不可用（全部按音频驱动回写时间轴）")}");
 
+        // 服务是独立进程、按需常驻，出问题时必须能回溯它是用什么参数、哪个模型拉起来的。
+        var startupCommand = _host.LastCommandLine;
+        if (!string.IsNullOrWhiteSpace(startupCommand))
+        {
+            trace?.Write($"服务启动命令：{startupCommand}");
+        }
+
+        var engineOutput = _host.LastEngineOutput;
+        if (!string.IsNullOrWhiteSpace(engineOutput))
+        {
+            trace?.Write($"引擎输出：{engineOutput}");
+        }
+
         var stopwatch = Stopwatch.StartNew();
 
         // 服务生命周期由用户在首选项手动管理：配置与运行中的会话不一致时报错，而不是悄悄重启。
@@ -372,13 +385,13 @@ public sealed class TtsSynthesisService : ITtsService
             RedirectStandardError = true
         };
 
+        // 不指定 -ar / -ac：变速段必须与未变速段保持同一采样格式，否则拼接时会因
+        // 采样率不一致失败（VoxCPM2 输出 48 kHz，IndexTTS / Qwen3-TTS 输出 24 kHz）。
         foreach (var argument in new[]
                  {
                      "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
                      "-i", input,
                      "-filter:a", "atempo=" + value.ToString("0.###", CultureInfo.InvariantCulture),
-                     "-ar", WavFile.DefaultSampleRate.ToString(CultureInfo.InvariantCulture),
-                     "-ac", WavFile.DefaultChannels.ToString(CultureInfo.InvariantCulture),
                      "-c:a", "pcm_s16le",
                      output
                  })

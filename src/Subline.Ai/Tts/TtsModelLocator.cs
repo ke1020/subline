@@ -1,49 +1,58 @@
+using Subline.Ai.Models;
+
 namespace Subline.Ai.Tts;
 
 /// <summary>
-/// 扫描模型根目录下的本地 TTS 模型：每个子目录视为一个模型，
-/// 依据 gguf 文件名推断 crispasr 后端与配套 codec 文件。
+/// 配音模型一律来自模型清单（<c>models.json</c>）里 <c>kind=tts</c> 且已安装的条目：
+/// 目录固定为 <c>&lt;模型根&gt;/tts/&lt;id&gt;</c>，由模型管理页下载安装，
+/// 不再扫描模型根目录下的任意子目录。
 /// </summary>
 public static class TtsModelLocator
 {
     public const string IndexTtsBackend = "indextts";
     public const string VoxCpmBackend = "voxcpm2-tts";
     public const string Qwen3TtsBackend = "qwen3-tts";
+    public const string Qwen3TtsCustomVoiceBackend = "qwen3-tts-customvoice";
+
+    /// <summary>
+    /// CustomVoice 系列使用内置固定音色：<c>--voice</c> 收音色名，不需要参考音频与参考文本。
+    /// </summary>
+    public static bool UsesBuiltInSpeaker(string backend)
+        => backend.Contains("customvoice", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>需要参考音频逐字转写（<c>--ref-text</c>）才能启动的后端。</summary>
     public static bool RequiresReferenceText(string backend)
-        => backend.StartsWith(Qwen3TtsBackend, StringComparison.OrdinalIgnoreCase);
+        => backend.StartsWith(Qwen3TtsBackend, StringComparison.OrdinalIgnoreCase)
+           && !UsesBuiltInSpeaker(backend);
 
     /// <summary>
-    /// 同一目录存在多份量化权重时的优先顺序：q4_k 在 CPU 上速度与音质最均衡，作为默认选择；
-    /// 未命中的量化按文件大小降序兜底。
+    /// 参考音频必须是 24 kHz 的后端：qwen3-tts 的 codec 在 24 kHz 下训练，
+    /// 其它采样率会在合成阶段被引擎拒绝（"voice prompt must be 24kHz"）。
     /// </summary>
-    private static readonly string[] QuantizationPreference = ["q4_k", "q4", "q5_k", "q6_k", "q8_0"];
+    public static bool Requires24kVoice(string backend)
+        => backend.StartsWith(Qwen3TtsBackend, StringComparison.OrdinalIgnoreCase)
+           && !UsesBuiltInSpeaker(backend);
 
-    public static IReadOnlyList<TtsModelInfo> Scan(string modelsRoot)
+    /// <summary>CustomVoice 内置音色（与上游 GGUF 仓库一致）。</summary>
+    public static IReadOnlyList<string> BuiltInSpeakers { get; } =
+        ["aiden", "dylan", "eric", "ono_anna", "ryan", "serena", "sohee", "uncle_fu", "vivian"];
+
+    /// <summary>未配置音色时使用的内置音色。</summary>
+    public const string DefaultSpeaker = "ryan";
+
+    /// <summary>列出清单里已安装的配音模型；未安装的条目不出现在配音下拉中。</summary>
+    public static IReadOnlyList<TtsModelInfo> ScanInstalled(IModelInstaller installer)
     {
-        if (string.IsNullOrWhiteSpace(modelsRoot) || !Directory.Exists(modelsRoot))
-        {
-            return Array.Empty<TtsModelInfo>();
-        }
-
         var models = new List<TtsModelInfo>();
 
-        foreach (var directory in Directory.EnumerateDirectories(modelsRoot))
+        foreach (var descriptor in ModelCatalog.All)
         {
-            var name = Path.GetFileName(directory);
-            if (name.StartsWith('.'))
+            if (descriptor.Kind != ModelKind.Tts || !installer.IsInstalled(descriptor))
             {
                 continue;
             }
 
-            // 模型清单里 subdirectory=asr 的条目（crispasr gguf 识别/对齐模型）不是配音模型。
-            if (string.Equals(name, "asr", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var model = TryResolve(directory);
+            var model = Resolve(installer, descriptor);
             if (model is not null)
             {
                 models.Add(model);
@@ -55,10 +64,10 @@ public static class TtsModelLocator
             .ToList();
     }
 
-    /// <summary>按目录名（模型 Id）在扫描结果中查找。</summary>
-    public static TtsModelInfo? Find(string modelsRoot, string? modelId)
+    /// <summary>按清单 id（即模型目录名）查找已安装的配音模型；未配置或未安装时回退到第一个。</summary>
+    public static TtsModelInfo? FindInstalled(IModelInstaller installer, string? modelId)
     {
-        var models = Scan(modelsRoot);
+        var models = ScanInstalled(installer);
         if (models.Count == 0)
         {
             return null;
@@ -78,43 +87,32 @@ public static class TtsModelLocator
         return models[0];
     }
 
-    public static TtsModelInfo? TryResolve(string directory)
+    /// <summary>把已安装的清单条目解析成引擎需要的「主模型 + 可选 codec」。</summary>
+    private static TtsModelInfo? Resolve(IModelInstaller installer, ModelDescriptor descriptor)
     {
-        string[] files;
-        try
-        {
-            files = Directory.GetFiles(directory, "*.gguf", SearchOption.TopDirectoryOnly);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        var directory = installer.GetModelPath(descriptor);
+        var mainPath = Path.Combine(directory, descriptor.FileName);
+        if (!File.Exists(mainPath))
         {
             return null;
         }
 
-        if (files.Length == 0)
+        // 附加文件目前都是 codec / 声码器（IndexTTS 的 bigvgan、Qwen3-TTS 的 tokenizer），
+        // 由 --codec-model 传入；主模型在 Files 的第一位。
+        var codec = descriptor.Files
+            .Skip(1)
+            .FirstOrDefault(file => IsCodecFile(file.FileName));
+        var codecPath = codec is null ? null : Path.Combine(directory, codec.FileName);
+        if (codecPath is not null && !File.Exists(codecPath))
         {
-            return null;
+            codecPath = null;
         }
 
-        var name = Path.GetFileName(directory);
+        var backend = string.IsNullOrWhiteSpace(descriptor.Backend)
+            ? InferBackend(descriptor.FileName, codecPath is not null)
+            : descriptor.Backend.Trim();
 
-        // 编解码/分词器文件（BigVGAN、Qwen3-TTS tokenizer 等）不是主模型，别当成可加载的 talker。
-        var codec = files.FirstOrDefault(file => IsCodecFile(Path.GetFileName(file)));
-
-        var main = files
-            .Where(file => !string.Equals(file, codec, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(file => QuantizationRank(Path.GetFileName(file)))
-            .ThenByDescending(file => new FileInfo(file).Length)
-            .FirstOrDefault();
-
-        if (main is null)
-        {
-            return null;
-        }
-
-        var mainName = Path.GetFileName(main);
-        var backend = InferBackend(mainName, codec is not null);
-
-        return new TtsModelInfo(name, DisplayNameOf(name), backend, directory, main, codec);
+        return new TtsModelInfo(descriptor.Id, descriptor.Name, backend, directory, mainPath, codecPath);
     }
 
     private static bool IsCodecFile(string fileName)
@@ -125,7 +123,10 @@ public static class TtsModelLocator
                || name.Contains("codec", StringComparison.Ordinal);
     }
 
-    /// <summary>按主模型文件名推断 crispasr 的后端 id（见 <c>crispasr --list-backends-json</c>）。</summary>
+    /// <summary>
+    /// 清单未声明 <c>backend</c> 时（例如用户自定义清单）按主模型文件名推断 crispasr 后端 id
+    /// （见 <c>crispasr --list-backends-json</c>）。
+    /// </summary>
     private static string InferBackend(string mainFileName, bool hasCodec)
     {
         var name = mainFileName.ToLowerInvariant();
@@ -159,43 +160,5 @@ public static class TtsModelLocator
 
         // 文件名没有线索时沿用历史行为：带 codec 的按 IndexTTS 处理，否则按 VoxCPM。
         return hasCodec ? IndexTtsBackend : VoxCpmBackend;
-    }
-
-    private static int QuantizationRank(string fileName)
-    {
-        var name = fileName.ToLowerInvariant();
-        for (var index = 0; index < QuantizationPreference.Length; index++)
-        {
-            if (name.Contains(QuantizationPreference[index], StringComparison.Ordinal))
-            {
-                return index;
-            }
-        }
-
-        return QuantizationPreference.Length;
-    }
-
-    /// <summary>把目录名整理成展示名：IndexTTS1.5 → IndexTTS 1.5。</summary>
-    private static string DisplayNameOf(string directoryName)
-    {
-        if (directoryName.StartsWith("IndexTTS", StringComparison.OrdinalIgnoreCase))
-        {
-            var rest = directoryName["IndexTTS".Length..].Trim();
-            return rest.Length == 0 ? "IndexTTS" : "IndexTTS " + rest;
-        }
-
-        if (directoryName.StartsWith("qwen3-tts", StringComparison.OrdinalIgnoreCase))
-        {
-            var rest = directoryName["qwen3-tts".Length..].Trim('-', '_', ' ');
-            return rest.Length == 0 ? "Qwen3-TTS" : "Qwen3-TTS " + rest;
-        }
-
-        if (directoryName.StartsWith("VoxCPM", StringComparison.OrdinalIgnoreCase))
-        {
-            var rest = directoryName["VoxCPM".Length..].Trim();
-            return rest.Length == 0 ? "VoxCPM" : "VoxCPM " + rest;
-        }
-
-        return directoryName;
     }
 }

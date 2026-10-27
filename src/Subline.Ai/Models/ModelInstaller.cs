@@ -13,6 +13,9 @@ public sealed class ModelInstaller : IModelInstaller
     private readonly NetworkOptions _network;
     private readonly ModelOptions _models;
 
+    /// <summary>已经找过历史布局的模型 id：同一个进程只尝试迁移一次。</summary>
+    private readonly HashSet<string> _legacyChecked = new(StringComparer.Ordinal);
+
     public static string DefaultModelsRoot => Path.Combine(AppContext.BaseDirectory, "models");
 
     public ModelInstaller(NetworkOptions network)
@@ -55,6 +58,13 @@ public sealed class ModelInstaller : IModelInstaller
     public bool IsInstalled(ModelDescriptor model)
     {
         var path = GetModelPath(model);
+        if (!Directory.Exists(path))
+        {
+            // 目录约定统一前，配音模型可能躺在模型根目录下的任意目录里；
+            // 首次检查安装状态时把它们搬到 <子目录>/<id>，避免升级后要求重新下载。
+            AdoptLegacyLayout(model, path);
+        }
+
         if (!Directory.Exists(path))
         {
             return false;
@@ -107,6 +117,65 @@ public sealed class ModelInstaller : IModelInstaller
         => string.IsNullOrWhiteSpace(model.Subdirectory)
             ? Path.Combine(ModelsRoot, model.Id)
             : Path.Combine(ModelsRoot, model.Subdirectory, model.Id);
+
+    /// <summary>
+    /// 兼容历史布局：早期配音模型由用户手工放进 <c>models/&lt;任意目录&gt;</c>。
+    /// 目录约定统一为 <c>&lt;根&gt;/&lt;子目录&gt;/&lt;id&gt;</c> 后，只要旧目录里清单声明的文件齐全，
+    /// 就把这些文件搬进规范目录（同目录的其它权重不动），避免升级后要求重新下载几个 GB。
+    /// </summary>
+    private void AdoptLegacyLayout(ModelDescriptor model, string target)
+    {
+        if (string.IsNullOrWhiteSpace(model.Subdirectory))
+        {
+            return;
+        }
+
+        lock (_legacyChecked)
+        {
+            if (!_legacyChecked.Add(model.Id))
+            {
+                return;
+            }
+        }
+
+        try
+        {
+            var root = ModelsRoot;
+            if (!Directory.Exists(root))
+            {
+                return;
+            }
+
+            var source = Directory.EnumerateDirectories(root)
+                .Where(directory =>
+                {
+                    var name = Path.GetFileName(directory);
+                    return !name.StartsWith('.')
+                           && !string.Equals(name, model.Subdirectory, StringComparison.OrdinalIgnoreCase)
+                           && !string.Equals(directory, target, StringComparison.OrdinalIgnoreCase);
+                })
+                .FirstOrDefault(directory => model.Files.All(file =>
+                    File.Exists(Path.Combine(directory, file.FileName))));
+
+            if (source is null)
+            {
+                return;
+            }
+
+            Directory.CreateDirectory(target);
+            foreach (var file in model.Files)
+            {
+                File.Move(Path.Combine(source, file.FileName), Path.Combine(target, file.FileName),
+                    overwrite: true);
+            }
+
+            Debug.WriteLine($"模型 {model.Id} 已迁移到统一目录布局：{source} → {target}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 搬不动就按“未安装”处理：用户在模型管理里重新下载即可。
+        }
+    }
 
     public IReadOnlyList<InstalledModelInfo> ScanInstalled()
     {

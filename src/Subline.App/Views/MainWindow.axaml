@@ -1601,7 +1601,24 @@
                                                 </ComboBox>
                                             </StackPanel>
 
-                                            <StackPanel Spacing="4">
+                                            <!-- CustomVoice：内置固定音色，不走参考音频/参考文本 -->
+                                            <StackPanel Spacing="4" IsVisible="{Binding IsTtsSpeakerMode}">
+                                                <TextBlock Classes="pref-label"
+                                                           Text="{DynamicResource L.Pref.Tts.Speaker}" />
+                                                <ComboBox Classes="param" ItemsSource="{Binding TtsSpeakerOptions}"
+                                                          SelectedItem="{Binding SelectedTtsSpeakerOption, Mode=TwoWay}"
+                                                          AutomationProperties.Name="TtsSpeaker">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                            <TextBlock Text="{Binding Display}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <TextBlock Classes="pref-desc"
+                                                           Text="{DynamicResource L.Pref.Tts.SpeakerNote}" />
+                                            </StackPanel>
+
+                                            <StackPanel Spacing="4" IsVisible="{Binding IsTtsReferenceVoiceMode}">
                                                 <TextBlock Classes="pref-label"
                                                            Text="{DynamicResource L.Param.Voice}" />
                                                 <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
@@ -1619,7 +1636,7 @@
                                                            Text="{DynamicResource L.Param.VoiceHint}" />
                                             </StackPanel>
 
-                                            <StackPanel Spacing="4">
+                                            <StackPanel Spacing="4" IsVisible="{Binding IsTtsReferenceVoiceMode}">
                                                 <TextBlock Classes="pref-label"
                                                            Text="{DynamicResource L.Param.ReferenceText}" />
                                                 <TextBox Text="{Binding TtsReferenceText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"

@@ -126,7 +126,8 @@ public static class ModelCatalog
                 kind,
                 requiredFiles,
                 extraFiles,
-                string.IsNullOrWhiteSpace(entry.Subdirectory) ? null : entry.Subdirectory.Trim()));
+                string.IsNullOrWhiteSpace(entry.Subdirectory) ? null : entry.Subdirectory.Trim(),
+                string.IsNullOrWhiteSpace(entry.Backend) ? null : entry.Backend.Trim()));
         }
 
         return models;
@@ -161,6 +162,9 @@ public static class ModelCatalog
 
         /// <summary>相对模型根目录的下载子目录；为空表示直接放在根目录下的 <c>&lt;id&gt;/</c>。</summary>
         public string? Subdirectory { get; set; }
+
+        /// <summary>引擎后端 id；配音模型用它决定 <c>--backend</c>，识别模型不需要。</summary>
+        public string? Backend { get; set; }
 
         public List<string> RequiredFiles { get; set; } = new();
 

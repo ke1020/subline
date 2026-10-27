@@ -33,9 +33,11 @@ public interface ICrispAsrTtsHost : IDisposable
     /// 确保目标模型的服务已启动；模型、可执行文件、参考音色、参考文本或推理设备变化时自动重启。
     /// <paramref name="referenceText"/> 仅 qwen3-tts 这类需要音色克隆文本的后端使用。
     /// <paramref name="useGpu"/> 为 false 时加 <c>--no-gpu</c> 强制走 CPU。
+    /// <paramref name="ffmpegPath"/> 用于把参考音频转成引擎要求的 24 kHz，缺失且音频不匹配时报错。
     /// </summary>
     Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
-        string? referenceText, bool useGpu, IDebugTrace? trace, CancellationToken cancellationToken);
+        string? referenceText, bool useGpu, IDebugTrace? trace, CancellationToken cancellationToken,
+        string? ffmpegPath = null);
 
     Task SynthesizeAsync(TtsSession session, string text, string outputPath, IDebugTrace? trace,
         CancellationToken cancellationToken);
@@ -45,6 +47,12 @@ public interface ICrispAsrTtsHost : IDisposable
 
     /// <summary>已就绪的会话；服务未运行时为 null。合成前必须自行确认服务已启动。</summary>
     TtsSession? Session { get; }
+
+    /// <summary>最近一次启动服务用的命令行（调试日志用）；尚未启动过为 null。</summary>
+    string? LastCommandLine { get; }
+
+    /// <summary>引擎最近的输出尾部（启动失败或合成报错时最有用）。</summary>
+    string? LastEngineOutput { get; }
 
     /// <summary>状态变化（启动完成、停止、进程退出）时触发，可能在后台线程。</summary>
     event EventHandler? StatusChanged;
@@ -76,6 +84,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
     private bool _disposed;
     private volatile bool _referenceLoadFailed;
     private TtsServiceStatus _status = TtsServiceStatus.Stopped;
+    private string? _lastCommandLine;
 
     public CrispAsrTtsHost(IHttpClientFactory httpFactory)
     {
@@ -86,10 +95,15 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
 
     public TtsSession? Session => _session;
 
+    public string? LastCommandLine => _lastCommandLine;
+
+    public string? LastEngineOutput => EngineTail(20);
+
     public event EventHandler? StatusChanged;
 
     public async Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
-        string? referenceText, bool useGpu, IDebugTrace? trace, CancellationToken cancellationToken)
+        string? referenceText, bool useGpu, IDebugTrace? trace, CancellationToken cancellationToken,
+        string? ffmpegPath = null)
     {
         if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
         {
@@ -101,14 +115,30 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
             throw new FileNotFoundException("未找到 TTS 模型文件。", model.ModelPath);
         }
 
-        if (string.IsNullOrWhiteSpace(voicePath) || !File.Exists(voicePath))
+        // CustomVoice 系列：--voice 收的是内置音色名（如 ryan），不是文件路径。
+        var speakerMode = TtsModelLocator.UsesBuiltInSpeaker(model.Backend);
+
+        if (speakerMode)
+        {
+            if (string.IsNullOrWhiteSpace(voicePath))
+            {
+                throw new InvalidOperationException(
+                    $"{model.DisplayName} 需要先选择内置音色（首选项 · 配音引擎 · 音色）。");
+            }
+        }
+        else if (string.IsNullOrWhiteSpace(voicePath) || !File.Exists(voicePath))
         {
             throw new FileNotFoundException("参考音色文件不存在。", voicePath);
         }
 
         // crispasr 用窄字符 API 打开参考音频：路径含非 ASCII（如中文目录）时会静默失败，
         // 只打印 "failed to load reference audio"，随后用默认音色合成（时长异常且不像参考音色）。
-        var voiceArgument = StageVoiceForAsciiPath(voicePath, trace);
+        // 内置音色只是名字，没有路径问题，也不需要暂存。
+        // qwen3-tts 还要求参考音频为 24 kHz，采样率不符时引擎只在合成阶段报错（HTTP 500 空音频），
+        // 因此启动前先按需转换（结果进缓存）。
+        var voiceArgument = speakerMode
+            ? voicePath.Trim()
+            : await PrepareVoiceAsync(model, voicePath, ffmpegPath, trace, cancellationToken).ConfigureAwait(false);
 
         // qwen3-tts 用「参考音频 + 逐字转写」做音色克隆，缺 --ref-text 会直接报错退出。
         var needsReferenceText = TtsModelLocator.RequiresReferenceText(model.Backend)
@@ -120,7 +150,9 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
                 $"{model.DisplayName} 需要先填写参考音频的逐字转写（首选项 · 配音引擎 · 参考文本），否则无法启动服务。");
         }
 
-        var key = $"{executablePath}|{model.ModelPath}|{voicePath}|{refText}|{(useGpu ? "gpu" : "cpu")}";
+        // 会话键带上实际传给 --voice 的路径：参考音频被替换（缓存副本换名）时会重启服务，
+        // 避免继续用旧音色提示合成。
+        var key = $"{executablePath}|{model.ModelPath}|{voiceArgument}|{refText}|{(useGpu ? "gpu" : "cpu")}";
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -177,6 +209,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
             }
 
             var commandLine = executablePath + " " + string.Join(' ', arguments.Select(Quote));
+            _lastCommandLine = commandLine;
             trace?.Section("TTS 服务");
             trace?.Write($"command: {commandLine}");
 
@@ -455,8 +488,18 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         if (!response.IsSuccessStatusCode)
         {
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var detail = ExtractError(body);
+
+            // 服务端的 JSON 往往只说「backend returned empty audio」这种概括性结论，
+            // 真正可操作的原因（例如 "--voice is a WAV but --ref-text was not set"）只在引擎输出里。
+            var engineTail = EngineTail(3);
+            if (!string.IsNullOrWhiteSpace(engineTail))
+            {
+                detail += "（引擎输出：" + engineTail + "）";
+            }
+
             throw new InvalidOperationException(
-                $"TTS 合成失败（HTTP {(int)response.StatusCode}）：{ExtractError(body)}");
+                $"TTS 合成失败（HTTP {(int)response.StatusCode}）：{detail}");
         }
 
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
@@ -526,6 +569,17 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         }
 
         return false;
+    }
+
+    /// <summary>校正采样率（qwen3-tts 需要 24 kHz）并确保路径为 ASCII，结果都落在缓存目录。</summary>
+    private static async Task<string> PrepareVoiceAsync(TtsModelInfo model, string voicePath, string? ffmpegPath,
+        IDebugTrace? trace, CancellationToken cancellationToken)
+    {
+        var compatible = await TtsVoiceNormalizer
+            .EnsureCompatibleAsync(voicePath, model.Backend, ffmpegPath, trace, cancellationToken)
+            .ConfigureAwait(false);
+
+        return StageVoiceForAsciiPath(compatible, trace);
     }
 
     /// <summary>
@@ -611,13 +665,18 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         trace?.Write("[crispasr] " + line);
     }
 
-    private string ErrorTail()
+    /// <summary>引擎最近 <paramref name="count"/> 行输出，按行用 " / " 连接。</summary>
+    private string EngineTail(int count)
     {
         lock (_errorTail)
         {
-            return string.Join(" / ", _errorTail.TakeLast(3));
+            return _errorTail.Count == 0
+                ? string.Empty
+                : string.Join(" / ", _errorTail.TakeLast(Math.Max(1, count)));
         }
     }
+
+    private string ErrorTail() => EngineTail(3);
 
     private static string ExtractError(string body)
     {
