@@ -652,7 +652,7 @@
 
                 <!-- U1 / U33：空状态自带主操作，避免视线在窗口右上角与内容区之间来回找入口；
                      整块与页面同底色（不加虚线框、不加渐变底），层次由图标盘、分割线与两列格式表撑起。 -->
-                <Border Grid.Row="1" IsVisible="{Binding IsFilesEmpty}"
+                <Border Grid.Row="1" IsVisible="{Binding ShowEmptyState}"
                         Width="452" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,48">
                     <StackPanel Margin="30,26,30,24">
                         <!-- 图标：径向光晕 + 两圈同心圆角环 + 渐变图标块，像「瞄准一块可投放的区域」 -->
@@ -1435,8 +1435,13 @@
                                             <Border Classes="pref-sep" />
 
                                             <StackPanel Spacing="5">
-                                                <TextBlock Classes="pref-title"
-                                                           Text="{DynamicResource L.Pref.Watermark.Logo}" />
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <TextBlock Classes="pref-title" VerticalAlignment="Center"
+                                                               Text="{DynamicResource L.Pref.Watermark.Logo}" />
+                                                    <CheckBox Grid.Column="1"
+                                                              Content="{DynamicResource L.Pref.Watermark.LogoEnable}"
+                                                              IsChecked="{Binding WatermarkLogoEnabled, Mode=TwoWay}" />
+                                                </Grid>
                                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                                     <TextBox Text="{Binding WatermarkLogoText, Mode=TwoWay}"
                                                              PlaceholderText="{DynamicResource L.Pref.Watermark.LogoPlaceholder}"
@@ -1445,75 +1450,143 @@
                                                             Content="{DynamicResource L.Pref.Video.Browse}"
                                                             Command="{Binding BrowseWatermarkLogoCommand}" />
                                                 </Grid>
-                                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
-                                                    <StackPanel>
-                                                        <TextBlock Classes="pref-desc"
-                                                                   Text="{DynamicResource L.Pref.Watermark.Position}" />
-                                                        <ComboBox ItemsSource="{Binding CornerOptions}"
-                                                                  SelectedIndex="{Binding WatermarkLogoCornerIndex, Mode=TwoWay}"
-                                                                  HorizontalAlignment="Stretch" />
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="1">
-                                                        <TextBlock Classes="pref-desc"
-                                                                   Text="{DynamicResource L.Pref.Watermark.Scale}" />
-                                                        <Slider Minimum="2" Maximum="60"
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.Position}" />
+                                                    <ComboBox ItemsSource="{Binding CornerOptions}"
+                                                              SelectedIndex="{Binding WatermarkLogoCornerIndex, Mode=TwoWay}"
+                                                              HorizontalAlignment="Stretch" />
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.Scale}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="2" Maximum="80" VerticalAlignment="Center"
                                                                 Value="{Binding WatermarkLogoScale, Mode=TwoWay}" />
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2">
-                                                        <TextBlock Classes="pref-desc"
-                                                                   Text="{DynamicResource L.Pref.Watermark.Opacity}" />
-                                                        <Slider Minimum="0" Maximum="100"
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="2" Maximum="80"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkLogoScale, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkLogoScale" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.Opacity}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="0" Maximum="100" VerticalAlignment="Center"
                                                                 Value="{Binding WatermarkLogoOpacity, Mode=TwoWay}" />
-                                                    </StackPanel>
-                                                </Grid>
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="100"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkLogoOpacity, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkLogoOpacity" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.LogoMargin}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
+                                                                Value="{Binding WatermarkLogoMargin, Mode=TwoWay}" />
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkLogoMargin, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkLogoMargin" />
+                                                    </Grid>
+                                                </StackPanel>
                                             </StackPanel>
 
                                             <Border Classes="pref-sep" />
 
                                             <StackPanel Spacing="5">
-                                                <TextBlock Classes="pref-title"
-                                                           Text="{DynamicResource L.Pref.Watermark.Text}" />
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <TextBlock Classes="pref-title" VerticalAlignment="Center"
+                                                               Text="{DynamicResource L.Pref.Watermark.Text}" />
+                                                    <CheckBox Grid.Column="1"
+                                                              Content="{DynamicResource L.Pref.Watermark.TextEnable}"
+                                                              IsChecked="{Binding WatermarkTextEnabled, Mode=TwoWay}" />
+                                                </Grid>
                                                 <TextBox Text="{Binding WatermarkText, Mode=TwoWay}"
                                                          PlaceholderText="{DynamicResource L.Pref.Watermark.TextPlaceholder}"
                                                          AutomationProperties.Name="WatermarkText" />
-                                                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
-                                                    <StackPanel>
-                                                        <TextBlock Classes="pref-desc"
-                                                                   Text="{DynamicResource L.Pref.Watermark.Position}" />
-                                                        <ComboBox ItemsSource="{Binding CornerOptions}"
-                                                                  SelectedIndex="{Binding WatermarkTextCornerIndex, Mode=TwoWay}"
-                                                                  HorizontalAlignment="Stretch" />
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="1">
-                                                        <TextBlock Classes="pref-desc"
-                                                                   Text="{DynamicResource L.Pref.Watermark.FontSize}" />
-                                                        <Slider Minimum="8" Maximum="96"
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.Position}" />
+                                                    <ComboBox ItemsSource="{Binding CornerOptions}"
+                                                              SelectedIndex="{Binding WatermarkTextCornerIndex, Mode=TwoWay}"
+                                                              HorizontalAlignment="Stretch" />
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.FontSize}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="8" Maximum="160" VerticalAlignment="Center"
                                                                 Value="{Binding WatermarkTextSize, Mode=TwoWay}" />
-                                                    </StackPanel>
-                                                    <StackPanel Grid.Column="2">
-                                                        <TextBlock Classes="pref-desc"
-                                                                   Text="{DynamicResource L.Pref.Watermark.Opacity}" />
-                                                        <Slider Minimum="0" Maximum="100"
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="8" Maximum="160"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkTextSize, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkTextSize" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.Opacity}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="0" Maximum="100" VerticalAlignment="Center"
                                                                 Value="{Binding WatermarkTextOpacity, Mode=TwoWay}" />
-                                                    </StackPanel>
-                                                </Grid>
-                                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="100"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkTextOpacity, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkTextOpacity" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.TextMargin}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
+                                                                Value="{Binding WatermarkTextMargin, Mode=TwoWay}" />
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkTextMargin, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkTextMargin" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                                                     <StackPanel>
                                                         <TextBlock Classes="pref-desc"
                                                                    Text="{DynamicResource L.Pref.Watermark.Color}" />
-                                                        <TextBox Text="{Binding WatermarkTextColor, Mode=TwoWay}"
+                                                        <TextBox Width="130"
+                                                                 Text="{Binding WatermarkTextColor, Mode=TwoWay}"
                                                                  AutomationProperties.Name="WatermarkColor" />
                                                     </StackPanel>
-                                                    <StackPanel Grid.Column="1">
-                                                        <TextBlock Classes="pref-desc"
-                                                                   Text="{DynamicResource L.Pref.Watermark.Margin}" />
-                                                        <Slider Minimum="0" Maximum="20" Width="120"
-                                                                Value="{Binding WatermarkMargin, Mode=TwoWay}" />
-                                                    </StackPanel>
-                                                    <CheckBox Grid.Column="2" VerticalAlignment="Bottom"
+                                                    <CheckBox Grid.Column="1" VerticalAlignment="Bottom"
                                                               Content="{DynamicResource L.Pref.Watermark.Boxed}"
                                                               IsChecked="{Binding WatermarkTextBoxed, Mode=TwoWay}" />
                                                 </Grid>
+                                                <StackPanel IsEnabled="{Binding WatermarkTextBoxed}">
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.BoxOpacity}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                                                Value="{Binding WatermarkTextBoxOpacity, Mode=TwoWay}" />
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="100"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkTextBoxOpacity, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkBoxOpacity" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <StackPanel IsEnabled="{Binding WatermarkTextBoxed}">
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.BoxPadding}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="0" Maximum="60" VerticalAlignment="Center"
+                                                                Value="{Binding WatermarkTextBoxPadding, Mode=TwoWay}" />
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="60"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkTextBoxPadding, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkBoxPadding" />
+                                                    </Grid>
+                                                </StackPanel>
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>
@@ -2176,6 +2249,8 @@
         </Grid>
 
         <!-- ==================== 拖拽提示 ==================== -->
+        <!-- U34：遮罩几乎不透明（OverlayStrongBrush），否则底下同位置的文字会透上来；
+             空状态在 IsDragOver 时本来就收起（ShowEmptyState），两层不再打架。 -->
         <Border Grid.RowSpan="3" IsVisible="{Binding IsDragOver}" IsHitTestVisible="False"
                 Background="{DynamicResource OverlayStrongBrush}" CornerRadius="12">
             <Border Classes="dropzone" BorderBrush="{DynamicResource AccentBrush}"
@@ -2187,12 +2262,13 @@
                     </Border>
                     <TextBlock Text="{DynamicResource L.Drop.Title}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Medium"
                                HorizontalAlignment="Center" />
+                    <!-- 提示与格式清单抬到 dim（#8B93A4）：压在遮罩上时 dim2 的小字读起来太吃力 -->
                     <TextBlock Text="{DynamicResource L.Drop.Hint}" FontSize="{DynamicResource FontSizeBody}"
-                               Classes="dim2" HorizontalAlignment="Center" />
+                               Classes="dim" HorizontalAlignment="Center" />
                     <!-- U3：放下之前就能预期「哪些能收」，不必等导入后的 Toast -->
                     <TextBlock Text="{Binding SupportedFormatsText}" FontSize="{DynamicResource FontSizeCaption}" LineHeight="17"
                                MaxWidth="480" TextWrapping="Wrap" TextAlignment="Center"
-                               Classes="dim2" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                               Classes="dim" HorizontalAlignment="Center" Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
         </Border>

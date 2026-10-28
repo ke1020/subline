@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Subline.Ai\Subline.Ai.csproj" />
+    <ProjectReference Include="..\..\src\Subline.Media\Subline.Media.csproj" />
   </ItemGroup>
 
 </Project>

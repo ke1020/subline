@@ -13,8 +13,26 @@ public enum MediaStepKind
 
 public enum VideoEncoderKind
 {
+    /// <summary>NVIDIA NVENC（Windows / Linux，需要 N 卡与可用驱动）。</summary>
     H264Nvenc,
     HevcNvenc,
+
+    /// <summary>Intel Quick Sync Video（需要 Intel 核显或 Arc 独显）。</summary>
+    H264Qsv,
+    HevcQsv,
+
+    /// <summary>AMD AMF（仅 Windows，需要 AMD 显卡与 Adrenalin 驱动）。</summary>
+    H264Amf,
+    HevcAmf,
+
+    /// <summary>Apple VideoToolbox（仅 macOS，M 系列与 Intel Mac 都走这里）。</summary>
+    H264Videotoolbox,
+    HevcVideotoolbox,
+
+    /// <summary>Linux VAAPI（Intel / AMD 显卡，需要 /dev/dri 渲染节点）。</summary>
+    H264Vaapi,
+    HevcVaapi,
+
     H264Software,
     HevcSoftware,
 
@@ -33,6 +51,73 @@ public enum VideoEncoderKind
     DnxHrSq,
     DnxHrHq,
     Ffv1
+}
+
+/// <summary>
+/// 硬件编码器的统一描述：探测「本机支持哪些硬件编码」、界面过滤与任务校验都以这里为准，
+/// 避免每处再各写一遍 <c>is H264Nvenc or HevcNvenc</c> 而漏掉新增的平台。
+/// </summary>
+public static class VideoEncoders
+{
+    public static bool IsHardware(VideoEncoderKind encoder) => HardwareName(encoder) is not null;
+
+    public static bool IsHevc(VideoEncoderKind encoder) => encoder is VideoEncoderKind.HevcNvenc
+        or VideoEncoderKind.HevcQsv or VideoEncoderKind.HevcAmf or VideoEncoderKind.HevcVideotoolbox
+        or VideoEncoderKind.HevcVaapi or VideoEncoderKind.HevcSoftware;
+
+    public static bool IsH264(VideoEncoderKind encoder) => encoder is VideoEncoderKind.H264Nvenc
+        or VideoEncoderKind.H264Qsv or VideoEncoderKind.H264Amf or VideoEncoderKind.H264Videotoolbox
+        or VideoEncoderKind.H264Vaapi or VideoEncoderKind.H264Software;
+
+    /// <summary>硬件编码器在 ffmpeg 里的名字；软件编码返回 <c>null</c>。</summary>
+    public static string? HardwareName(VideoEncoderKind encoder) => encoder switch
+    {
+        VideoEncoderKind.H264Nvenc => "h264_nvenc",
+        VideoEncoderKind.HevcNvenc => "hevc_nvenc",
+        VideoEncoderKind.H264Qsv => "h264_qsv",
+        VideoEncoderKind.HevcQsv => "hevc_qsv",
+        VideoEncoderKind.H264Amf => "h264_amf",
+        VideoEncoderKind.HevcAmf => "hevc_amf",
+        VideoEncoderKind.H264Videotoolbox => "h264_videotoolbox",
+        VideoEncoderKind.HevcVideotoolbox => "hevc_videotoolbox",
+        VideoEncoderKind.H264Vaapi => "h264_vaapi",
+        VideoEncoderKind.HevcVaapi => "hevc_vaapi",
+        _ => null
+    };
+
+    /// <summary>同代的软件编码器：硬件不可用时用来提示「改选哪一项」。</summary>
+    public static VideoEncoderKind SoftwareEquivalent(VideoEncoderKind encoder) => IsHevc(encoder)
+        ? VideoEncoderKind.HevcSoftware
+        : VideoEncoderKind.H264Software;
+
+    /// <summary>某个平台理论上可能提供哪些硬件编码器（探测前的候选列表）。</summary>
+    public static IReadOnlyList<VideoEncoderKind> PlatformCandidates()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            return new[]
+            {
+                VideoEncoderKind.H264Videotoolbox, VideoEncoderKind.HevcVideotoolbox
+            };
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            return new[]
+            {
+                VideoEncoderKind.H264Nvenc, VideoEncoderKind.HevcNvenc,
+                VideoEncoderKind.H264Qsv, VideoEncoderKind.HevcQsv,
+                VideoEncoderKind.H264Amf, VideoEncoderKind.HevcAmf
+            };
+        }
+
+        return new[]
+        {
+            VideoEncoderKind.H264Nvenc, VideoEncoderKind.HevcNvenc,
+            VideoEncoderKind.H264Vaapi, VideoEncoderKind.HevcVaapi,
+            VideoEncoderKind.H264Qsv, VideoEncoderKind.HevcQsv
+        };
+    }
 }
 
 public enum VideoRateControl
@@ -124,9 +209,9 @@ public sealed record VideoTranscodeSettings(
     public bool NeedsSubtitleInput => Subtitles is SubtitleTrackMode.Embed or SubtitleTrackMode.Burn
         && !string.IsNullOrWhiteSpace(SubtitlePath);
 
-    public bool IsHardware => Encoder is VideoEncoderKind.H264Nvenc or VideoEncoderKind.HevcNvenc;
+    public bool IsHardware => VideoEncoders.IsHardware(Encoder);
 
-    public bool IsHevc => Encoder is VideoEncoderKind.HevcNvenc or VideoEncoderKind.HevcSoftware;
+    public bool IsHevc => VideoEncoders.IsHevc(Encoder);
 
     public bool IsVp9 => Encoder is VideoEncoderKind.Vp9;
 
@@ -171,8 +256,8 @@ public static class VideoContainerRules
     public static bool IsAllowed(string extension, VideoEncoderKind encoder) => extension switch
     {
         Webm => encoder is VideoEncoderKind.Vp9 or VideoEncoderKind.Av1,
-        Avi => encoder is VideoEncoderKind.Mpeg4 or VideoEncoderKind.H264Nvenc
-            or VideoEncoderKind.H264Software or VideoEncoderKind.Ffv1,
+        Avi => encoder is VideoEncoderKind.Mpeg4 or VideoEncoderKind.Ffv1
+            || VideoEncoders.IsH264(encoder),
         Mov => encoder is not (VideoEncoderKind.Vp9 or VideoEncoderKind.Av1),
         Mxf => encoder is VideoEncoderKind.DnxHrSq or VideoEncoderKind.DnxHrHq,
         _ => true

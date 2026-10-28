@@ -44,6 +44,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly FfmpegOptions _ffmpegOptions;
     private readonly IFFmpegLocator _ffmpegLocator;
     private readonly IGpuProbe _gpuProbe;
+    private readonly IVideoEncoderProbe _encoderProbe;
     private readonly ISettingsStore _settings;
     private readonly NetworkOptions _network;
     private readonly IUpdateChecker _updateChecker;
@@ -138,6 +139,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [ObservableProperty]
     private bool _isDragOver;
+
+    partial void OnIsDragOverChanged(bool value) => OnPropertyChanged(nameof(ShowEmptyState));
 
     /// <summary>首次关闭窗口时的「收进托盘」说明（U2）。</summary>
     [ObservableProperty]
@@ -288,6 +291,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private GpuInfo? _gpuInfo;
     private bool _gpuProbing = true;
 
+    /// <summary>
+    /// 本机可用的硬件编码器（启动时后台探测）。为 null 表示还没探测完，
+    /// 此时参数区先按全量显示，探测回来后再重建一次，把用不了的硬件选项摘掉。
+    /// </summary>
+    private IReadOnlySet<VideoEncoderKind>? _supportedVideoEncoders;
+
     public MainViewModel(IUiDispatcher dispatcher, IDialogService dialogs, IShellService shell, IMediaProbe probe,
         IMediaJobPlanner jobPlanner, IMediaProcessor mediaProcessor,
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, IGpuProbe gpuProbe,
@@ -299,7 +308,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
         ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner, IModelsDialogService modelsDialogs,
-        IUpdateChecker updateChecker)
+        IUpdateChecker updateChecker, IVideoEncoderProbe encoderProbe)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -313,6 +322,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ffmpegOptions = ffmpegOptions;
         _ffmpegLocator = ffmpegLocator;
         _gpuProbe = gpuProbe;
+        _encoderProbe = encoderProbe;
         _settings = settings;
         _network = network;
         _updateChecker = updateChecker;
@@ -617,6 +627,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         FFmpegToolchain? toolchain = null;
         GpuInfo? gpu = null;
+        IReadOnlySet<VideoEncoderKind>? encoders = null;
 
         try
         {
@@ -636,6 +647,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             gpu = null;
         }
 
+        try
+        {
+            encoders = await _encoderProbe.GetSupportedAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // 探测不出来就按「只有软件编码」处理：宁可少给选项，也不给一个跑不起来的。
+            encoders = new HashSet<VideoEncoderKind>();
+        }
+
         _dispatcher.Post(() =>
         {
             if (_disposed)
@@ -652,10 +673,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _gpuInfo = gpu;
             _gpuProbing = false;
 
+            var encodersResolved = _supportedVideoEncoders is null && encoders is not null;
+            _supportedVideoEncoders ??= encoders;
+
             NotifyFfmpegStatus();
             OnPropertyChanged(nameof(GpuBadgeText));
             OnPropertyChanged(nameof(GpuBadgeDotBrush));
             OnPropertyChanged(nameof(GpuBadgeTip));
+
+            if (encodersResolved)
+            {
+                // 参数区先按全量建过一次，拿到探测结果后重建，把本机用不了的硬件编码选项摘掉。
+                BuildInspector();
+
+                // 合并页可能是探测结束前打开的（那时按全量显示），这里补一次收敛。
+                MergePage?.ApplySupportedEncoders(encoders);
+            }
         });
     }
 
@@ -733,6 +766,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public string AudioCountText => CountOf(BatchFileType.Audio).ToString(CultureInfo.InvariantCulture);
     public string SubtitleCountText => CountOf(BatchFileType.Subtitle).ToString(CultureInfo.InvariantCulture);
     public bool IsFilesEmpty => _files.Count == 0;
+
+    /// <summary>
+    /// 空状态是否显示（U34）：拖拽时要给遮罩让位。空状态和遮罩正文都居中在同一块区域，
+    /// 两层叠着会互相透出来，底部的格式清单正好压在遮罩的格式清单上，谁也看不清。
+    /// </summary>
+    public bool ShowEmptyState => IsFilesEmpty && !IsDragOver;
 
     public ObservableCollection<FileGroupViewModel> Groups { get; } = new();
     public ObservableCollection<ParamSectionViewModel> Sections { get; } = new();
@@ -1106,11 +1145,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (job is null && MergePage is not null)
         {
+            // 复用的页面带着上次的首选项快照，这里补一次刷新，避免又回到「改了不生效」。
+            MergePage.ReloadWatermark();
             IsMergePage = true;
             return;
         }
 
-        var page = new MergeViewModel(_dialogs, _localizer, _settings, EnqueueMerge, job);
+        var page = new MergeViewModel(_dialogs, _localizer, _settings, EnqueueMerge, job, _supportedVideoEncoders);
         page.CloseRequested += OnMergePageCloseRequested;
 
         MergePage = page;
@@ -2945,6 +2986,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             nameof(WatermarkTextCornerIndex));
     }
 
+    /// <summary>图片水印单独开关：关掉只输出文字水印，反之亦然。</summary>
+    public bool WatermarkLogoEnabled
+    {
+        get => WatermarkConfig.LogoEnabled;
+        set => SetWatermark(value == WatermarkLogoEnabled,
+            config => config with { LogoEnabled = value }, nameof(WatermarkLogoEnabled));
+    }
+
+    public bool WatermarkTextEnabled
+    {
+        get => WatermarkConfig.TextEnabled;
+        set => SetWatermark(value == WatermarkTextEnabled,
+            config => config with { TextEnabled = value }, nameof(WatermarkTextEnabled));
+    }
+
     public double WatermarkLogoScale
     {
         get => WatermarkConfig.LogoScalePercent;
@@ -2959,11 +3015,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             config => config with { LogoOpacityPercent = (int)Math.Round(value) }, nameof(WatermarkLogoOpacity));
     }
 
-    public double WatermarkMargin
+    /// <summary>Logo 与画面的边距（按画面宽度的百分比，ffmpeg 侧换算成像素）。</summary>
+    public double WatermarkLogoMargin
     {
-        get => WatermarkConfig.MarginPercent;
-        set => SetWatermark(Math.Abs(value - WatermarkMargin) < 0.01,
-            config => config with { MarginPercent = (int)Math.Round(value) }, nameof(WatermarkMargin));
+        get => WatermarkConfig.LogoMarginPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkLogoMargin) < 0.01,
+            config => config with { LogoMarginPercent = (int)Math.Round(value) }, nameof(WatermarkLogoMargin));
     }
 
     public double WatermarkTextSize
@@ -2980,11 +3037,37 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             config => config with { TextOpacityPercent = (int)Math.Round(value) }, nameof(WatermarkTextOpacity));
     }
 
+    /// <summary>文字与画面的边距（按画面高度的百分比）。</summary>
+    public double WatermarkTextMargin
+    {
+        get => WatermarkConfig.TextMarginPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkTextMargin) < 0.01,
+            config => config with { TextMarginPercent = (int)Math.Round(value) }, nameof(WatermarkTextMargin));
+    }
+
     public bool WatermarkTextBoxed
     {
         get => WatermarkConfig.TextBoxed;
         set => SetWatermark(value == WatermarkTextBoxed,
             config => config with { TextBoxed = value }, nameof(WatermarkTextBoxed));
+    }
+
+    /// <summary>底框的不透明度（黑色底），文字本身的不透明度仍由 <see cref="WatermarkTextOpacity"/> 控制。</summary>
+    public double WatermarkTextBoxOpacity
+    {
+        get => WatermarkConfig.TextBoxOpacityPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkTextBoxOpacity) < 0.01,
+            config => config with { TextBoxOpacityPercent = (int)Math.Round(value) },
+            nameof(WatermarkTextBoxOpacity));
+    }
+
+    /// <summary>底框在文字四周留出的像素宽度。</summary>
+    public double WatermarkTextBoxPadding
+    {
+        get => WatermarkConfig.TextBoxPadding;
+        set => SetWatermark(Math.Abs(value - WatermarkTextBoxPadding) < 0.01,
+            config => config with { TextBoxPadding = (int)Math.Round(value) },
+            nameof(WatermarkTextBoxPadding));
     }
 
     [RelayCommand]
@@ -3009,6 +3092,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.Save();
         NotifySettingsSaved();
         OnPropertyChanged(propertyName);
+
+        // U35：首选项是浮层，合并页在它下面一直活着——不推一把，页面上那份水印快照就永远是旧的，
+        // 用户勾着「启用」却拿到没有水印的合并产物。
+        MergePage?.ReloadWatermark();
     }
 
     // ===== 字幕样式预览（按 1920×1080 画布等比缩放到预览条）=====
@@ -4390,6 +4477,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 }
             }
 
+            // 硬件编码不可用要给出结构化的、可翻译的说明；Media 层的 ErrorTail 是给日志看的。
+            if (result.Failure is { Kind: MediaJobFailureKind.HardwareEncoderUnavailable } failure)
+            {
+                var name = VideoEncoders.HardwareName(failure.Encoder) ?? failure.Encoder.ToString();
+                var message = Localize("TaskLog.HardwareEncoderUnsupported", name);
+                task.AddLog(message, TaskLogLevel.Error);
+                FailTask(task, message);
+                return;
+            }
+
             FailTask(task, SummarizeError(result.ErrorTail));
             return;
         }
@@ -4895,7 +4992,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             file.Status = BatchStatus.Failed;
         }
 
-        ShowFailureToast(task, Localize("Toast.TaskFailed", task.Name), detail);
+        // 文案是「{0} 处理失败：{1}」，只给 task.Name 会抛 FormatException，把真实失败原因整段盖掉。
+        ShowFailureToast(task, Localize("Toast.TaskFailed", task.Name, task.FailureSummary), detail);
         RefreshQueue();
         NotifyGroupCounts();
         UpdateQueueHint();
@@ -5329,16 +5427,113 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>下拉字段：模型下拉用动态提示，其余字段优先用 schema 声明的静态提示文案。</summary>
     private SelectFieldViewModel CreateSelectField(ParamFieldDef field, bool isOverridden, string value)
     {
-        var model = new SelectFieldViewModel(this, field.Key, Localize(field.LabelKey), isOverridden,
-            field.Options, value, field.Key == "asrModel" ? GetAsrModelHint : null,
-            field.Key == "alignMode" ? GetAlignModeWarning : null);
+        var options = field.Options;
+        var selected = value;
+        string? note = null;
 
-        if (field.HintKey is not null && field.Key != "asrModel")
+        if (field.Key == "vcodec")
+        {
+            (options, selected, note) = ResolveVideoEncoderChoice(field.Options, value);
+        }
+
+        var model = new SelectFieldViewModel(this, field.Key, Localize(field.LabelKey), isOverridden,
+            options, selected, field.Key == "asrModel" ? GetAsrModelHint : null,
+            field.Key switch
+            {
+                "alignMode" => GetAlignModeWarning,
+                "vcodec" => GetVideoEncoderWarning,
+                _ => null
+            });
+
+        if (note is not null)
+        {
+            model.Hint = note;
+        }
+        else if (field.Key == "vcodec")
+        {
+            // 说明「为什么只有这几项」：下拉里少了 NVENC 时，用户至少知道是探测结果，而不是功能丢了。
+            model.Hint = GetVideoEncoderSummary() ?? model.Hint;
+        }
+        else if (field.HintKey is not null && field.Key != "asrModel")
         {
             model.Hint = Localize(field.HintKey);
         }
 
         return model;
+    }
+
+    /// <summary>
+    /// 视频编码下拉只留本机真正能用的硬件编码：探测没跑完时先按全量显示，
+    /// 结果回来后重建；原来选中的硬件若不可用，落到本机最优的 H.264 编码（没有硬件就是 libx264）。
+    /// 这里改的是「选项与默认值」，不是运行期回退——任务执行时再遇到不支持的编码器会直接报错。
+    /// </summary>
+    private (IReadOnlyList<ParamOption> Options, string Value, string? Note) ResolveVideoEncoderChoice(
+        IReadOnlyList<ParamOption> options, string value)
+    {
+        if (_supportedVideoEncoders is not { } supported)
+        {
+            return (options, value, null);
+        }
+
+        var filtered = VideoEncoderChoices.Filter(options, supported);
+        if (ReferenceEquals(filtered, options))
+        {
+            return (options, value, null);
+        }
+
+        var encoder = MediaParameterValues.ParseEncoder(value);
+        if (VideoEncoderChoices.IsAvailable(encoder, supported))
+        {
+            return (filtered, value, null);
+        }
+
+        var fallback = VideoEncoderChoices.Preferred(supported);
+        SetParamValue("vcodec", MediaParameterValues.FormatEncoder(fallback));
+
+        // 选项里的第一项就是 schema 默认值：用户没选过、只是默认落在不支持的硬件上，静默收敛到本机可用项即可，
+        // 否则每次在没有 NVENC 的机器上打开都会弹一条「不支持」的提示，属于噪音。
+        var note = options.Count > 0 && options[0].Value == value
+            ? null
+            : Localize("Param.VideoCodecUnsupported",
+                VideoEncoders.HardwareName(encoder) ?? value,
+                Localize(VideoEncoderChoices.LabelKey(fallback)));
+
+        return (filtered, MediaParameterValues.FormatEncoder(fallback), note);
+    }
+
+    /// <summary>把「本机探测到哪些硬件编码」写在参数提示里；探测没完成或没有硬件时各给一句话。</summary>
+    private string? GetVideoEncoderSummary()
+    {
+        if (_supportedVideoEncoders is not { } supported)
+        {
+            return null;
+        }
+
+        if (supported.Count == 0)
+        {
+            return Localize("Param.VideoCodecNoHardware");
+        }
+
+        var names = VideoEncoders.PlatformCandidates()
+            .Where(supported.Contains)
+            .Select(encoder => Localize(VideoEncoderChoices.LabelKey(encoder)))
+            .ToArray();
+
+        return names.Length == 0 ? Localize("Param.VideoCodecNoHardware") : Localize("Param.VideoCodecDetected", string.Join(" / ", names));
+    }
+
+    /// <summary>兜底提示：理论上选项里已经筛掉了不可用项，这里防的是旧配置 / 外部写入的值。</summary>
+    private string? GetVideoEncoderWarning(string value)
+    {
+        if (_supportedVideoEncoders is not { } supported)
+        {
+            return null;
+        }
+
+        var encoder = MediaParameterValues.ParseEncoder(value);
+        return VideoEncoderChoices.IsAvailable(encoder, supported)
+            ? null
+            : Localize("Param.VideoCodecUnavailable", VideoEncoders.HardwareName(encoder) ?? value);
     }
 
     /// <summary>
@@ -5780,6 +5975,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(SubtitleCountText));
         OnPropertyChanged(nameof(ProjectSummary));
         OnPropertyChanged(nameof(IsFilesEmpty));
+        OnPropertyChanged(nameof(ShowEmptyState));
     }
 
     private void RefreshSelectionCounts()

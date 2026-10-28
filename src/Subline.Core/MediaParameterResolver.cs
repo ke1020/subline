@@ -13,6 +13,14 @@ public static class MediaParameterValues
 
     public const string VideoH264Nvenc = "H.264 · NVENC（硬件）";
     public const string VideoH265Nvenc = "H.265 · NVENC（硬件）";
+    public const string VideoH264Qsv = "H.264 · QSV（硬件）";
+    public const string VideoH265Qsv = "H.265 · QSV（硬件）";
+    public const string VideoH264Amf = "H.264 · AMF（硬件）";
+    public const string VideoH265Amf = "H.265 · AMF（硬件）";
+    public const string VideoH264Videotoolbox = "H.264 · VideoToolbox（硬件）";
+    public const string VideoH265Videotoolbox = "H.265 · VideoToolbox（硬件）";
+    public const string VideoH264Vaapi = "H.264 · VAAPI（硬件）";
+    public const string VideoH265Vaapi = "H.265 · VAAPI（硬件）";
     public const string VideoH264Software = "H.264 · libx264（软件）";
     public const string VideoH265Software = "H.265 · libx265（软件）";
     public const string VideoVp9 = "VP9 · libvpx-vp9（软件）";
@@ -75,10 +83,22 @@ public static class MediaParameterValues
     public const string TtsAlignSubtitle = "subtitle";
     public const string TtsAlignAudio = "audio";
 
-    /// <summary>把「视频编码」选项值还原成编码器枚举；未知值按 NVENC H.264 处理（与转码默认一致）。</summary>
+    /// <summary>
+    /// 把「视频编码」选项值还原成编码器枚举；未知值按可用的软件编码 H.264 处理
+    /// （硬件编码不一定存在，兜底不能落在某个显卡上）。
+    /// </summary>
     public static VideoEncoderKind ParseEncoder(string? value) => value switch
     {
+        VideoH264Nvenc => VideoEncoderKind.H264Nvenc,
         VideoH265Nvenc => VideoEncoderKind.HevcNvenc,
+        VideoH264Qsv => VideoEncoderKind.H264Qsv,
+        VideoH265Qsv => VideoEncoderKind.HevcQsv,
+        VideoH264Amf => VideoEncoderKind.H264Amf,
+        VideoH265Amf => VideoEncoderKind.HevcAmf,
+        VideoH264Videotoolbox => VideoEncoderKind.H264Videotoolbox,
+        VideoH265Videotoolbox => VideoEncoderKind.HevcVideotoolbox,
+        VideoH264Vaapi => VideoEncoderKind.H264Vaapi,
+        VideoH265Vaapi => VideoEncoderKind.HevcVaapi,
         VideoH264Software => VideoEncoderKind.H264Software,
         VideoH265Software => VideoEncoderKind.HevcSoftware,
         VideoVp9 => VideoEncoderKind.Vp9,
@@ -90,7 +110,33 @@ public static class MediaParameterValues
         VideoDnxHrSq => VideoEncoderKind.DnxHrSq,
         VideoDnxHrHq => VideoEncoderKind.DnxHrHq,
         VideoFfv1 => VideoEncoderKind.Ffv1,
-        _ => VideoEncoderKind.H264Nvenc
+        _ => VideoEncoderKind.H264Software
+    };
+
+    /// <summary>编码器枚举转回「视频编码」选项值，供切换硬件 / 软件编码时写回参数。</summary>
+    public static string FormatEncoder(VideoEncoderKind encoder) => encoder switch
+    {
+        VideoEncoderKind.H264Nvenc => VideoH264Nvenc,
+        VideoEncoderKind.HevcNvenc => VideoH265Nvenc,
+        VideoEncoderKind.H264Qsv => VideoH264Qsv,
+        VideoEncoderKind.HevcQsv => VideoH265Qsv,
+        VideoEncoderKind.H264Amf => VideoH264Amf,
+        VideoEncoderKind.HevcAmf => VideoH265Amf,
+        VideoEncoderKind.H264Videotoolbox => VideoH264Videotoolbox,
+        VideoEncoderKind.HevcVideotoolbox => VideoH265Videotoolbox,
+        VideoEncoderKind.H264Vaapi => VideoH264Vaapi,
+        VideoEncoderKind.HevcVaapi => VideoH265Vaapi,
+        VideoEncoderKind.HevcSoftware => VideoH265Software,
+        VideoEncoderKind.Vp9 => VideoVp9,
+        VideoEncoderKind.Av1 => VideoAv1,
+        VideoEncoderKind.Mpeg4 => VideoMpeg4,
+        VideoEncoderKind.ProRes422 => VideoProRes,
+        VideoEncoderKind.ProRes422Hq => VideoProResHq,
+        VideoEncoderKind.ProRes4444 => VideoProRes4444,
+        VideoEncoderKind.DnxHrSq => VideoDnxHrSq,
+        VideoEncoderKind.DnxHrHq => VideoDnxHrHq,
+        VideoEncoderKind.Ffv1 => VideoFfv1,
+        _ => VideoH264Software
     };
 
     /// <summary>把「输出格式」选项值还原成容器扩展名；未知值按 mp4 处理。</summary>

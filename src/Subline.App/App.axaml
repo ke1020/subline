@@ -59,7 +59,9 @@
             <!-- U14：遮罩与强调文字色令牌。遮罩此前各处写死 #A606080C / #B306080C，
                  强调文字写死 #9DBCFF，改一处要翻遍所有 View，这里统一收口。 -->
             <SolidColorBrush x:Key="OverlayBrush" Color="#A606080C" />
-            <SolidColorBrush x:Key="OverlayStrongBrush" Color="#B306080C" />
+            <!-- U34：拖拽遮罩要盖住正下方同位置的文字，70% 会透出重影（提示文字与格式清单叠在一起），
+                 因此比普通对话框遮罩更实——留 2% 只是为了让「底下列表还在」这件事有极轻的暗示。 -->
+            <SolidColorBrush x:Key="OverlayStrongBrush" Color="#FA06080C" />
             <SolidColorBrush x:Key="AccentTextBrush" Color="#9DBCFF" />
 
             <!-- U33：空状态拖放区配色。整块与页面同底色——不加渐变底、不加虚线框，
@@ -1497,6 +1499,33 @@
              紧凑间距由使用处的 Slider.Resources（SliderPre/PostContentMargin + SliderHorizontalHeight）决定。 -->
         <Style Selector="Slider.param">
             <Setter Property="MinHeight" Value="0" />
+        </Style>
+
+        <!-- 参数行右侧的小数字框：Fluent 默认高度跟着 TextBox 走（32px + 9,6 内边距），
+             挨着一行 18px 的滑块显得又高又胖，宽度 96 也偏富余。
+             高度不写死 Height：模板外层 Border 一旦比内容矮就会被裁成只有左右两条边的“半截框”，
+             改成收窄内部 TextBox 的内边距 + Padding=6,0，自然高度落回 ~26px。宽度交给使用处的列宽。 -->
+        <Style Selector="NumericUpDown.num-sm">
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="NumericUpDown.num-sm /template/ TextBox">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Padding" Value="2,0" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <!-- 全局 TextBox 样式会给模板里的输入框也画一层底与边框，叠在 NumericUpDown 自己的边框上
+                 就成了双线。这里只留外面的框。 -->
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
         </Style>
 
 

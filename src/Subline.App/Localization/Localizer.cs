@@ -63,7 +63,21 @@ public sealed class Localizer
     public string Format(string key, params object?[] args)
     {
         var template = Get(key);
-        return args.Length == 0 ? template : string.Format(CultureInfo.CurrentCulture, template, args);
+        if (args.Length == 0)
+        {
+            return template;
+        }
+
+        try
+        {
+            return string.Format(CultureInfo.CurrentCulture, template, args);
+        }
+        catch (FormatException)
+        {
+            // 占位符与实参对不上时不能连提示本身一起抛：调用点往往正处在「任务失败」的分支里，
+            // 这里再抛一次会把真正的失败原因顶掉（日志里只剩 FormatException）。
+            return string.Concat(template, " ", string.Join(' ', args));
+        }
     }
 
     public void Initialize(IResourceDictionary? resources)

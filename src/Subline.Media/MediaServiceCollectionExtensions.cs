@@ -16,6 +16,7 @@ public static class MediaServiceCollectionExtensions
         services.AddSingleton<IFFmpegRunner, FFmpegRunner>();
         services.AddSingleton<IFFmpegEncoderCatalog, FFmpegEncoderCatalog>();
         services.AddSingleton<IGpuProbe, GpuProbe>();
+        services.AddSingleton<IVideoEncoderProbe, FfmpegVideoEncoderProbe>();
         services.AddSingleton<IMediaProbe, FFprobeService>();
         services.AddSingleton<IMediaJobPlanner, MediaJobPlanner>();
         services.AddSingleton<IMergePlanner, MergeJobPlanner>();

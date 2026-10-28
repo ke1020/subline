@@ -83,6 +83,18 @@ public static class FFmpegArgumentBuilder
             args.Add(FormatTime(step.End!.Value - step.Start.Value));
         }
 
+        // -vaapi_device 是全局选项，必须出现在第一个 -i 之前。
+        var vaapiUpload = NeedsVaapiUpload(step);
+        if (vaapiUpload)
+        {
+            var device = VaapiDevices.Find()
+                ?? throw new VideoEncoderUnavailableException(VaapiEncoderOf(step) ?? VideoEncoderKind.H264Vaapi,
+                    "vaapi（找不到 /dev/dri 渲染节点）");
+
+            args.Add("-vaapi_device");
+            args.Add(device);
+        }
+
         args.Add("-i");
         args.Add(inputPath);
 
@@ -96,7 +108,8 @@ public static class FFmpegArgumentBuilder
         switch (step.Kind)
         {
             case MediaStepKind.VideoTranscode:
-                AppendVideoTranscode(args, step.Video ?? throw Missing(nameof(step.Video)), availableEncoders);
+                AppendVideoTranscode(args, step.Video ?? throw Missing(nameof(step.Video)), availableEncoders,
+                    vaapiUpload);
                 break;
 
             case MediaStepKind.AudioTranscode:
@@ -106,13 +119,13 @@ public static class FFmpegArgumentBuilder
                 break;
 
             case MediaStepKind.Merge:
-                AppendMerge(args, step, availableEncoders);
+                AppendMerge(args, step, availableEncoders, vaapiUpload);
                 break;
 
             case MediaStepKind.CutSegment:
                 if (step.Video is not null)
                 {
-                    AppendVideoTranscode(args, step.Video, availableEncoders);
+                    AppendVideoTranscode(args, step.Video, availableEncoders, vaapiUpload);
                 }
                 else if (step.Audio is not null)
                 {
@@ -138,7 +151,7 @@ public static class FFmpegArgumentBuilder
     }
 
     private static void AppendVideoTranscode(List<string> args, VideoTranscodeSettings video,
-        IReadOnlySet<string>? availableEncoders)
+        IReadOnlySet<string>? availableEncoders, bool vaapiUpload = false)
     {
         var encoder = ResolveEncoder(video.Encoder, availableEncoders);
         var hevc = encoder is "libx265" or "hevc_nvenc";
@@ -151,7 +164,7 @@ public static class FFmpegArgumentBuilder
         AppendProfile(args, encoder, video, x265Params);
         AppendPixelFormat(args, encoder, video);
         AppendTiming(args, video);
-        AppendFilters(args, video);
+        AppendFilters(args, video, vaapiUpload);
         AppendColorTags(args, encoder, video, x265Params);
         AppendVideoAudio(args, video);
         AppendSubtitleTracks(args, video);
@@ -173,7 +186,8 @@ public static class FFmpegArgumentBuilder
     /// 音视频合并：多输入 + filter_complex。
     /// 视频滤镜顺序固定为「烧录字幕 → 文字水印 → Logo 叠加」，音频在「保留 / 替换 / 混音」间三选一。
     /// </summary>
-    private static void AppendMerge(List<string> args, MediaJobStep step, IReadOnlySet<string>? availableEncoders)
+    private static void AppendMerge(List<string> args, MediaJobStep step, IReadOnlySet<string>? availableEncoders,
+        bool vaapiUpload = false)
     {
         var render = step.Merge ?? throw new ArgumentException("合并步骤缺少参数", nameof(step));
         var job = render.Job;
@@ -211,13 +225,15 @@ public static class FFmpegArgumentBuilder
         }
 
         var video = MergeVideoSettings(job);
-        var encoder = ResolveEncoder(job.Encoder, availableEncoders);
-        var x265Params = new List<string>();
 
         // 没有画面叠加时直接 copy 视频流：换/混音轨是最常见的用法，没必要整片重编码。
+        // copy 时也不要解析编码器——硬件不可用的机器照样能换音轨。
         var reencode = job.NeedsFilters;
+        var encoder = reencode ? ResolveEncoder(job.Encoder, availableEncoders) : "copy";
+        var x265Params = new List<string>();
+
         args.Add("-c:v");
-        args.Add(reencode ? encoder : "copy");
+        args.Add(encoder);
 
         if (reencode)
         {
@@ -237,7 +253,7 @@ public static class FFmpegArgumentBuilder
         var textFile = ResolveFontFile();
         if (watermark.HasText && textFile is not null)
         {
-            filters.Add(BuildDrawText(watermark, textFile, Math.Max(16, render.VideoHeight * watermark.MarginPercent / 100)));
+            filters.Add(BuildDrawText(watermark, textFile, MarginPixels(render.VideoHeight, watermark.TextMarginPercent)));
         }
 
         var graph = new List<string>();
@@ -270,7 +286,7 @@ public static class FFmpegArgumentBuilder
                 graph.Add($"[0:v]{string.Join(',', filters)}[base]");
             }
 
-            var margin = Math.Max(0, render.VideoWidth * watermark.MarginPercent / 100);
+            var margin = MarginPixels(render.VideoWidth, watermark.LogoMarginPercent);
             var (x, y) = OverlayExpressions(watermark.LogoCorner, margin);
             graph.Add($"{(filters.Count > 0 ? "[base]" : "[0:v]")}[wm]overlay={x}:{y}:format=auto[v]");
             videoOut = "[v]";
@@ -286,6 +302,13 @@ public static class FFmpegArgumentBuilder
             graph.Add($"[{audioIndex}:a]volume={addedWeight}[add]");
             graph.Add("[main][add]amix=inputs=2:duration=first:dropout_transition=0[a]");
             audioOut = "[a]";
+        }
+
+        if (vaapiUpload)
+        {
+            var source = videoOut == "0:v" ? "[0:v]" : videoOut;
+            graph.Add($"{source}{VaapiUploadFilter(video)}[hw]");
+            videoOut = "[hw]";
         }
 
         if (graph.Count > 0)
@@ -390,11 +413,22 @@ public static class FFmpegArgumentBuilder
 
         if (watermark.TextBoxed)
         {
-            builder.Append(":box=1:boxcolor=black@0.35:boxborderw=10");
+            var boxAlpha = (Math.Clamp(watermark.TextBoxOpacityPercent, 0, 100) / 100d)
+                .ToString("0.##", CultureInfo.InvariantCulture);
+            builder.Append($":box=1:boxcolor=black@{boxAlpha}:boxborderw={watermark.TextBoxPadding}");
         }
 
         return builder.ToString();
     }
+
+    /// <summary>
+    /// 百分比边距换算成像素：文字按画面高度、Logo 按画面宽度取值。
+    /// 尺寸未知时退回 16px——不能让「没探测到尺寸」把边距静默压成 0，那正是边距滑块看起来无效的原因。
+    /// </summary>
+    private static int MarginPixels(int referenceLength, int percent)
+        => referenceLength > 0
+            ? Math.Max(0, (int)Math.Round(referenceLength * Math.Clamp(percent, 0, 30) / 100d))
+            : 16;
 
     private static (string X, string Y) OverlayExpressions(OverlayCorner corner, int margin,
         string textWidth = "w", string textHeight = "h") => corner switch
@@ -466,7 +500,6 @@ public static class FFmpegArgumentBuilder
     private static void AppendRateControl(List<string> args, string encoder, VideoTranscodeSettings video,
         List<string> x265Params)
     {
-        var hardware = encoder is "h264_nvenc" or "hevc_nvenc";
         var software265 = encoder == "libx265";
         var software264 = encoder == "libx264";
         var vp9 = encoder is "libvpx-vp9" or "libvpx";
@@ -492,6 +525,14 @@ public static class FFmpegArgumentBuilder
             return;
         }
 
+        // 硬件编码器各家的码控参数互不通用（nvenc 是 -cq、qsv 是 -global_quality、
+        // amf 是 -qp_i、videotoolbox 是 -q:v、vaapi 是 -qp），整套单独分发。
+        if (IsHardwareEncoder(encoder))
+        {
+            AppendHardwareRateControl(args, encoder, video);
+            return;
+        }
+
         if (video.RateControl == VideoRateControl.Lossless)
         {
             if (software264)
@@ -506,15 +547,6 @@ public static class FFmpegArgumentBuilder
                 x265Params.Add("lossless=1");
                 return;
             }
-
-            if (hardware)
-            {
-                args.Add("-rc");
-                args.Add("constqp");
-                args.Add("-qp");
-                args.Add("0");
-                return;
-            }
         }
 
         if (video.RateControl is VideoRateControl.Vbr or VideoRateControl.Cbr
@@ -522,12 +554,6 @@ public static class FFmpegArgumentBuilder
         {
             var (_, max, buffer) = BitrateWindow(video);
             AppendBitrateWindow(args, video);
-
-            if (hardware)
-            {
-                args.Add("-rc");
-                args.Add(video.RateControl == VideoRateControl.Cbr ? "cbr" : "vbr");
-            }
 
             if (software264)
             {
@@ -553,19 +579,6 @@ public static class FFmpegArgumentBuilder
             return;
         }
 
-        if (hardware)
-        {
-            args.Add("-rc");
-            args.Add("vbr");
-            args.Add("-cq");
-            args.Add(video.QualityCrf.ToString(CultureInfo.InvariantCulture));
-            args.Add("-b:v");
-            args.Add("0");
-            args.Add("-preset");
-            args.Add("p5");
-            return;
-        }
-
         args.Add("-crf");
         args.Add(video.QualityCrf.ToString(CultureInfo.InvariantCulture));
         args.Add("-preset");
@@ -573,7 +586,137 @@ public static class FFmpegArgumentBuilder
     }
 
     /// <summary>
-    /// VP9 / AV1 / MPEG-4 的码率控制：这三者的质量刻度与 x264 的 CRF 不一样，
+    /// 五家硬件编码器的码控参数各写各的：nvenc 用 <c>-cq</c>、qsv 用 <c>-global_quality</c>、
+    /// amf 用 <c>-qp_i/-qp_p</c>、videotoolbox 用 1-100 的 <c>-q:v</c>、vaapi 用 <c>-qp</c>。
+    /// 不能拿 x264 的 <c>-crf</c> 套过来，ffmpeg 会直接报未知参数。
+    /// </summary>
+    private static void AppendHardwareRateControl(List<string> args, string encoder, VideoTranscodeSettings video)
+    {
+        var quality = video.QualityCrf.ToString(CultureInfo.InvariantCulture);
+        var lossless = video.RateControl == VideoRateControl.Lossless;
+        var useBitrate = video.RateControl is VideoRateControl.Vbr or VideoRateControl.Cbr
+            && (video.TargetBitrateKbps is not null || video.MaxBitrateKbps is not null);
+
+        switch (encoder)
+        {
+            case "h264_nvenc":
+            case "hevc_nvenc":
+                if (lossless)
+                {
+                    args.AddRange(new[] { "-rc", "constqp", "-qp", "0" });
+                    return;
+                }
+
+                if (useBitrate)
+                {
+                    AppendBitrateWindow(args, video);
+                    args.AddRange(new[] { "-rc", video.RateControl == VideoRateControl.Cbr ? "cbr" : "vbr" });
+                    return;
+                }
+
+                args.AddRange(new[] { "-rc", "vbr", "-cq", quality, "-b:v", "0", "-preset", "p5" });
+                return;
+
+            case "h264_qsv":
+            case "hevc_qsv":
+                // QSV 的 ICQ 模式：-global_quality 0-51，数值越小质量越高，与 CRF 同向。
+                if (useBitrate)
+                {
+                    AppendBitrateWindow(args, video);
+                    return;
+                }
+
+                args.AddRange(new[]
+                {
+                    "-global_quality", lossless ? "1" : quality, "-preset", "veryfast"
+                });
+                return;
+
+            case "h264_amf":
+            case "hevc_amf":
+                args.AddRange(new[] { "-quality", "balanced" });
+
+                if (lossless)
+                {
+                    args.AddRange(new[] { "-rc", "cqp", "-qp_i", "0", "-qp_p", "0", "-qp_b", "0" });
+                    return;
+                }
+
+                if (useBitrate)
+                {
+                    AppendBitrateWindow(args, video);
+                    args.AddRange(new[] { "-rc", video.RateControl == VideoRateControl.Cbr ? "cbr" : "vbr_peak" });
+                    return;
+                }
+
+                args.AddRange(new[] { "-rc", "cqp", "-qp_i", quality, "-qp_p", quality, "-qp_b", quality });
+                return;
+
+            case "h264_videotoolbox":
+            case "hevc_videotoolbox":
+                if (useBitrate)
+                {
+                    AppendBitrateWindow(args, video);
+                    return;
+                }
+
+                // VideoToolbox 只认 1-100 的质量刻度（越大越好），按 CRF 反算。
+                args.AddRange(new[] { "-q:v", VideoToolboxQuality(video.QualityCrf) });
+                return;
+
+            case "h264_vaapi":
+            case "hevc_vaapi":
+                if (useBitrate)
+                {
+                    args.AddRange(new[] { "-rc_mode", video.RateControl == VideoRateControl.Cbr ? "CBR" : "VBR" });
+                    AppendBitrateWindow(args, video);
+                    return;
+                }
+
+                args.AddRange(new[] { "-qp", lossless ? "0" : quality });
+                return;
+
+            default:
+                args.AddRange(new[] { "-crf", quality });
+                return;
+        }
+    }
+
+    /// <summary>CRF（0-51，越小越好）换算成 VideoToolbox 的 1-100 质量刻度（越大越好）。</summary>
+    private static string VideoToolboxQuality(int crf)
+        => Math.Clamp(100 - crf * 2, 1, 100).ToString(CultureInfo.InvariantCulture);
+
+    private static bool IsHardwareEncoder(string encoder) => encoder is "h264_nvenc" or "hevc_nvenc"
+        or "h264_qsv" or "hevc_qsv" or "h264_amf" or "hevc_amf"
+        or "h264_videotoolbox" or "hevc_videotoolbox" or "h264_vaapi" or "hevc_vaapi";
+
+    private static bool IsVaapiEncoder(string encoder) => encoder is "h264_vaapi" or "hevc_vaapi";
+
+    /// <summary>
+    /// VAAPI 编码器只吃显存帧：需要 <c>-vaapi_device</c> 与滤镜链末尾的 <c>format=nv12,hwupload</c>。
+    /// </summary>
+    private static bool NeedsVaapiUpload(MediaJobStep step) => VaapiEncoderOf(step) is not null;
+
+    private static VideoEncoderKind? VaapiEncoderOf(MediaJobStep step)
+    {
+        if (step.Video is { } video && IsVaapiEncoder(ResolveEncoderNameOrEmpty(video.Encoder)))
+        {
+            return video.Encoder;
+        }
+
+        if (step.Merge is { Job: var job } && job.NeedsFilters
+            && IsVaapiEncoder(ResolveEncoderNameOrEmpty(job.Encoder)))
+        {
+            return job.Encoder;
+        }
+
+        return null;
+    }
+
+    private static string ResolveEncoderNameOrEmpty(VideoEncoderKind encoder)
+        => VideoEncoders.HardwareName(encoder) ?? string.Empty;
+
+    /// <summary>VP9 / AV1 / MPEG-4 的码率控制：这三者的质量刻度与 x264 的 CRF 不一样，
     /// 需要把界面上的「高/均衡/小体积」换算成各自的量化参数。
     /// </summary>
     private static void AppendOpenCodecRateControl(List<string> args, string encoder,
@@ -748,6 +891,12 @@ public static class FFmpegArgumentBuilder
 
     private static void AppendPixelFormat(List<string> args, string encoder, VideoTranscodeSettings video)
     {
+        // VAAPI 的输入已经是上传到显存的帧，再写 -pix_fmt 会和 hwupload 打架。
+        if (IsVaapiEncoder(encoder))
+        {
+            return;
+        }
+
         var pixelFormat = video.PixelFormat;
 
         if (video.IsProRes)
@@ -797,7 +946,7 @@ public static class FFmpegArgumentBuilder
         }
     }
 
-    private static void AppendFilters(List<string> args, VideoTranscodeSettings video)
+    private static void AppendFilters(List<string> args, VideoTranscodeSettings video, bool vaapiUpload = false)
     {
         var filters = new List<string>();
         var flags = video.ScaleFilter ?? "lanczos";
@@ -823,11 +972,26 @@ public static class FFmpegArgumentBuilder
             filters.Add(BuildSubtitleFilter(subtitlePath, video.SubtitleBurnStyle));
         }
 
+        if (vaapiUpload)
+        {
+            filters.Add(VaapiUploadFilter(video));
+        }
+
         if (filters.Count > 0)
         {
             args.Add("-vf");
             args.Add(string.Join(',', filters));
         }
+    }
+
+    /// <summary>VAAPI 编码前把软帧传进显存；10bit 源用 p010，其余用 nv12。</summary>
+    private static string VaapiUploadFilter(VideoTranscodeSettings video)
+    {
+        var format = video.PixelFormat is { } pixelFormat && pixelFormat.Contains("10", StringComparison.Ordinal)
+            ? "p010"
+            : "nv12";
+
+        return $"format={format},hwupload";
     }
 
     private static void AppendColorTags(List<string> args, string encoder, VideoTranscodeSettings video,
@@ -1077,10 +1241,24 @@ public static class FFmpegArgumentBuilder
     {
         static bool Has(IReadOnlySet<string>? set, string name) => set is null || set.Contains(name);
 
+        // 硬件编码器不做静默降级：ffmpeg 里没有这一项就直接报错，由界面提示用户改选。
+        if (VideoEncoders.HardwareName(encoder) is { } hardwareName && !Has(available, hardwareName))
+        {
+            throw new VideoEncoderUnavailableException(encoder, hardwareName);
+        }
+
         return encoder switch
         {
-            VideoEncoderKind.HevcNvenc => Has(available, "hevc_nvenc") ? "hevc_nvenc" : "libx265",
-            VideoEncoderKind.H264Nvenc => Has(available, "h264_nvenc") ? "h264_nvenc" : "libx264",
+            VideoEncoderKind.HevcNvenc => "hevc_nvenc",
+            VideoEncoderKind.H264Nvenc => "h264_nvenc",
+            VideoEncoderKind.H264Qsv => "h264_qsv",
+            VideoEncoderKind.HevcQsv => "hevc_qsv",
+            VideoEncoderKind.H264Amf => "h264_amf",
+            VideoEncoderKind.HevcAmf => "hevc_amf",
+            VideoEncoderKind.H264Videotoolbox => "h264_videotoolbox",
+            VideoEncoderKind.HevcVideotoolbox => "hevc_videotoolbox",
+            VideoEncoderKind.H264Vaapi => "h264_vaapi",
+            VideoEncoderKind.HevcVaapi => "hevc_vaapi",
             VideoEncoderKind.HevcSoftware => "libx265",
             VideoEncoderKind.H264Software => "libx264",
             VideoEncoderKind.Vp9 => Has(available, "libvpx-vp9") ? "libvpx-vp9" : "libvpx",
@@ -1138,4 +1316,22 @@ public static class FFmpegArgumentBuilder
         "aac" => "aac",
         _ => "pcm_s16le"
     };
+}
+
+/// <summary>
+/// 计划里要求的硬件编码器在这台机器上用不了（ffmpeg 没编译、或显卡 / 驱动 / 渲染节点不满足）。
+/// 上层据此提示用户改选软件编码，而不是偷偷换成 <c>libx264</c> 让用户以为硬件生效了。
+/// </summary>
+public sealed class VideoEncoderUnavailableException : Exception
+{
+    public VideoEncoderUnavailableException(VideoEncoderKind encoder, string ffmpegName)
+        : base($"当前环境不支持 {ffmpegName} 硬件编码")
+    {
+        Encoder = encoder;
+        FfmpegName = ffmpegName;
+    }
+
+    public VideoEncoderKind Encoder { get; }
+
+    public string FfmpegName { get; }
 }

@@ -38,8 +38,10 @@
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
+        <!-- 预览舞台用一个中性灰而不是近黑：水印底框是黑色半透明，落在 #05070B 上根本分辨不出来，
+             预览「看不见底框」的反馈就是这么来的。中灰底既保得住白字的可读性，又能看出底框浓淡。 -->
         <Style Selector="Border.stage">
-            <Setter Property="Background" Value="#05070B" />
+            <Setter Property="Background" Value="#333B47" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
@@ -181,6 +183,10 @@
                                     <ComboBox Classes="param" HorizontalAlignment="Stretch"
                                               ItemsSource="{Binding EncoderLabels}"
                                               SelectedIndex="{Binding EncoderIndex, Mode=TwoWay}" />
+                                    <!-- 列表里只剩本机可用的编码；这里是「任务原编码本机不支持，已改用 X」的明确提示 -->
+                                    <TextBlock Text="{Binding VideoEncoderNotice}" IsVisible="{Binding HasVideoEncoderNotice}"
+                                               FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource AmberBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Grid>
 
@@ -209,20 +215,28 @@
 
                     <ctl:AspectRatioDecorator Grid.Row="1" Ratio="1.7777778">
                         <Border Classes="stage">
-                            <Grid RowDefinitions="*,*,*" ColumnDefinitions="*,*,*">
-                                <TextBlock Grid.Row="{Binding TextRow}" Grid.Column="{Binding TextColumn}"
-                                           Text="{Binding PreviewText}"
-                                           IsVisible="{Binding HasPreviewText}"
-                                           Foreground="{Binding PreviewTextBrush}"
-                                           FontSize="{Binding PreviewFontSize}"
-                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                           Margin="14" TextWrapping="Wrap" MaxWidth="220" />
-                                <Image Grid.Row="{Binding LogoRow}" Grid.Column="{Binding LogoColumn}"
-                                       Source="{Binding PreviewLogo}"
+                            <!-- 水印靠哪个角就贴哪两条边，另一边留 0 —— 和 ffmpeg 的 x/y 只减一次边距一致；
+                                 文字底下那层就是「半透明底框」，浓淡与留白跟首选项走。 -->
+                            <Grid>
+                                <Border IsVisible="{Binding HasPreviewText}"
+                                        HorizontalAlignment="{Binding PreviewTextHorizontal}"
+                                        VerticalAlignment="{Binding PreviewTextVertical}"
+                                        Margin="{Binding PreviewTextMargin}"
+                                        Padding="{Binding PreviewTextPadding}"
+                                        Background="{Binding PreviewTextBoxBrush}">
+                                    <TextBlock Text="{Binding PreviewText}"
+                                               Foreground="{Binding PreviewTextBrush}"
+                                               Opacity="{Binding PreviewTextOpacity}"
+                                               FontSize="{Binding PreviewFontSize}"
+                                               TextWrapping="Wrap" MaxWidth="220" />
+                                </Border>
+                                <Image Source="{Binding PreviewLogo}"
                                        IsVisible="{Binding HasPreviewLogo}"
                                        Width="{Binding LogoWidth}" Stretch="Uniform"
-                                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                                       Margin="10" />
+                                       Opacity="{Binding PreviewLogoOpacity}"
+                                       HorizontalAlignment="{Binding PreviewLogoHorizontal}"
+                                       VerticalAlignment="{Binding PreviewLogoVertical}"
+                                       Margin="{Binding PreviewLogoMargin}" />
                             </Grid>
                         </Border>
                     </ctl:AspectRatioDecorator>

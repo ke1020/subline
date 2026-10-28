@@ -6,7 +6,21 @@ namespace Subline.Media;
 public sealed record MediaJobProgress(int StepIndex, int StepCount, double StepPercent, double OverallPercent,
     bool IsFinished);
 
-public sealed record MediaJobResult(bool Succeeded, bool Canceled, string ErrorTail, IReadOnlyList<string> Outputs);
+public enum MediaJobFailureKind
+{
+    None,
+
+    /// <summary>计划指定了硬件编码，但本机探测下来根本不支持。</summary>
+    HardwareEncoderUnavailable
+}
+
+public sealed record MediaJobFailure(MediaJobFailureKind Kind, VideoEncoderKind Encoder);
+
+public sealed record MediaJobResult(bool Succeeded, bool Canceled, string ErrorTail, IReadOnlyList<string> Outputs)
+{
+    /// <summary>失败的结构化原因，供界面翻译成用户能看懂的提示；<see cref="ErrorTail"/> 只作日志兜底。</summary>
+    public MediaJobFailure? Failure { get; init; }
+}
 
 public interface IMediaProcessor
 {
@@ -20,14 +34,16 @@ public sealed class MediaProcessor : IMediaProcessor
     private readonly IFFmpegRunner _runner;
     private readonly IMediaProbe _probe;
     private readonly IFFmpegEncoderCatalog _encoders;
+    private readonly IVideoEncoderProbe _encoderProbe;
 
     public MediaProcessor(IFFmpegLocator locator, IFFmpegRunner runner, IMediaProbe probe,
-        IFFmpegEncoderCatalog encoders)
+        IFFmpegEncoderCatalog encoders, IVideoEncoderProbe encoderProbe)
     {
         _locator = locator;
         _runner = runner;
         _probe = probe;
         _encoders = encoders;
+        _encoderProbe = encoderProbe;
     }
 
     public async Task<MediaJobResult> ProcessAsync(MediaJobPlan plan, IProgress<MediaJobProgress>? progress = null,
@@ -57,6 +73,12 @@ public sealed class MediaProcessor : IMediaProcessor
 
         trace?.Write($"ffmpeg：{toolchain.FfmpegPath}");
 
+        // 本机不支持的硬件编码直接拒绝：不偷偷换 libx264，否则用户以为硬件生效了。
+        if (await ValidateHardwareEncodersAsync(plan, trace, cancellationToken).ConfigureAwait(false) is { } refusal)
+        {
+            return refusal;
+        }
+
         var sourceDuration = await TryProbeDurationAsync(plan.SourcePath, cancellationToken).ConfigureAwait(false);
         trace?.Write($"探测时长：{sourceDuration?.ToString() ?? "(未知)"}");
         var weights = plan.Steps
@@ -69,7 +91,7 @@ public sealed class MediaProcessor : IMediaProcessor
         }
 
         IReadOnlySet<string>? encoders = null;
-        if (plan.Steps.Any(s => s.Video is { NeedsEncoderCatalog: true }))
+        if (plan.Steps.Any(s => s.Video is { NeedsEncoderCatalog: true } || s.Merge is { Job.NeedsEncoderCatalog: true }))
         {
             encoders = await _encoders.GetAsync(cancellationToken).ConfigureAwait(false);
         }
@@ -124,6 +146,14 @@ public sealed class MediaProcessor : IMediaProcessor
             {
                 arguments = FFmpegArgumentBuilder.Build(step, plan.SourcePath, encoders);
             }
+            catch (VideoEncoderUnavailableException exception)
+            {
+                trace?.Write($"硬件编码不可用：{exception.Message}");
+                return new MediaJobResult(false, false, exception.Message, outputs)
+                {
+                    Failure = new MediaJobFailure(MediaJobFailureKind.HardwareEncoderUnavailable, exception.Encoder)
+                };
+            }
             catch (ArgumentException exception)
             {
                 trace?.Write($"构建 ffmpeg 参数失败：{exception.Message}");
@@ -138,30 +168,6 @@ public sealed class MediaProcessor : IMediaProcessor
             var result = await _runner
                 .RunAsync(new FFmpegRequest(toolchain.FfmpegPath, arguments, Trace: trace), relay, cancellationToken)
                 .ConfigureAwait(false);
-
-            if (!result.Succeeded && !result.Canceled && step.Video is { IsHardware: true } hardware)
-            {
-                TryDelete(step.OutputPath);
-
-                var fallback = step with { Video = hardware with { Encoder = HardwareFallback(hardware.Encoder) } };
-                trace?.Write($"硬件编码 {hardware.Encoder} 失败，改用 {fallback.Video?.Encoder} 重试");
-
-                IReadOnlyList<string> retryArguments;
-                try
-                {
-                    retryArguments = FFmpegArgumentBuilder.Build(fallback, plan.SourcePath, encoders);
-                }
-                catch (ArgumentException exception)
-                {
-                    trace?.Write($"构建回退参数失败：{exception.Message}");
-                    return new MediaJobResult(false, false, exception.Message, outputs);
-                }
-
-                result = await _runner
-                    .RunAsync(new FFmpegRequest(toolchain.FfmpegPath, retryArguments, Trace: trace), relay,
-                        cancellationToken)
-                    .ConfigureAwait(false);
-            }
 
             if (result.Canceled)
             {
@@ -214,11 +220,60 @@ public sealed class MediaProcessor : IMediaProcessor
         }
     }
 
-    private static VideoEncoderKind HardwareFallback(VideoEncoderKind encoder) => encoder switch
+    /// <summary>
+    /// 执行前核对：计划里点名要用的硬件编码器，本机是否真的支持。
+    /// 合并步骤的编码器挂在 <c>Merge.Job</c> 上，只看 <c>step.Video</c> 会漏掉它。
+    /// </summary>
+    private async Task<MediaJobResult?> ValidateHardwareEncodersAsync(MediaJobPlan plan, IDebugTrace? trace,
+        CancellationToken cancellationToken)
     {
-        VideoEncoderKind.HevcNvenc => VideoEncoderKind.HevcSoftware,
-        _ => VideoEncoderKind.H264Software
-    };
+        var required = plan.Steps
+            .Select(HardwareEncoder)
+            .OfType<VideoEncoderKind>()
+            .Distinct()
+            .ToArray();
+
+        if (required.Length == 0)
+        {
+            return null;
+        }
+
+        IReadOnlySet<VideoEncoderKind> supported;
+        try
+        {
+            supported = await _encoderProbe.GetSupportedAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return new MediaJobResult(false, true, string.Empty, Array.Empty<string>());
+        }
+
+        var missing = required.Where(encoder => !supported.Contains(encoder)).ToArray();
+        if (missing.Length == 0)
+        {
+            return null;
+        }
+
+        var names = string.Join("、", missing.Select(encoder => VideoEncoders.HardwareName(encoder)));
+        trace?.Write($"硬件编码不可用：{names}（本机可用：{string.Join("、", supported.Select(
+            encoder => VideoEncoders.HardwareName(encoder)))}）");
+
+        return new MediaJobResult(false, false, $"当前设备不支持 {names} 硬件编码", Array.Empty<string>())
+        {
+            Failure = new MediaJobFailure(MediaJobFailureKind.HardwareEncoderUnavailable, missing[0])
+        };
+    }
+
+    /// <summary>这一步实际会用到硬件编码器吗（`-c copy` 的合并步骤不算）。</summary>
+    private static VideoEncoderKind? HardwareEncoder(MediaJobStep step)
+    {
+        if (step.Video is { IsHardware: true } video)
+        {
+            return video.Encoder;
+        }
+
+        return step.Merge is { Job.NeedsFilters: true, Job.IsHardware: true } merge ? merge.Job.Encoder : null;
+    }
 
     private async Task<TimeSpan?> TryProbeDurationAsync(string path, CancellationToken cancellationToken)
     {

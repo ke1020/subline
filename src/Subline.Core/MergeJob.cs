@@ -45,20 +45,27 @@ public enum OverlayCorner
 public sealed record WatermarkSettings(
     bool Enabled = false,
     string? LogoPath = null,
+    bool LogoEnabled = true,
     OverlayCorner LogoCorner = OverlayCorner.TopRight,
     int LogoScalePercent = 15,
     int LogoOpacityPercent = 85,
-    int MarginPercent = 3,
+    int LogoMarginPercent = 3,
     string? Text = null,
+    bool TextEnabled = true,
     OverlayCorner TextCorner = OverlayCorner.BottomLeft,
     int TextSize = 28,
     string TextColor = "#FFFFFF",
     int TextOpacityPercent = 80,
-    bool TextBoxed = true)
+    int TextMarginPercent = 3,
+    bool TextBoxed = true,
+    int TextBoxOpacityPercent = 35,
+    int TextBoxPadding = 10)
 {
-    public bool HasLogo => Enabled && !string.IsNullOrWhiteSpace(LogoPath);
+    /// <summary>图片水印是否参与输出：总开关、单项开关、路径三者都要成立。</summary>
+    public bool HasLogo => Enabled && LogoEnabled && !string.IsNullOrWhiteSpace(LogoPath);
 
-    public bool HasText => Enabled && !string.IsNullOrWhiteSpace(Text);
+    /// <summary>文字水印是否参与输出：总开关、单项开关、文案三者都要成立。</summary>
+    public bool HasText => Enabled && TextEnabled && !string.IsNullOrWhiteSpace(Text);
 
     public static WatermarkSettings Default { get; } = new();
 
@@ -67,9 +74,12 @@ public sealed record WatermarkSettings(
     {
         LogoScalePercent = Math.Clamp(LogoScalePercent, 2, 80),
         LogoOpacityPercent = Math.Clamp(LogoOpacityPercent, 0, 100),
-        MarginPercent = Math.Clamp(MarginPercent, 0, 30),
+        LogoMarginPercent = Math.Clamp(LogoMarginPercent, 0, 30),
         TextSize = Math.Clamp(TextSize, 8, 160),
-        TextOpacityPercent = Math.Clamp(TextOpacityPercent, 0, 100)
+        TextOpacityPercent = Math.Clamp(TextOpacityPercent, 0, 100),
+        TextMarginPercent = Math.Clamp(TextMarginPercent, 0, 30),
+        TextBoxOpacityPercent = Math.Clamp(TextBoxOpacityPercent, 0, 100),
+        TextBoxPadding = Math.Clamp(TextBoxPadding, 0, 60)
     };
 }
 
@@ -100,6 +110,12 @@ public sealed record MergeJob(
 
     /// <summary>是否需要重编码（有滤镜或烧录字幕时不能直接 copy 视频流）。</summary>
     public bool NeedsFilters => BurnsSubtitles || Watermark.HasLogo || Watermark.HasText;
+
+    /// <summary>合并步骤的编码器挂在 Job 上而不是步骤的 Video 上，可用性校验要单独看这里。</summary>
+    public bool IsHardware => VideoEncoders.IsHardware(Encoder);
+
+    /// <summary>硬件编码器与 AV1 都要先探测 ffmpeg 是否提供该编码器。</summary>
+    public bool NeedsEncoderCatalog => IsHardware || Encoder is VideoEncoderKind.Av1;
 
     public string SourceStem => Path.GetFileNameWithoutExtension(VideoPath);
 
@@ -136,5 +152,10 @@ public sealed record MergeRenderSettings(MergeJob Job, int VideoWidth, int Video
 {
     public static MergeRenderSettings Create(MergeJob job) => new(job, 0, 0);
 
-    public bool NeedsVideoSize => Job.Watermark.HasLogo && (VideoWidth <= 0 || VideoHeight <= 0);
+    /// <summary>
+    /// 是否还缺源视频尺寸：Logo 宽度按画面宽度换算，文字与 Logo 的边距也按画面尺寸换算，
+    /// 所以只要有任意一种水印，没探测到尺寸都会让参数退化成固定值（边距恒 16px）。
+    /// </summary>
+    public bool NeedsVideoSize =>
+        (Job.Watermark.HasLogo || Job.Watermark.HasText) && (VideoWidth <= 0 || VideoHeight <= 0);
 }
