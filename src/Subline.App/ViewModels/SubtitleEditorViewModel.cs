@@ -666,6 +666,15 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         IsAudioLoading = true;
         MediaName = Path.GetFileName(mediaPath);
 
+        if (!_audioFactory.IsSupported)
+        {
+            // 没有音频后端就不要假装能播：明确告诉用户「只能静音编辑」，字幕本身完全不受影响。
+            IsAudioLoading = false;
+            HasAudio = false;
+            ErrorMessage = _localizer.Get("SubtitleEditor.AudioPlaybackUnsupported");
+            return;
+        }
+
         try
         {
             _audio ??= CreateAudio();

@@ -16,7 +16,16 @@ public enum SubtitleAlignment
 /// </summary>
 public sealed record SubtitleStyle
 {
-    public const string DefaultFontName = "Microsoft YaHei";
+    /// <summary>
+    /// 默认字体名：按平台挑一个「系统自带、且含 CJK 字形」的字体。
+    /// 硬编码 <c>Microsoft YaHei</c> 在 macOS / Linux 上根本不存在，libass 会静默回退，
+    /// 中文可能变方框或走形，而且用户在字体下拉里也找不到同名项。
+    /// </summary>
+    public static string DefaultFontName => OperatingSystem.IsWindows()
+        ? "Microsoft YaHei"
+        : OperatingSystem.IsMacOS()
+            ? "PingFang SC"
+            : "Noto Sans CJK SC";
     public const int DefaultFontSize = 54;
     public const string DefaultPrimaryColor = "#FFFFFF";
     public const string DefaultOutlineColor = "#000000";
@@ -88,21 +97,35 @@ public sealed record SubtitleStyle
     }
 
     /// <summary>
+    /// 样式数值（字号、边距、描边、阴影）的基准画面高度：全部按「1080p 像素」书写。
+    /// ASS 输出的 PlayResY 恒为 1080，因此数值可以直接下发；烧录到别的画布基准时再按比例折算。
+    /// </summary>
+    public const int ReferenceHeight = 1080;
+
+    /// <summary>
     /// 生成 ffmpeg <c>subtitles</c> 滤镜的 <c>force_style</c> 参数值（不含外层引号）。
     /// 与 <see cref="ToAssStyleLine"/> 共用同一份样式，保证烧录与 ASS 输出外观一致。
+    /// <paramref name="scale"/> 用于把「1080p 基准像素」换算到别的画布基准
+    /// （ffmpeg 的 SRT/VTT 解码器把画布固定为 288，见 <c>FFmpegArgumentBuilder.BuildSubtitleFilter</c>）。
     /// </summary>
-    public string ToForceStyle()
+    public string ToForceStyle(double scale = 1d)
     {
         var style = Normalized();
+        var factor = double.IsFinite(scale) && scale > 0 ? scale : 1d;
+
+        var fontSize = Math.Max(1, (int)Math.Round(style.FontSize * factor));
+        var marginV = Math.Max(0, (int)Math.Round(style.MarginVertical * factor));
+        var outline = Math.Round(Math.Max(0, style.OutlineWidth * factor), 2);
+        var shadow = Math.Round(Math.Max(0, style.Shadow * factor), 2);
 
         return string.Create(CultureInfo.InvariantCulture,
-            $"FontName={style.FontName},FontSize={style.FontSize}," +
+            $"FontName={style.FontName},FontSize={fontSize}," +
             $"PrimaryColour={ToAssColor(style.PrimaryColor, DefaultPrimaryColor)}," +
             $"OutlineColour={ToAssColor(style.OutlineColor, DefaultOutlineColor)}," +
             $"BackColour={ToAssColor(style.BackColor, DefaultBackColor, style.BackAlpha)}," +
             $"Bold={(style.Bold ? -1 : 0)},BorderStyle=1," +
-            $"Outline={style.OutlineWidth:0.##},Shadow={style.Shadow:0.##}," +
-            $"MarginV={style.MarginVertical},Alignment={(int)style.Alignment}");
+            $"Outline={outline:0.##},Shadow={shadow:0.##}," +
+            $"MarginV={marginV},Alignment={(int)style.Alignment}");
     }
 
     /// <summary>把 <c>#RRGGBB</c> 转成带透明度的 ASS 颜色 <c>&amp;HAABBGGRR</c>。</summary>

@@ -21,7 +21,7 @@
                     Click="OnCloseClick"
                     ToolTip.Tip="{DynamicResource L.Window.CloseWindow}"
                     AutomationProperties.Name="CloseDialog">
-                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
             </Button>
         </Grid>
     </Border>

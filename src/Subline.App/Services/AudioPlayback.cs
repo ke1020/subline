@@ -35,6 +35,12 @@ public interface IAudioPlayback : IDisposable
 
 public interface IAudioPlaybackFactory
 {
+    /// <summary>
+    /// 当前平台是否有可用的音频输出后端。NAudio 只能走 WASAPI，也就只有 Windows 能用；
+    /// 其它平台必须如实返回 false，让界面禁用播放并说明原因，而不是点一下就崩或静默无声。
+    /// </summary>
+    bool IsSupported { get; }
+
     IAudioPlayback Create();
 }
 
@@ -46,6 +52,8 @@ public sealed class AudioPlaybackFactory : IAudioPlaybackFactory
     {
         _extractor = extractor;
     }
+
+    public bool IsSupported => OperatingSystem.IsWindows();
 
     public IAudioPlayback Create() => new NaudioAudioPlayback(_extractor);
 }
@@ -92,6 +100,12 @@ public sealed class NaudioAudioPlayback : IAudioPlayback
     public async Task<bool> LoadAsync(string mediaPath, CancellationToken cancellationToken = default)
     {
         Release();
+
+        // 非 Windows 上没有 WASAPI，直接判定不可播放：既省掉一次 ffmpeg 转码，也不会在 WasapiOut 上炸掉。
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
 
         var playable = await _extractor.EnsurePlayableAsync(mediaPath, cancellationToken).ConfigureAwait(true);
         if (playable is null)

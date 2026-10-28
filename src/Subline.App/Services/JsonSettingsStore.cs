@@ -52,11 +52,55 @@ public sealed class JsonSettingsStore : ISettingsStore
             }
 
             var json = File.ReadAllText(path).TrimStart('\uFEFF');
-            return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+            return MigrateWatermarkMargins(settings, json);
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             return new AppSettings();
         }
     }
+
+    /// <summary>
+    /// 水印边距从「一个值」拆成水平 / 垂直两项后，老 settings.json 里的
+    /// <c>textMarginPercent</c> / <c>logoMarginPercent</c> 会直接被忽略（属性已不存在），
+    /// 用户调过的边距就会悄悄回到默认 3%。这里读到旧字段时把值同时铺到两个新字段上，
+    /// 升级前后看到的边距保持一致；新字段一旦存在就不再覆盖。
+    /// </summary>
+    private static AppSettings MigrateWatermarkMargins(AppSettings settings, string json)
+    {
+        if (settings.Watermark is not { } watermark)
+        {
+            return settings;
+        }
+
+        using var document = JsonDocument.Parse(json);
+        if (!document.RootElement.TryGetProperty("watermark", out var element) ||
+            element.ValueKind != JsonValueKind.Object)
+        {
+            return settings;
+        }
+
+        var legacyText = TryReadMargin(element, "textMarginPercent");
+        var legacyLogo = TryReadMargin(element, "logoMarginPercent");
+        if (legacyText is null && legacyLogo is null)
+        {
+            return settings;
+        }
+
+        settings.Watermark = watermark with
+        {
+            TextMarginHorizontalPercent = legacyText ?? watermark.TextMarginHorizontalPercent,
+            TextMarginVerticalPercent = legacyText ?? watermark.TextMarginVerticalPercent,
+            LogoMarginHorizontalPercent = legacyLogo ?? watermark.LogoMarginHorizontalPercent,
+            LogoMarginVerticalPercent = legacyLogo ?? watermark.LogoMarginVerticalPercent
+        };
+
+        return settings;
+    }
+
+    private static int? TryReadMargin(JsonElement watermark, string name)
+        => watermark.TryGetProperty(name, out var value) && value.TryGetInt32(out var percent)
+            ? Math.Clamp(percent, 0, 30)
+            : null;
 }

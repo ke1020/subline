@@ -16,7 +16,9 @@ public sealed class ModelInstaller : IModelInstaller
     /// <summary>已经找过历史布局的模型 id：同一个进程只尝试迁移一次。</summary>
     private readonly HashSet<string> _legacyChecked = new(StringComparer.Ordinal);
 
-    public static string DefaultModelsRoot => Path.Combine(AppContext.BaseDirectory, "models");
+    /// <summary>模型根目录：老位置（安装目录）存在就沿用，否则落到用户数据目录。</summary>
+    public static string DefaultModelsRoot => AppPaths.ResolveWritableRoot(
+        Path.Combine(AppContext.BaseDirectory, "models"), "models");
 
     public ModelInstaller(NetworkOptions network)
         : this(network, new ModelOptions())
@@ -316,7 +318,7 @@ public sealed class ModelInstaller : IModelInstaller
             TryDeleteDirectory(staging);
 
             if (completed && archivePath.StartsWith(
-                    Path.Combine(ModelsRoot, ".downloads"), StringComparison.OrdinalIgnoreCase))
+                    Path.Combine(ModelsRoot, ".downloads"), PathComparison.Comparison))
             {
                 TryDeleteFile(archivePath);
                 TryDeleteFile(archivePath + PartialSuffix);
@@ -531,10 +533,8 @@ public sealed class ModelInstaller : IModelInstaller
 
     private static void EnsureContained(string root, string path)
     {
-        var rootFull = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
-        var targetFull = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar);
-        if (!targetFull.Equals(rootFull, StringComparison.OrdinalIgnoreCase)
-            && !targetFull.StartsWith(rootFull + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+        // 比较规则跟平台走：Linux 大小写敏感，把 Models/ 与 models/ 视为同一路径会让越界校验失效。
+        if (!PathComparison.IsUnder(root, path))
         {
             throw new InvalidOperationException($"目标路径越界：{path}");
         }

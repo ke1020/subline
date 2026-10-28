@@ -37,17 +37,17 @@
                 <Button x:Name="MinimizeButton" Classes="win-btn" Click="OnMinimizeClick"
                         AutomationProperties.Name="MinimizeWindow"
                         ToolTip.Tip="{DynamicResource L.Window.MinimizeWindow}">
-                    <PathIcon Data="{StaticResource Icon.Subtract}" Width="10" Height="10" />
+                    <PathIcon Data="{StaticResource Icon.Subtract}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                 </Button>
                 <Button x:Name="MaximizeButton" Classes="win-btn" Click="OnMaximizeClick"
                         AutomationProperties.Name="MaximizeWindow"
                         ToolTip.Tip="{DynamicResource L.Window.Maximize}">
-                    <PathIcon Data="{StaticResource Icon.Square}" Width="9" Height="9" />
+                    <PathIcon Data="{StaticResource Icon.Square}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                 </Button>
                 <Button Classes="win-btn" Click="OnCloseClick"
                         AutomationProperties.Name="CloseWindow"
                         ToolTip.Tip="{DynamicResource L.Window.CloseWindow}">
-                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="10" Height="10" />
+                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                 </Button>
             </StackPanel>
         </Grid>

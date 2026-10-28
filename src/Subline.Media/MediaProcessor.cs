@@ -11,10 +11,13 @@ public enum MediaJobFailureKind
     None,
 
     /// <summary>计划指定了硬件编码，但本机探测下来根本不支持。</summary>
-    HardwareEncoderUnavailable
+    HardwareEncoderUnavailable,
+
+    /// <summary>计划里有文字水印，但系统里找不到可用的字体文件。</summary>
+    WatermarkFontUnavailable
 }
 
-public sealed record MediaJobFailure(MediaJobFailureKind Kind, VideoEncoderKind Encoder);
+public sealed record MediaJobFailure(MediaJobFailureKind Kind, VideoEncoderKind? Encoder = null);
 
 public sealed record MediaJobResult(bool Succeeded, bool Canceled, string ErrorTail, IReadOnlyList<string> Outputs)
 {
@@ -123,21 +126,28 @@ public sealed class MediaProcessor : IMediaProcessor
 
             TraceStep(trace, index + 1, plan.Steps.Count, step);
 
-            // 合并步骤要用源视频宽度换算 Logo 的百分比宽度。
-            if (step.Merge is { NeedsVideoSize: true } mergeInfo)
+            // 合并步骤要用源视频宽度换算 Logo / 边距 / 字号的像素值；
+            // 需要重编码时还要把色彩标签带过去，否则 4K HDR 素材加水印后会掉成「无标签 8bit」。
+            if (step.Merge is { } mergeInfo && (mergeInfo.NeedsVideoSize || mergeInfo.Job.NeedsFilters))
             {
                 var probeInfo = await _probe.ProbeAsync(plan.SourcePath, cancellationToken).ConfigureAwait(false);
-                if (probeInfo is { Width: > 0, Height: > 0 })
+                if (probeInfo is not null)
                 {
                     step = step with
                     {
                         Merge = mergeInfo with
                         {
-                            VideoWidth = probeInfo.Width.Value,
-                            VideoHeight = probeInfo.Height.Value
+                            VideoWidth = probeInfo.Width is > 0 ? probeInfo.Width.Value : mergeInfo.VideoWidth,
+                            VideoHeight = probeInfo.Height is > 0 ? probeInfo.Height.Value : mergeInfo.VideoHeight,
+                            ColorPrimaries = probeInfo.ColorPrimaries ?? mergeInfo.ColorPrimaries,
+                            ColorTransfer = probeInfo.ColorTransfer ?? mergeInfo.ColorTransfer,
+                            ColorMatrix = probeInfo.ColorSpace ?? mergeInfo.ColorMatrix,
+                            BitDepth = probeInfo.BitDepth ?? mergeInfo.BitDepth
                         }
                     };
-                    trace?.Write($"合并基准尺寸：{probeInfo.Width}×{probeInfo.Height}");
+                    trace?.Write($"合并基准尺寸：{probeInfo.Width}×{probeInfo.Height}" +
+                                 $"（色彩 {probeInfo.ColorPrimaries ?? "-"}/{probeInfo.ColorTransfer ?? "-"}，" +
+                                 $"{probeInfo.BitDepth?.ToString() ?? "-"}bit）");
                 }
             }
 
@@ -152,6 +162,14 @@ public sealed class MediaProcessor : IMediaProcessor
                 return new MediaJobResult(false, false, exception.Message, outputs)
                 {
                     Failure = new MediaJobFailure(MediaJobFailureKind.HardwareEncoderUnavailable, exception.Encoder)
+                };
+            }
+            catch (WatermarkFontUnavailableException exception)
+            {
+                trace?.Write($"文字水印缺字体：{exception.Message}");
+                return new MediaJobResult(false, false, exception.Message, outputs)
+                {
+                    Failure = new MediaJobFailure(MediaJobFailureKind.WatermarkFontUnavailable)
                 };
             }
             catch (ArgumentException exception)

@@ -83,7 +83,19 @@ public sealed class GpuProbe : IGpuProbe
             return new GpuInfo(rocmName, null, "rocm-smi");
         }
 
-        // 3) Windows 通用兜底：CIM 里的显卡控制器名称 + 驱动版本（AMD / Intel / 老驱动）。
+        // 3) macOS：Apple Silicon 与 Intel Mac 都没有 nvidia-smi / rocm-smi，走系统自带的 system_profiler。
+        if (OperatingSystem.IsMacOS())
+        {
+            var profiler = await RunAsync("system_profiler", ["SPDisplaysDataType"], cancellationToken)
+                .ConfigureAwait(false);
+            var model = ParseSystemProfiler(profiler);
+            if (model is not null)
+            {
+                return new GpuInfo(model, null, "system_profiler");
+            }
+        }
+
+        // 4) Windows 通用兜底：CIM 里的显卡控制器名称 + 驱动版本（AMD / Intel / 老驱动）。
         if (OperatingSystem.IsWindows())
         {
             var cim = await RunAsync("powershell",
@@ -96,6 +108,37 @@ public sealed class GpuProbe : IGpuProbe
             if (adapter is not null)
             {
                 return new GpuInfo(adapter.Value.Name, adapter.Value.DriverVersion, "wmi");
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 解析 macOS <c>system_profiler SPDisplaysDataType</c> 的输出。Apple Silicon 与 Intel Mac 都写作
+    /// <c>Chipset Model: Apple M2 Pro</c>；解析不到就返回 <c>null</c>，状态栏显示不了型号而已。
+    /// </summary>
+    public static string? ParseSystemProfiler(string? output)
+    {
+        foreach (var line in SplitLines(output))
+        {
+            var colon = line.IndexOf(':', StringComparison.Ordinal);
+            if (colon <= 0)
+            {
+                continue;
+            }
+
+            var key = line[..colon].Trim();
+            if (!key.Equals("Chipset Model", StringComparison.OrdinalIgnoreCase) &&
+                !key.Equals("Chip", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var name = line[(colon + 1)..].Trim();
+            if (name.Length > 2 && name.Any(char.IsLetter))
+            {
+                return name;
             }
         }
 

@@ -41,6 +41,8 @@ public enum OverlayCorner
 /// <summary>
 /// 全局水印设置：在首选项里统一配置，合并任务默认套用，单个任务可选择不使用。
 /// 可序列化进 <c>settings.json</c>（只用简单属性）。
+/// 边距拆成水平 / 垂直两项：水平按画面<b>宽度</b>取百分比，垂直按画面<b>高度</b>取百分比——
+/// 16:9 画面下同一个百分比在两个方向上的像素数本来就不一样，合成一个值必然一头不对。
 /// </summary>
 public sealed record WatermarkSettings(
     bool Enabled = false,
@@ -49,14 +51,16 @@ public sealed record WatermarkSettings(
     OverlayCorner LogoCorner = OverlayCorner.TopRight,
     int LogoScalePercent = 15,
     int LogoOpacityPercent = 85,
-    int LogoMarginPercent = 3,
+    int LogoMarginHorizontalPercent = 3,
+    int LogoMarginVerticalPercent = 3,
     string? Text = null,
     bool TextEnabled = true,
     OverlayCorner TextCorner = OverlayCorner.BottomLeft,
     int TextSize = 28,
     string TextColor = "#FFFFFF",
     int TextOpacityPercent = 80,
-    int TextMarginPercent = 3,
+    int TextMarginHorizontalPercent = 3,
+    int TextMarginVerticalPercent = 3,
     bool TextBoxed = true,
     int TextBoxOpacityPercent = 35,
     int TextBoxPadding = 10)
@@ -74,10 +78,12 @@ public sealed record WatermarkSettings(
     {
         LogoScalePercent = Math.Clamp(LogoScalePercent, 2, 80),
         LogoOpacityPercent = Math.Clamp(LogoOpacityPercent, 0, 100),
-        LogoMarginPercent = Math.Clamp(LogoMarginPercent, 0, 30),
+        LogoMarginHorizontalPercent = Math.Clamp(LogoMarginHorizontalPercent, 0, 30),
+        LogoMarginVerticalPercent = Math.Clamp(LogoMarginVerticalPercent, 0, 30),
         TextSize = Math.Clamp(TextSize, 8, 160),
         TextOpacityPercent = Math.Clamp(TextOpacityPercent, 0, 100),
-        TextMarginPercent = Math.Clamp(TextMarginPercent, 0, 30),
+        TextMarginHorizontalPercent = Math.Clamp(TextMarginHorizontalPercent, 0, 30),
+        TextMarginVerticalPercent = Math.Clamp(TextMarginVerticalPercent, 0, 30),
         TextBoxOpacityPercent = Math.Clamp(TextBoxOpacityPercent, 0, 100),
         TextBoxPadding = Math.Clamp(TextBoxPadding, 0, 60)
     };
@@ -96,7 +102,8 @@ public sealed record MergeJob(
     WatermarkSettings Watermark,
     string ContainerExtension,
     VideoEncoderKind Encoder,
-    int QualityCrf)
+    int QualityCrf,
+    SubtitleStyle? SubtitleStyle = null)
 {
     /// <summary>是否真的有附加音轨参与（选了替换/混音且路径有效）。</summary>
     public bool HasAudioTrack => AudioMode != MergeAudioMode.Keep
@@ -147,8 +154,18 @@ public sealed record MergeJob(
     }
 }
 
-/// <summary>交给 ffmpeg 构建器的合并参数：携带源视频尺寸，用于按百分比换算 Logo 像素宽度。</summary>
-public sealed record MergeRenderSettings(MergeJob Job, int VideoWidth, int VideoHeight)
+/// <summary>
+/// 交给 ffmpeg 构建器的合并参数：携带源视频尺寸（百分比换算 Logo 宽度 / 边距 / 字号）
+/// 与色彩信息（HDR 源重编码时要原样写回标签，否则播放器会按 BT.709 解释而发灰）。
+/// </summary>
+public sealed record MergeRenderSettings(
+    MergeJob Job,
+    int VideoWidth,
+    int VideoHeight,
+    string? ColorPrimaries = null,
+    string? ColorTransfer = null,
+    string? ColorMatrix = null,
+    int? BitDepth = null)
 {
     public static MergeRenderSettings Create(MergeJob job) => new(job, 0, 0);
 

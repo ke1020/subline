@@ -33,7 +33,9 @@ public sealed class CrispAsrInstaller
         _baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
     }
 
-    public string ToolsRoot => Path.Combine(_baseDirectory, "tools", "crispasr");
+    /// <summary>引擎安装根：老位置（安装目录）存在就沿用，否则落到用户数据目录（安装目录常常只读）。</summary>
+    public string ToolsRoot => AppPaths.ResolveWritableRoot(
+        Path.Combine(_baseDirectory, "tools", "crispasr"), "tools", "crispasr");
 
     public string GetTargetDirectory(CrispAsrAsset asset)
         => Path.Combine(ToolsRoot, CrispAsrPlatform.Rid, asset.Variant);

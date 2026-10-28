@@ -20,6 +20,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Subline.Ai\Subline.Ai.csproj" />
     <ProjectReference Include="..\..\src\Subline.Media\Subline.Media.csproj" />
+    <!-- 密钥存储（AesGcmSecretStore）住在 App 层：只引用程序集，用例不触碰任何 Avalonia 类型。 -->
+    <ProjectReference Include="..\..\src\Subline.App\Subline.App.csproj" />
   </ItemGroup>
 
 </Project>

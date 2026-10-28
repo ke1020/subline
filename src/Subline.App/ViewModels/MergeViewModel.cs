@@ -25,7 +25,18 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
     private readonly IDialogService _dialogs;
     private readonly Localizer _localizer;
     private readonly ISettingsStore _settings;
+    private readonly IMediaProbe _probe;
     private readonly Action<MergeJob> _enqueue;
+
+    /// <summary>
+    /// 预览画布的参考尺寸 = 待处理视频的输出分辨率。水印的字号 / Logo 宽度 / 边距都是输出像素，
+    /// 预览必须按这个尺寸排布，再由 Viewbox 等比缩到预览区实际大小，否则两边比例毫无关系。
+    /// 探测失败时用 1080p 兜底，至少不会让「字号 28px」在预览里被放大成巨字。
+    /// </summary>
+    private int _videoWidth = WatermarkGeometry.FallbackWidth;
+    private int _videoHeight = WatermarkGeometry.FallbackHeight;
+
+    private CancellationTokenSource? _sizeProbe;
 
     /// <summary>
     /// 下拉实际展示的编码选项：<see cref="AllEncoderOptions"/> 按本机探测结果过滤后的结果。
@@ -98,11 +109,13 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
     private string _status = string.Empty;
 
     public MergeViewModel(IDialogService dialogs, Localizer localizer, ISettingsStore settings,
-        Action<MergeJob> enqueue, MergeJob? job = null, IReadOnlySet<VideoEncoderKind>? supportedEncoders = null)
+        IMediaProbe probe, Action<MergeJob> enqueue, MergeJob? job = null,
+        IReadOnlySet<VideoEncoderKind>? supportedEncoders = null)
     {
         _dialogs = dialogs;
         _localizer = localizer;
         _settings = settings;
+        _probe = probe;
         _enqueue = enqueue;
         _watermark = (job?.Watermark ?? settings.Current.Watermark ?? WatermarkSettings.Default).Normalized();
         _watermarkFromJob = job is not null;
@@ -164,10 +177,27 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
 
     public string PreviewText => HasPreviewText ? _watermark.Text! : string.Empty;
 
-    /// <summary>预览用：把水印颜色与字号按窗口尺寸缩小显示。</summary>
     public IBrush PreviewTextBrush => TryBrush(_watermark.TextColor);
 
-    public double PreviewFontSize => Math.Clamp(_watermark.TextSize * 0.75, 10, 34);
+    /// <summary>
+    /// 预览画布 = 输出画面像素：字号、Logo 宽度、边距全部按输出像素写，Viewbox 负责等比缩到预览区，
+    /// 缩放比就是「预览宽度 / 视频宽度」。这样预览里占多大、成片里就占多大。
+    /// </summary>
+    public double PreviewCanvasWidth => _videoWidth;
+
+    public double PreviewCanvasHeight => _videoHeight;
+
+    /// <summary>预览框的宽高比跟视频走：竖屏 / 21:9 素材不会先被塞进 16:9 再变形。</summary>
+    public double PreviewAspectRatio => _videoHeight > 0 ? (double)_videoWidth / _videoHeight : 16d / 9d;
+
+    /// <summary>
+    /// 与 drawtext 的 <c>fontsize</c> 同值（输出像素）：<c>TextSize</c> 是 1080p 基准像素，
+    /// 这里按画布高度换算，不再乘任何魔法系数。
+    /// </summary>
+    public double PreviewFontSize => WatermarkGeometry.TextPixels(_videoHeight, _watermark.TextSize);
+
+    /// <summary>只用于说明预览是按哪个分辨率等比的，顺带暴露探测结果。</summary>
+    public string PreviewSizeHint => Localize("Merge.PreviewScale", _videoWidth, _videoHeight);
 
     public Bitmap? PreviewLogo => UseWatermark && HasLogoContent ? _previewLogo : null;
 
@@ -181,11 +211,15 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
     /// <summary>
     /// 预览示意：边距只作用于水印靠近的那两条边（靠左上就压左边与上边），另外两条边留 0。
     /// 与 ffmpeg 里 overlay / drawtext 的 x、y 各只减一次边距是同一套语义——四边等距内缩会让水印
-    /// 看起来停在画面中间，反而比实际输出离边更远。
+    /// 看起来停在画面中间，反而比实际输出离边更远。像素值由 <see cref="WatermarkGeometry"/> 统一换算。
     /// </summary>
-    public Thickness PreviewTextMargin => MarginFor(_watermark.TextCorner, _watermark.TextMarginPercent);
+    public Thickness PreviewTextMargin => MarginFor(_watermark.TextCorner,
+        WatermarkGeometry.HorizontalMarginPixels(_videoWidth, _watermark.TextMarginHorizontalPercent),
+        WatermarkGeometry.VerticalMarginPixels(_videoHeight, _watermark.TextMarginVerticalPercent));
 
-    public Thickness PreviewLogoMargin => MarginFor(_watermark.LogoCorner, _watermark.LogoMarginPercent);
+    public Thickness PreviewLogoMargin => MarginFor(_watermark.LogoCorner,
+        WatermarkGeometry.HorizontalMarginPixels(_videoWidth, _watermark.LogoMarginHorizontalPercent),
+        WatermarkGeometry.VerticalMarginPixels(_videoHeight, _watermark.LogoMarginVerticalPercent));
 
     public HorizontalAlignment PreviewTextHorizontal => AlignHorizontal(_watermark.TextCorner);
     public VerticalAlignment PreviewTextVertical => AlignVertical(_watermark.TextCorner);
@@ -198,12 +232,13 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
             (byte)(Math.Clamp(_watermark.TextBoxOpacityPercent, 0, 100) * 255 / 100), 0, 0, 0))
         : Brushes.Transparent;
 
-    /// <summary>底框留白：% 参数按预览尺寸折半；没开底框时留白也归零，免得文字白缩一截。</summary>
+    /// <summary>底框留白与 drawtext 的 <c>boxborderw</c> 同值；没开底框时归零。</summary>
     public Thickness PreviewTextPadding => _watermark.TextBoxed
-        ? new Thickness(Math.Clamp(_watermark.TextBoxPadding * 0.5, 0, 16))
+        ? new Thickness(Math.Clamp(_watermark.TextBoxPadding, 0, 60))
         : default;
 
-    public double LogoWidth => 220 * Math.Clamp(_watermark.LogoScalePercent, 2, 80) / 100d;
+    /// <summary>Logo 宽度同样取输出像素（画面宽度的百分比），再由 Viewbox 等比缩小。</summary>
+    public double LogoWidth => WatermarkGeometry.LogoWidthPixels(_videoWidth, _watermark.LogoScalePercent);
 
     public string WatermarkSummary
     {
@@ -223,7 +258,8 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
 
             if (HasTextContent)
             {
-                parts.Add(Localize("Merge.WatermarkText", CornerLabel(_watermark.TextCorner), _watermark.TextOpacityPercent));
+                parts.Add(Localize("Merge.WatermarkText", CornerLabel(_watermark.TextCorner),
+                    _watermark.TextSize, _watermark.TextOpacityPercent));
             }
 
             return parts.Count == 0 ? Localize("Merge.WatermarkEmpty") : string.Join(" · ", parts);
@@ -247,11 +283,15 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
 
     public event EventHandler? CloseRequested;
 
-    /// <summary>页面关闭时释放预览图，避免反复进入页面堆积 GIF/位图句柄。</summary>
+    /// <summary>页面关闭时释放预览图与未完成的探测，避免反复进入页面堆积 GIF/位图句柄。</summary>
     public void Dispose()
     {
         _previewLogo?.Dispose();
         _previewLogo = null;
+
+        _sizeProbe?.Cancel();
+        _sizeProbe?.Dispose();
+        _sizeProbe = null;
     }
 
     /// <summary>
@@ -366,6 +406,87 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
     private static bool Contains(IReadOnlyList<ParamOption> options, VideoEncoderKind encoder)
         => options.Any(option => MediaParameterValues.ParseEncoder(option.Value) == encoder);
 
+    /// <summary>
+    /// 预览的画布尺寸跟着视频真实分辨率走：字号、Logo 宽度、百分比边距都是输出像素，
+    /// 只有知道画面多宽多高，预览才谈得上「按缩放比例算」。
+    /// </summary>
+    partial void OnVideoPathChanged(string value) => RefreshPreviewSize();
+
+    private void RefreshPreviewSize()
+    {
+        _sizeProbe?.Cancel();
+        _sizeProbe?.Dispose();
+        _sizeProbe = null;
+
+        var path = VideoPath;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            ApplyVideoSize(null);
+            return;
+        }
+
+        var cts = new CancellationTokenSource();
+        _sizeProbe = cts;
+        _ = ProbeSizeAsync(path, cts);
+    }
+
+    private async Task ProbeSizeAsync(string path, CancellationTokenSource cts)
+    {
+        MediaProbeInfo? info = null;
+        try
+        {
+            info = await _probe.ProbeAsync(path, cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch
+        {
+            // 探测失败不该拦住入队：预览退回 1080p 参考尺寸就行。
+        }
+
+        if (cts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        ApplyVideoSize(info);
+    }
+
+    private void ApplyVideoSize(MediaProbeInfo? info)
+    {
+        var width = info?.Width ?? 0;
+        var height = info?.Height ?? 0;
+        if (width <= 0)
+        {
+            width = WatermarkGeometry.FallbackWidth;
+        }
+
+        if (height <= 0)
+        {
+            height = WatermarkGeometry.FallbackHeight;
+        }
+
+        if (width == _videoWidth && height == _videoHeight)
+        {
+            return;
+        }
+
+        _videoWidth = width;
+        _videoHeight = height;
+
+        foreach (var name in new[]
+                 {
+                     nameof(PreviewCanvasWidth), nameof(PreviewCanvasHeight), nameof(PreviewAspectRatio),
+                     nameof(PreviewFontSize), nameof(LogoWidth), nameof(PreviewTextMargin),
+                     nameof(PreviewLogoMargin), nameof(PreviewSizeHint)
+                 })
+        {
+            OnPropertyChanged(name);
+        }
+    }
+
     [RelayCommand]
     private async Task BrowseVideoAsync()
     {
@@ -432,7 +553,9 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
         _watermark with { Enabled = UseWatermark },
         SelectedExtension,
         MediaParameterValues.ParseEncoder(SelectedValue(_encoderOptions, EncoderIndex).Value),
-        MediaParameterValues.ParseQualityCrf(SelectedValue(QualityOptions, QualityIndex).Value));
+        MediaParameterValues.ParseQualityCrf(SelectedValue(QualityOptions, QualityIndex).Value),
+        // 烧录字幕要用首选项里的样式：不带上就会走 ffmpeg 默认样式，和转码页外观对不上。
+        _settings.Current.SubtitleStyle);
 
     private void Restore(MergeJob job)
     {
@@ -521,21 +644,22 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
         _ => "Corner.BottomRight"
     });
 
-    /// <summary>预览画面约 300×169，30% 边距折成 48px——够看出差别，又不至于把水印推到正中。</summary>
-    private static Thickness MarginFor(OverlayCorner corner, int percent)
+    /// <summary>把已经算好的水平 / 垂直像素边距落到「水印靠哪两条边」上。</summary>
+    private static Thickness MarginFor(OverlayCorner corner, int horizontal, int vertical)
     {
-        var margin = Math.Round(Math.Clamp(percent, 0, 30) * 1.6);
+        var h = Math.Max(0, horizontal);
+        var v = Math.Max(0, vertical);
         return corner switch
         {
-            OverlayCorner.TopLeft => new Thickness(margin, margin, 0, 0),
-            OverlayCorner.TopCenter => new Thickness(0, margin, 0, 0),
-            OverlayCorner.TopRight => new Thickness(0, margin, margin, 0),
-            OverlayCorner.MiddleLeft => new Thickness(margin, 0, 0, 0),
+            OverlayCorner.TopLeft => new Thickness(h, v, 0, 0),
+            OverlayCorner.TopCenter => new Thickness(0, v, 0, 0),
+            OverlayCorner.TopRight => new Thickness(0, v, h, 0),
+            OverlayCorner.MiddleLeft => new Thickness(h, 0, 0, 0),
             OverlayCorner.Center => default,
-            OverlayCorner.MiddleRight => new Thickness(0, 0, margin, 0),
-            OverlayCorner.BottomLeft => new Thickness(margin, 0, 0, margin),
-            OverlayCorner.BottomCenter => new Thickness(0, 0, 0, margin),
-            _ => new Thickness(0, 0, margin, margin)
+            OverlayCorner.MiddleRight => new Thickness(0, 0, h, 0),
+            OverlayCorner.BottomLeft => new Thickness(h, 0, 0, v),
+            OverlayCorner.BottomCenter => new Thickness(0, 0, 0, v),
+            _ => new Thickness(0, 0, h, v)
         };
     }
 

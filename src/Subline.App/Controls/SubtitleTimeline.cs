@@ -84,18 +84,25 @@ public sealed class SubtitleTimeline : Control
     private static readonly Typeface MonoFace = new("Consolas, Menlo, monospace");
 
     private static readonly IBrush GrabFillBrush = new SolidColorBrush(Colors.White);
-    // 抓取光标是进程级静态位图，构建一次就不再重建，这里的描边色不跟随配色切换。
+    // 抓取光标位图只在系统缩放变化时重建，这里的描边色不跟随编辑器配色切换。
     private static readonly IBrush GrabOutlineBrush = new SolidColorBrush(Color.Parse("#FF1E3444"));
 
     private static readonly Cursor CrossCursor = new(StandardCursorType.Cross);
     private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
     private static readonly Cursor ResizeCursor = new(StandardCursorType.SizeWestEast);
 
-    /// <summary>悬停态：Icon.HandLeft，表示播放头/字幕块可以抓住。</summary>
-    private static readonly Cursor GrabCursor = CreateIconCursor("Icon.HandLeft", new PixelPoint(20, 16), 2);
+    /// <summary>
+    /// 悬停态：Icon.HandLeft，表示播放头/字幕块可以抓住。
+    /// 位图按物理像素渲染，因此不能在静态字段里一次算完——缩放变化时由
+    /// <see cref="UpdateIconCursors"/> 重建。
+    /// </summary>
+    private Cursor _grabCursor = HandCursor;
 
     /// <summary>按下拖动中：Icon.HandGrab，按下即生效，比张开手略小一圈。</summary>
-    private static readonly Cursor GrabbingCursor = CreateIconCursor("Icon.HandGrab", new PixelPoint(16, 16), 5);
+    private Cursor _grabbingCursor = HandCursor;
+
+    /// <summary>光标位图当前对应的缩放比；0 表示还没建过。</summary>
+    private double _cursorScaling;
 
     private TimelineCue? _dragCue;
     private int _dragMode;
@@ -136,6 +143,61 @@ public sealed class SubtitleTimeline : Control
     {
         base.OnAttachedToVisualTree(e);
         ReloadPalette();
+
+        // 光标位图是按物理像素渲染的：缩放变了必须重做，否则 200% 下只有一半大小且发虚。
+        if (TopLevel.GetTopLevel(this) is { } topLevel)
+        {
+            UpdateIconCursors(topLevel.RenderScaling);
+            topLevel.ScalingChanged += OnTopLevelScalingChanged;
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is { } topLevel)
+        {
+            topLevel.ScalingChanged -= OnTopLevelScalingChanged;
+        }
+
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    private void OnTopLevelScalingChanged(object? sender, EventArgs e)
+    {
+        if (sender is TopLevel topLevel)
+        {
+            UpdateIconCursors(topLevel.RenderScaling);
+        }
+    }
+
+    /// <summary>
+    /// 按当前缩放重建手形光标位图。位图尺寸与自动 DPI 都乘缩放比，
+    /// 这样 100% / 150% / 200% 下光标的<b>逻辑尺寸</b>一致（以前固定 32px@96dpi）。
+    /// </summary>
+    private void UpdateIconCursors(double scaling)
+    {
+        if (scaling <= 0 || Math.Abs(scaling - _cursorScaling) < 0.01)
+        {
+            return;
+        }
+
+        var previousGrab = _grabCursor;
+        var previousGrabbing = _grabbingCursor;
+        _cursorScaling = scaling;
+
+        // 热点与内边距都在「16 逻辑像素」的画布坐标系里，与 CreateIconCursor 的 logicalSize 对应。
+        _grabCursor = CreateIconCursor("Icon.HandLeft", new PixelPoint(10, 8), 1, scaling);
+        _grabbingCursor = CreateIconCursor("Icon.HandGrab", new PixelPoint(8, 8), 2.5, scaling);
+
+        // 正在显示的光标也要换掉，否则要等下一次 hover 才更新。
+        if (ReferenceEquals(Cursor, previousGrab))
+        {
+            Cursor = _grabCursor;
+        }
+        else if (ReferenceEquals(Cursor, previousGrabbing))
+        {
+            Cursor = _grabbingCursor;
+        }
     }
 
     private IBrush Resolve(string key, IBrush fallback) =>
@@ -405,13 +467,13 @@ public sealed class SubtitleTimeline : Control
 
         if (point.Y >= Bounds.Height - ScrollbarHeight)
         {
-            Cursor = GrabCursor;
+            Cursor = _grabCursor;
             var (thumbX, thumbWidth) = GetScrollThumb(Bounds.Width);
             if (point.X >= thumbX && point.X <= thumbX + thumbWidth)
             {
                 _scrollDragging = true;
                 _scrollOriginX = point.X;
-                Cursor = GrabbingCursor;
+                Cursor = _grabbingCursor;
             }
             else
             {
@@ -455,7 +517,7 @@ public sealed class SubtitleTimeline : Control
             var right = (hit.End - ViewStart) / span * Bounds.Width;
             var edge = Math.Min(HandleWidth, Math.Max(4, (right - left) / 3));
             _dragMode = point.X - left <= edge ? 1 : right - point.X <= edge ? 2 : 0;
-            Cursor = _dragMode == 0 ? GrabbingCursor : ResizeCursor;
+            Cursor = _dragMode == 0 ? _grabbingCursor : ResizeCursor;
             e.Pointer.Capture(this);
             e.Handled = true;
             return;
@@ -476,7 +538,7 @@ public sealed class SubtitleTimeline : Control
 
         if (grabCursor)
         {
-            Cursor = GrabbingCursor;
+            Cursor = _grabbingCursor;
         }
         pointer.Capture(this);
         ScrubStarted?.Invoke(this, EventArgs.Empty);
@@ -736,11 +798,11 @@ public sealed class SubtitleTimeline : Control
 
         if (hit is { } cue)
         {
-            Cursor = IsOnEdge(point, cue) ? ResizeCursor : GrabCursor;
+            Cursor = IsOnEdge(point, cue) ? ResizeCursor : _grabCursor;
         }
         else if (onPlayhead || onScrollbar)
         {
-            Cursor = GrabCursor;
+            Cursor = _grabCursor;
         }
         else
         {
@@ -928,12 +990,20 @@ public sealed class SubtitleTimeline : Control
     }
 
     /// <summary>
-    /// 用图标几何渲染一张手形光标（32×32，按墨迹范围等比居中，白底深边）；资源或渲染不可用时退回系统手形。
+    /// 用图标几何渲染一张手形光标（16 逻辑像素，按墨迹范围等比居中，白底深边）。
+    /// <paramref name="scaling"/> 为当前渲染缩放：位图按物理像素放大、DPI 同比设置，
+    /// 但绘制坐标系是 DIP（仍为 16 逻辑像素），拟合与居中必须按逻辑尺寸算。
+    /// <paramref name="hotspot"/> 与 <paramref name="padding"/> 都以这 16 逻辑像素为基准。
+    /// 资源或渲染不可用时退回系统手形。
     /// </summary>
-    private static Cursor CreateIconCursor(string resourceKey, PixelPoint hotspot, double padding)
+    private static Cursor CreateIconCursor(string resourceKey, PixelPoint hotspot, double padding, double scaling)
     {
-        const int pixelSize = 32;
-        const double outlinePixels = 1.1;
+        // 位图像素数 = 16×scaling、DPI = 96×scaling，系统按「16 逻辑像素」显示，各缩放下视觉大小一致。
+        // 注意 RenderTargetBitmap.CreateDrawingContext() 的坐标是 DIP（16 见方），不是位图像素：
+        // 用 pixelSize 去算缩放会让内容在高分屏上按物理像素溢出，被位图边界裁掉（2x 下只剩四分之一）。
+        const double logicalSize = 16;
+        const double outlineWidth = 1.1;
+        var ratio = scaling > 0 ? scaling : 1d;
 
         try
         {
@@ -950,26 +1020,34 @@ public sealed class SubtitleTimeline : Control
                 return HandCursor;
             }
 
-            var scale = Math.Min((pixelSize - padding * 2) / bounds.Width,
-                (pixelSize - padding * 2) / bounds.Height);
-            var offsetX = (pixelSize - bounds.Width * scale) / 2 - bounds.X * scale;
-            var offsetY = (pixelSize - bounds.Height * scale) / 2 - bounds.Y * scale;
+            var pixelSize = Math.Max(8, (int)Math.Round(logicalSize * ratio));
+            var scale = Math.Min((logicalSize - padding * 2) / bounds.Width,
+                (logicalSize - padding * 2) / bounds.Height);
+            var offsetX = (logicalSize - bounds.Width * scale) / 2 - bounds.X * scale;
+            var offsetY = (logicalSize - bounds.Height * scale) / 2 - bounds.Y * scale;
 
             // 光标为进程级单例，位图随光标一直存活，不释放。
-            var bitmap = new RenderTargetBitmap(new PixelSize(pixelSize, pixelSize), new Vector(96, 96));
+            var bitmap = new RenderTargetBitmap(new PixelSize(pixelSize, pixelSize),
+                new Vector(96 * ratio, 96 * ratio));
 
             using (var context = bitmap.CreateDrawingContext())
             {
                 var transform = Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(offsetX, offsetY);
                 using (context.PushTransform(transform))
                 {
-                    // 笔宽换算回几何单位，保证像素级粗细一致。
-                    context.DrawGeometry(null, new Pen(GrabOutlineBrush, outlinePixels / scale), geometry);
+                    // 笔宽按逻辑单位给：DPI 缩放后是 1.1×scaling 物理像素，
+                    // 与同尺寸的其他 16px 光标描边粗细一致。
+                    context.DrawGeometry(null, new Pen(GrabOutlineBrush, outlineWidth / scale), geometry);
                     context.DrawGeometry(GrabFillBrush, null, geometry);
                 }
             }
 
-            return new Cursor(bitmap, hotspot);
+            // 热点坐标是位图像素，同样要乘缩放。
+            var scaledHotspot = new PixelPoint(
+                (int)Math.Round(hotspot.X * ratio),
+                (int)Math.Round(hotspot.Y * ratio));
+
+            return new Cursor(bitmap, scaledHotspot);
         }
         catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException
                                        or ArgumentException or IOException)

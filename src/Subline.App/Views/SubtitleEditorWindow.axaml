@@ -421,7 +421,7 @@
                     <Button Classes="btn sm" Command="{Binding OpenMediaCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.LoadMediaShortcut}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource Icon.Video}" Width="12" Height="12"
+                            <PathIcon Data="{StaticResource Icon.Video}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                       VerticalAlignment="Center" />
                             <TextBlock Text="{DynamicResource L.SubtitleEditor.LoadMedia}"
                                        VerticalAlignment="Center" />
@@ -430,7 +430,7 @@
                     <Button Classes="btn sm" Command="{Binding OpenCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.OpenShortcut}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="12" Height="12"
+                            <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                       VerticalAlignment="Center" />
                             <TextBlock Text="{DynamicResource L.SubtitleEditor.Open}"
                                        VerticalAlignment="Center" />
@@ -440,7 +440,7 @@
                             IsEnabled="{Binding HasCues}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.ReloadShortcut}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="12" Height="12"
+                            <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                       VerticalAlignment="Center" />
                             <TextBlock Text="{DynamicResource L.SubtitleEditor.Reload}"
                                        VerticalAlignment="Center" />
@@ -453,7 +453,7 @@
                             <Button Classes="split-part" Command="{Binding SaveCommand}"
                                     ToolTip.Tip="{DynamicResource L.SubtitleEditor.SaveShortcut}">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <PathIcon Data="{StaticResource Icon.Save}" Width="12" Height="12"
+                                    <PathIcon Data="{StaticResource Icon.Save}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Text="{DynamicResource L.SubtitleEditor.Save}"
                                                VerticalAlignment="Center" />
@@ -467,13 +467,13 @@
                                     HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
                                     AutomationProperties.Name="SaveAsMenu"
                                     ToolTip.Tip="{DynamicResource L.SubtitleEditor.SaveAsShortcut}">
-                                <PathIcon Data="{StaticResource Icon.MoreHorizontal}" Width="12" Height="12" />
+                                <PathIcon Data="{StaticResource Icon.MoreHorizontal}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" />
                                 <Button.Flyout>
                                     <MenuFlyout Placement="BottomEdgeAlignedRight">
                                         <MenuItem Header="{DynamicResource L.SubtitleEditor.SaveAs}"
                                                   Command="{Binding SaveAsCommand}">
                                             <MenuItem.Icon>
-                                                <PathIcon Data="{StaticResource Icon.SaveArrowRight}" Width="12" Height="12" />
+                                                <PathIcon Data="{StaticResource Icon.SaveArrowRight}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" />
                                             </MenuItem.Icon>
                                         </MenuItem>
                                     </MenuFlyout>
@@ -510,7 +510,7 @@
                                          VerticalAlignment="Center" />
                                 <Ellipse Width="76" Height="76" Fill="#14FFFFFF"
                                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                <PathIcon Data="{StaticResource Icon.VideoOff}" Width="26" Height="26"
+                                <PathIcon Data="{StaticResource Icon.VideoOff}" Width="{StaticResource IconSizeEmptyState}" Height="{StaticResource IconSizeEmptyState}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center"
                                           Foreground="{DynamicResource Dim2Brush}" />
                             </Panel>
@@ -524,7 +524,7 @@
 
                         <StackPanel Spacing="8" MaxWidth="330" IsVisible="{Binding ShowEmptyState}"
                                     HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="26" Height="26"
+                            <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="{StaticResource IconSizeEmptyState}" Height="{StaticResource IconSizeEmptyState}"
                                       Opacity="0.6" HorizontalAlignment="Center"
                                       Foreground="{DynamicResource Dim2Brush}" />
                             <TextBlock Text="{DynamicResource L.SubtitleEditor.Empty}" FontSize="{DynamicResource FontSizeSubtitle}"
@@ -546,9 +546,9 @@
                                 AutomationProperties.Name="PlayPause"
                                 ToolTip.Tip="{DynamicResource L.SubtitleEditor.PlayPause}">
                             <Panel>
-                                <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12"
+                                <PathIcon Data="{StaticResource Icon.Play}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                           Foreground="White" IsVisible="{Binding !IsPlaying}" />
-                                <PathIcon Data="{StaticResource Icon.Pause}" Width="12" Height="12"
+                                <PathIcon Data="{StaticResource Icon.Pause}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                           Foreground="White" IsVisible="{Binding IsPlaying}" />
                             </Panel>
                         </Button>
@@ -588,9 +588,9 @@
                                 Command="{Binding ToggleTimelineCommand}"
                                 ToolTip.Tip="{DynamicResource L.SubtitleEditor.TimelineToggle}">
                             <Panel>
-                                <PathIcon Data="{StaticResource Icon.ArrowAutofitUp}" Width="11" Height="11"
+                                <PathIcon Data="{StaticResource Icon.ArrowAutofitUp}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                           IsVisible="{Binding IsTimelineCollapsed}" />
-                                <PathIcon Data="{StaticResource Icon.ArrowAutofitDown}" Width="11" Height="11"
+                                <PathIcon Data="{StaticResource Icon.ArrowAutofitDown}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                           IsVisible="{Binding !IsTimelineCollapsed}" />
                             </Panel>
                         </Button>
@@ -618,7 +618,7 @@
                                     AutomationProperties.Name="AddCue"
                                     ToolTip.Tip="{DynamicResource L.SubtitleEditor.InsertCueHere}">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
-                                    <PathIcon Data="{StaticResource Icon.Add}" Width="9" Height="9"
+                                    <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Text="{DynamicResource L.SubtitleEditor.InsertCue}"
                                                FontSize="{DynamicResource FontSizeBody}" VerticalAlignment="Center" />
@@ -653,11 +653,11 @@
                                                     VerticalAlignment="Center">
                                             <Button Classes="mini-icon" Command="{Binding SeekCommand}"
                                                     ToolTip.Tip="{DynamicResource L.SubtitleEditor.SeekToCue}">
-                                                <PathIcon Data="{StaticResource Icon.Play}" Width="9" Height="9" />
+                                                <PathIcon Data="{StaticResource Icon.Play}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                                             </Button>
                                             <Button Classes="mini-icon danger" Command="{Binding DeleteCommand}"
                                                     ToolTip.Tip="{DynamicResource L.SubtitleEditor.Remove}">
-                                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="10" Height="10" />
+                                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                                             </Button>
                                         </StackPanel>
                                     </Grid>
@@ -690,28 +690,28 @@
                 <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
                     <Button Classes="tl-btn" Command="{Binding ZoomOutCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.ZoomOut}">
-                        <PathIcon Data="{StaticResource Icon.Subtract}" Width="10" Height="10" />
+                        <PathIcon Data="{StaticResource Icon.Subtract}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                     </Button>
                     <Slider Grid.Column="1" Classes="tl-zoom" Minimum="0" Maximum="1"
                             Value="{Binding ZoomPosition, Mode=TwoWay}" />
                     <Button Grid.Column="2" Classes="tl-btn" Command="{Binding ZoomInCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.ZoomIn}">
-                        <PathIcon Data="{StaticResource Icon.Add}" Width="10" Height="10" />
+                        <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                     </Button>
                     <TextBlock Grid.Column="3" Classes="mono" Text="{Binding ZoomText}" FontSize="{DynamicResource FontSizeBody}"
                                MinWidth="42" TextAlignment="Center" VerticalAlignment="Center"
                                Foreground="{DynamicResource DimBrush}" />
                     <Button Grid.Column="4" Classes="tl-btn" Command="{Binding FitAllCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.Fit}">
-                        <PathIcon Data="{StaticResource Icon.ArrowFit}" Width="11" Height="11" />
+                        <PathIcon Data="{StaticResource Icon.ArrowFit}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                     </Button>
                     <Button Grid.Column="5" Classes="tl-btn" Command="{Binding UndoCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.Undo}">
-                        <PathIcon Data="{StaticResource Icon.Reset}" Width="11" Height="11" />
+                        <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                     </Button>
                     <Button Grid.Column="6" Classes="tl-btn" Command="{Binding RedoCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.Redo}">
-                        <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="11" Height="11" />
+                        <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                     </Button>
                     <Button Grid.Column="7" Classes="tl-btn" Width="NaN" MinWidth="24" Padding="7,0"
                             Classes.active="{Binding IsSnapEnabled}"

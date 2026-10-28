@@ -91,7 +91,7 @@
         <DataTemplate DataType="{x:Type vm:NoteFieldViewModel}" x:DataType="vm:NoteFieldViewModel">
             <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,6"
                         IsVisible="{Binding IsVisible}">
-                <PathIcon Data="{StaticResource Icon.Check}" Width="10" Height="10"
+                <PathIcon Data="{StaticResource Icon.Check}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
                           Foreground="{DynamicResource GreenBrush}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}"
                            Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
@@ -121,7 +121,7 @@
                                          Text="{Binding Start, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                          PlaceholderText="{DynamicResource L.Inspector.Segments.Placeholder}"
                                          ToolTip.Tip="{Binding ErrorText}" />
-                                <PathIcon Grid.Column="1" Data="{StaticResource Icon.ArrowRight}" Width="9" Height="9"
+                                <PathIcon Grid.Column="1" Data="{StaticResource Icon.ArrowRight}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
                                           Foreground="{DynamicResource Dim2Brush}"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 <TextBox Grid.Column="2" Classes="seg-input" Classes.invalid="{Binding IsInvalid}"
@@ -131,7 +131,7 @@
                                 <Button Grid.Column="3" Classes="seg-del"
                                         Command="{Binding DeleteCommand}"
                                         ToolTip.Tip="{DynamicResource L.Inspector.Segments.Delete}">
-                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                                 </Button>
                             </Grid>
                         </DataTemplate>
@@ -142,7 +142,7 @@
                         HorizontalContentAlignment="Center" Margin="0,6,0,0"
                         Command="{Binding AddSegmentCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
+                        <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                         <TextBlock Text="{DynamicResource L.Inspector.Segments.Add}" />
                     </StackPanel>
                 </Button>
@@ -201,26 +201,28 @@
                     <Button Classes="tb-btn"
                             Command="{Binding AddFilesCommand}" VerticalAlignment="Center">
                         <StackPanel Orientation="Horizontal" Spacing="5">
-                            <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
+                            <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                             <AccessText Text="{DynamicResource L.Top.AddFilesAccess}" />
                         </StackPanel>
                     </Button>
                 </StackPanel>
 
-                <StackPanel Grid.Column="6" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" Margin="8,0,0,0">
+                <!-- macOS 上改用系统装饰（原生红绿灯），这组自绘按钮会在代码里隐藏 -->
+                <StackPanel x:Name="WindowButtons" Grid.Column="6" Orientation="Horizontal" Spacing="2"
+                            VerticalAlignment="Center" Margin="8,0,0,0">
                     <Button Classes="win-btn" Click="Minimize_Click"
                             AutomationProperties.Name="MinimizeWindow"
                             ToolTip.Tip="{DynamicResource L.Window.Minimize}">
-                        <PathIcon Data="{StaticResource Icon.Subtract}" Width="10" Height="10" />
+                        <PathIcon Data="{StaticResource Icon.Subtract}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                     </Button>
                     <Button Classes="win-btn" Click="Maximize_Click"
                             AutomationProperties.Name="MaximizeWindow"
                             ToolTip.Tip="{DynamicResource L.Window.Maximize}">
-                        <PathIcon Data="{StaticResource Icon.Square}" Width="9" Height="9" />
+                        <PathIcon Data="{StaticResource Icon.Square}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                     </Button>
                     <Button Classes="win-btn" Click="Close_Click"
                             ToolTip.Tip="{DynamicResource L.Window.Close}">
-                        <PathIcon Data="{StaticResource Icon.Dismiss}" Width="10" Height="10" />
+                        <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                     </Button>
                 </StackPanel>
             </Grid>
@@ -259,7 +261,7 @@
                                 <Grid ColumnDefinitions="3,18,*,Auto" ColumnSpacing="8">
                                     <Border Width="3" Height="16" CornerRadius="0,3,3,0"
                                             Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsAllFilter}" />
-                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Files}" Width="12" Height="12"
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Files}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{DynamicResource L.Side.All}" VerticalAlignment="Center" />
                                     <Border Grid.Column="3" Classes="side-num">
@@ -273,7 +275,7 @@
                                 <Grid ColumnDefinitions="3,18,*,Auto" ColumnSpacing="8">
                                     <Border Width="3" Height="16" CornerRadius="0,3,3,0"
                                             Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsVideoFilter}" />
-                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Video}" Width="12" Height="12"
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Video}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{DynamicResource L.Side.Video}" VerticalAlignment="Center" />
                                     <Border Grid.Column="3" Classes="side-num">
@@ -287,7 +289,7 @@
                                 <Grid ColumnDefinitions="3,18,*,Auto" ColumnSpacing="8">
                                     <Border Width="3" Height="16" CornerRadius="0,3,3,0"
                                             Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsAudioFilter}" />
-                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Audio}" Width="12" Height="12"
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Audio}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{DynamicResource L.Side.Audio}" VerticalAlignment="Center" />
                                     <Border Grid.Column="3" Classes="side-num">
@@ -301,7 +303,7 @@
                                 <Grid ColumnDefinitions="3,18,*,Auto" ColumnSpacing="8">
                                     <Border Width="3" Height="16" CornerRadius="0,3,3,0"
                                             Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsSubtitleFilter}" />
-                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Subtitle}" Width="12" Height="12"
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Subtitle}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{DynamicResource L.Side.Subtitle}" VerticalAlignment="Center" />
                                     <Border Grid.Column="3" Classes="side-num">
@@ -322,7 +324,7 @@
                                 <Grid ColumnDefinitions="3,18,*" ColumnSpacing="8">
                                     <Border Width="3" Height="16" CornerRadius="0,3,3,0"
                                             Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsMergePage}" />
-                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Video}" Width="12" Height="12"
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Video}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{DynamicResource L.Merge.Toolbar}"
                                                VerticalAlignment="Center" />
@@ -341,7 +343,7 @@
                                     <Border Width="3" Height="16" CornerRadius="0,3,3,0"
                                             Background="{DynamicResource AccentBrush}"
                                             IsVisible="{Binding IsModelsLocalActive}" />
-                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Models}" Width="12" Height="12"
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.Models}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{DynamicResource L.Models.Tab.Local}"
                                                VerticalAlignment="Center" />
@@ -355,7 +357,7 @@
                                     <Border Width="3" Height="16" CornerRadius="0,3,3,0"
                                             Background="{DynamicResource AccentBrush}"
                                             IsVisible="{Binding IsModelsApiActive}" />
-                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.ArrowSwap}" Width="12" Height="12"
+                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.ArrowSwap}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{DynamicResource L.Models.Tab.Api}"
                                                VerticalAlignment="Center" />
@@ -370,7 +372,7 @@
                                             Background="{DynamicResource AccentBrush}"
                                             IsVisible="{Binding IsModelsPromptActive}" />
                                     <PathIcon Grid.Column="1" Data="{StaticResource Icon.SlideTextEdit}"
-                                              Width="12" Height="12" VerticalAlignment="Center" />
+                                              Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{DynamicResource L.Models.Tab.Prompts}"
                                                VerticalAlignment="Center" />
                                 </Grid>
@@ -383,7 +385,7 @@
                         <Button Classes="side-action" Command="{Binding OpenPreferencesCommand}"
                                 AutomationProperties.Name="OpenPreferences">
                             <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
-                                <PathIcon Data="{StaticResource Icon.Settings}" Width="12" Height="12"
+                                <PathIcon Data="{StaticResource Icon.Settings}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                           Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
                                 <TextBlock Grid.Column="1" Text="{DynamicResource L.Side.Preferences}" VerticalAlignment="Center" />
                             </Grid>
@@ -400,28 +402,28 @@
                                 Command="{Binding SelectFilterCommand}" CommandParameter="all"
                                 AutomationProperties.Name="SideIconAll"
                                 ToolTip.Tip="{DynamicResource L.Side.All}">
-                            <PathIcon Data="{StaticResource Icon.Files}" Width="13" Height="13"
+                            <PathIcon Data="{StaticResource Icon.Files}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                         <Button Classes="side-icon" Classes.active="{Binding IsVideoFilter}"
                                 Command="{Binding SelectFilterCommand}" CommandParameter="video"
                                 AutomationProperties.Name="SideIconVideo"
                                 ToolTip.Tip="{DynamicResource L.Side.Video}">
-                            <PathIcon Data="{StaticResource Icon.Video}" Width="13" Height="13"
+                            <PathIcon Data="{StaticResource Icon.Video}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                         <Button Classes="side-icon" Classes.active="{Binding IsAudioFilter}"
                                 Command="{Binding SelectFilterCommand}" CommandParameter="audio"
                                 AutomationProperties.Name="SideIconAudio"
                                 ToolTip.Tip="{DynamicResource L.Side.Audio}">
-                            <PathIcon Data="{StaticResource Icon.Audio}" Width="13" Height="13"
+                            <PathIcon Data="{StaticResource Icon.Audio}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                         <Button Classes="side-icon" Classes.active="{Binding IsSubtitleFilter}"
                                 Command="{Binding SelectFilterCommand}" CommandParameter="subtitle"
                                 AutomationProperties.Name="SideIconSubtitle"
                                 ToolTip.Tip="{DynamicResource L.Side.Subtitle}">
-                            <PathIcon Data="{StaticResource Icon.Subtitle}" Width="13" Height="13"
+                            <PathIcon Data="{StaticResource Icon.Subtitle}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
 
@@ -431,28 +433,28 @@
                                 Command="{Binding OpenMergePageCommand}"
                                 AutomationProperties.Name="SideIconMerge"
                                 ToolTip.Tip="{DynamicResource L.Merge.Toolbar}">
-                            <PathIcon Data="{StaticResource Icon.Video}" Width="13" Height="13"
+                            <PathIcon Data="{StaticResource Icon.Video}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                         <Button Classes="side-icon" Classes.active="{Binding IsModelsLocalActive}"
                                 Command="{Binding OpenModelsPageCommand}" CommandParameter="local"
                                 AutomationProperties.Name="SideIconModelsLocal"
                                 ToolTip.Tip="{DynamicResource L.Models.Tab.Local}">
-                            <PathIcon Data="{StaticResource Icon.Models}" Width="13" Height="13"
+                            <PathIcon Data="{StaticResource Icon.Models}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                         <Button Classes="side-icon" Classes.active="{Binding IsModelsApiActive}"
                                 Command="{Binding OpenModelsPageCommand}" CommandParameter="api"
                                 AutomationProperties.Name="SideIconModelsApi"
                                 ToolTip.Tip="{DynamicResource L.Models.Tab.Api}">
-                            <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="13" Height="13"
+                            <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                         <Button Classes="side-icon" Classes.active="{Binding IsModelsPromptActive}"
                                 Command="{Binding OpenModelsPageCommand}" CommandParameter="prompts"
                                 AutomationProperties.Name="SideIconModelsPrompts"
                                 ToolTip.Tip="{DynamicResource L.Models.Tab.Prompts}">
-                            <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="13" Height="13"
+                            <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                     </StackPanel>
@@ -462,7 +464,7 @@
                         <Button Classes="side-icon" Command="{Binding OpenPreferencesCommand}"
                                 AutomationProperties.Name="SideIconPreferences"
                                 ToolTip.Tip="{DynamicResource L.Side.Preferences}">
-                            <PathIcon Data="{StaticResource Icon.Settings}" Width="13" Height="13"
+                            <PathIcon Data="{StaticResource Icon.Settings}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                     </StackPanel>
@@ -479,9 +481,9 @@
                     HorizontalAlignment="Right" VerticalAlignment="Top"
                     ToolTip.Tip="{DynamicResource L.Sidebar.Toggle}">
                 <Panel>
-                    <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="8" Height="8"
+                    <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="{StaticResource IconSizeXxs}" Height="{StaticResource IconSizeXxs}"
                               IsVisible="{Binding !IsSidebarCollapsed}" />
-                    <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="8" Height="8"
+                    <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="{StaticResource IconSizeXxs}" Height="{StaticResource IconSizeXxs}"
                               IsVisible="{Binding IsSidebarCollapsed}" />
                 </Panel>
             </Button>
@@ -512,7 +514,7 @@
                                 Command="{Binding ClearFilesCommand}" VerticalAlignment="Center"
                                 AutomationProperties.Name="ClearList">
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <PathIcon Data="{StaticResource Icon.DismissCircle}" Width="11" Height="11"
+                                <PathIcon Data="{StaticResource Icon.DismissCircle}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                           VerticalAlignment="Center" />
                                 <TextBlock Text="{DynamicResource L.Toolbar.ClearList}" VerticalAlignment="Center" />
                             </StackPanel>
@@ -520,7 +522,7 @@
                         <Button Grid.Column="4" Classes="btn sm ghost"
                                 Command="{Binding RemoveSelectedCommand}" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <PathIcon Data="{StaticResource Icon.SubtractCircle}" Width="11" Height="11"
+                                <PathIcon Data="{StaticResource Icon.SubtractCircle}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                           VerticalAlignment="Center" />
                                 <TextBlock Text="{DynamicResource L.Toolbar.RemoveSelected}" VerticalAlignment="Center" />
                             </StackPanel>
@@ -528,7 +530,7 @@
                         <Button Grid.Column="5" Classes="btn sm primary"
                                 Command="{Binding EnqueueSelectedCommand}" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                <PathIcon Data="{StaticResource Icon.AddCircle}" Width="12" Height="12"
+                                <PathIcon Data="{StaticResource Icon.AddCircle}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                           VerticalAlignment="Center" />
                                 <AccessText Text="{DynamicResource L.Toolbar.EnqueueAccess}" VerticalAlignment="Center" />
                             </StackPanel>
@@ -543,7 +545,7 @@
                                 <StackPanel Margin="0,0,0,18">
                                     <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto" ColumnSpacing="9" Height="30" Margin="4,0">
                                         <PathIcon Data="{Binding Type, Converter={StaticResource FileTypeIcon}}"
-                                                  Width="12" Height="12" Foreground="{Binding AccentBrush}"
+                                                  Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" Foreground="{Binding AccentBrush}"
                                                   VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
                                                    LetterSpacing="0.3" VerticalAlignment="Center" />
@@ -555,7 +557,7 @@
                                         <Button Grid.Column="5" Classes="btn sm ghost"
                                                 Command="{Binding OpenParamsCommand}" VerticalAlignment="Center">
                                             <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <PathIcon Data="{StaticResource Icon.Settings}" Width="11" Height="11"
+                                                <PathIcon Data="{StaticResource Icon.Settings}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                                           VerticalAlignment="Center" />
                                                 <TextBlock Text="{DynamicResource L.Group.SharedParams}"
                                                            VerticalAlignment="Center" />
@@ -576,7 +578,7 @@
                                                             Background="{Binding IconBackground}"
                                                             BorderBrush="{Binding IconBorder}" BorderThickness="1">
                                                         <PathIcon Data="{Binding Type, Converter={StaticResource FileTypeIcon}}"
-                                                                  Width="12" Height="12"
+                                                                  Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                                                   Foreground="{Binding AccentBrush}"
                                                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
                                                     </Border>
@@ -632,13 +634,13 @@
                                                             ToolTip.Tip="{DynamicResource L.Toolbar.EditSubtitle}"
                                                             AutomationProperties.Name="EditSubtitle">
                                                         <PathIcon Data="{StaticResource Icon.SlideTextEdit}"
-                                                                  Width="11" Height="11" />
+                                                                  Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                                                     </Button>
 
                                                     <Button Grid.Column="6" Classes="mini-btn"
                                                             Command="{Binding EnqueueCommand}"
                                                             ToolTip.Tip="{DynamicResource L.Toolbar.Enqueue}">
-                                                        <PathIcon Data="{StaticResource Icon.AddCircle}" Width="11" Height="11" />
+                                                        <PathIcon Data="{StaticResource Icon.AddCircle}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                                                     </Button>
                                                 </Grid>
                                             </DataTemplate>
@@ -667,7 +669,7 @@
                             <Border Width="64" Height="64" CornerRadius="20"
                                     Background="{DynamicResource DropIconTileBrush}"
                                     BorderBrush="{DynamicResource DropIconTileBorderBrush}" BorderThickness="1">
-                                <PathIcon Data="{StaticResource Icon.Files}" Width="27" Height="27"
+                                <PathIcon Data="{StaticResource Icon.Files}" Width="{StaticResource IconSizeEmptyStateLarge}" Height="{StaticResource IconSizeEmptyStateLarge}"
                                           Foreground="{DynamicResource AccentTextBrush}" />
                             </Border>
                         </Panel>
@@ -683,7 +685,7 @@
                         <Button Classes="btn primary" Command="{Binding AddFilesCommand}"
                                 HorizontalAlignment="Center" Margin="0,18,0,0" Padding="18,8">
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
+                                <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                                 <TextBlock Text="{DynamicResource L.Empty.AddFiles}" />
                             </StackPanel>
                         </Button>
@@ -735,7 +737,7 @@
                         <Button Classes="rail-btn" Command="{Binding ToggleInspectorCommand}"
                                 AutomationProperties.Name="ExpandInspector"
                                 ToolTip.Tip="{DynamicResource L.Inspector.Expand}">
-                            <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="10" Height="10" />
+                            <PathIcon Data="{StaticResource Icon.ChevronLeft}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                         </Button>
                         <TextBlock Text="{DynamicResource L.Inspector.Rail}" FontSize="{DynamicResource FontSizeBody}" LineHeight="18"
                                    LetterSpacing="2" Foreground="{DynamicResource Dim2Brush}"
@@ -754,7 +756,7 @@
                                                LetterSpacing="0.3" />
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">
                                         <PathIcon Data="{Binding InspectorType, Converter={StaticResource FileTypeIcon}}"
-                                                  Width="11" Height="11" VerticalAlignment="Center"
+                                                  Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" VerticalAlignment="Center"
                                                   Foreground="{Binding InspectorAccentBrush}" />
                                         <TextBlock Grid.Column="1" Text="{Binding InspectorSubject}" FontSize="{DynamicResource FontSizeBody}" FontWeight="Medium"
                                                    Foreground="{Binding InspectorAccentBrush}"
@@ -770,14 +772,14 @@
                                         AutomationProperties.Name="ResetOverrides"
                                         ToolTip.Tip="{DynamicResource L.Inspector.Reset}"
                                         VerticalAlignment="Top">
-                                    <PathIcon Data="{StaticResource Icon.Reset}" Width="10" Height="10" />
+                                    <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                                 </Button>
                                 <Button Grid.Column="2" Classes="rail-btn"
                                         Command="{Binding ToggleInspectorCommand}"
                                         AutomationProperties.Name="ToggleInspector"
                                         ToolTip.Tip="{DynamicResource L.Inspector.Collapse}"
                                         VerticalAlignment="Top">
-                                    <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="10" Height="10" />
+                                    <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                                 </Button>
                             </Grid>
                         </Border>
@@ -794,7 +796,7 @@
                         <Border Grid.Row="2" Classes="queue-hint" Classes.warn="{Binding IsQueueHintWarn}"
                                 IsVisible="{Binding HasQueueHint}" Margin="12,9,12,0">
                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
-                                <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="10" Height="10"
+                                <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
                                           VerticalAlignment="Top" Margin="0,1,0,0" />
                                 <TextBlock Grid.Column="1" Text="{Binding QueueHintText}" TextWrapping="Wrap" LineHeight="16" />
                             </Grid>
@@ -826,14 +828,14 @@
                                                                     Command="{Binding ToggleExpandedCommand}"
                                                                     ToolTip.Tip="{DynamicResource L.Inspector.SectionToggle}"
                                                                     AutomationProperties.Name="ToggleSection">
-                                                                <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="9" Height="9" />
+                                                                <PathIcon Data="{StaticResource Icon.ChevronRight}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                                                             </Button>
                                                             <Border Grid.Column="3" Classes="sec-handle" Background="Transparent"
                                                                     IsVisible="{Binding IsReorderable}"
                                                                     ToolTip.Tip="{DynamicResource L.Inspector.SectionDrag}"
                                                                     PointerPressed="OnSectionHandlePointerPressed">
                                                                 <PathIcon Data="{StaticResource Icon.ReOrderDotsVertical}"
-                                                                          Width="10" Height="10" VerticalAlignment="Center"
+                                                                          Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" VerticalAlignment="Center"
                                                                           Foreground="{DynamicResource Dim2Brush}" />
                                                             </Border>
                                                         </Grid>
@@ -892,7 +894,7 @@
                                 Command="{Binding OpenQueueCommand}"
                                 AutomationProperties.Name="OpenQueue"
                                 ToolTip.Tip="{DynamicResource L.Status.OpenQueue}">
-                            <PathIcon Data="{StaticResource Icon.Navigation}" Width="11" Height="11" />
+                            <PathIcon Data="{StaticResource Icon.Navigation}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                         </Button>
                         <Grid ColumnDefinitions="Auto,Auto,Auto,110,32,42" ColumnSpacing="9"
                               VerticalAlignment="Center">
@@ -916,9 +918,9 @@
                                 AutomationProperties.Name="ToggleQueue"
                                 ToolTip.Tip="{DynamicResource L.Status.ToggleQueue}">
                             <Panel>
-                                <PathIcon Data="{StaticResource Icon.Play}" Width="9" Height="9"
+                                <PathIcon Data="{StaticResource Icon.Play}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
                                           IsVisible="{Binding !QueueRunning}" />
-                                <PathIcon Data="{StaticResource Icon.Pause}" Width="9" Height="9"
+                                <PathIcon Data="{StaticResource Icon.Pause}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
                                           IsVisible="{Binding QueueRunning}" />
                             </Panel>
                         </Button>
@@ -926,7 +928,7 @@
                                 Command="{Binding OpenOutputFolderCommand}"
                                 AutomationProperties.Name="OpenOutputFolder"
                                 ToolTip.Tip="{DynamicResource L.Status.OpenOutput}">
-                            <PathIcon Data="{StaticResource Icon.Folder}" Width="11" Height="11" />
+                            <PathIcon Data="{StaticResource Icon.Folder}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                         </Button>
                     </StackPanel>
                 </Border>
@@ -997,9 +999,9 @@
                                 <Button Classes="btn sm ghost" Command="{Binding ToggleQueueCommand}"
                                         IsEnabled="{Binding CanToggleQueue}" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <PathIcon Data="{StaticResource Icon.Play}" Width="10" Height="10"
+                                        <PathIcon Data="{StaticResource Icon.Play}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
                                                   VerticalAlignment="Center" IsVisible="{Binding !QueueRunning}" />
-                                        <PathIcon Data="{StaticResource Icon.Pause}" Width="10" Height="10"
+                                        <PathIcon Data="{StaticResource Icon.Pause}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
                                                   VerticalAlignment="Center" IsVisible="{Binding QueueRunning}" />
                                         <AccessText Text="{Binding QueuePauseText}" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -1007,7 +1009,7 @@
                                 <Button Classes="btn sm ghost" Command="{Binding RetryFailedTasksCommand}"
                                         IsVisible="{Binding HasRetryableTasks}" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <PathIcon Data="{StaticResource Icon.Reset}" Width="10" Height="10"
+                                        <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
                                                   VerticalAlignment="Center" />
                                         <TextBlock Text="{DynamicResource L.Queue.RetryFailed}" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -1015,7 +1017,7 @@
                                 <Button Classes="btn sm ghost" Command="{Binding CancelCurrentTaskCommand}"
                                         IsVisible="{Binding CanCancelCurrentTask}" VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <PathIcon Data="{StaticResource Icon.Square}" Width="10" Height="10"
+                                        <PathIcon Data="{StaticResource Icon.Square}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
                                                   VerticalAlignment="Center" />
                                         <TextBlock Text="{DynamicResource L.Queue.CancelCurrent}" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -1025,7 +1027,7 @@
                                 <Button Classes="btn sm ghost" Command="{Binding CloseQueueCommand}"
                                         VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
-                                        <PathIcon Data="{StaticResource Icon.ArrowDown}" Width="10" Height="10"
+                                        <PathIcon Data="{StaticResource Icon.ArrowDown}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
                                                   VerticalAlignment="Center" />
                                         <TextBlock Text="{DynamicResource L.Queue.Collapse}" VerticalAlignment="Center" />
                                     </StackPanel>
@@ -1034,7 +1036,7 @@
                                 <Button Classes="mini-btn"
                                         Command="{Binding CloseQueueCommand}" VerticalAlignment="Center"
                                         ToolTip.Tip="{DynamicResource L.Queue.Collapse}">
-                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -1050,7 +1052,7 @@
                                         </Border>
                                         <PathIcon Grid.Column="1"
                                                   Data="{Binding NowTask.Type, Converter={StaticResource FileTypeIcon}}"
-                                                  Width="12" Height="12"
+                                                  Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                                   Foreground="{Binding NowTask.AccentBrush}" VerticalAlignment="Center" />
                                         <TextBlock Grid.Column="2" Text="{Binding NowTask.Name}" FontSize="{DynamicResource FontSizeSubtitle}"
                                                    FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -1114,11 +1116,11 @@
                                                             HorizontalAlignment="Center" VerticalAlignment="Center"
                                                             PointerPressed="OnQueueHandlePointerPressed">
                                                         <PathIcon Data="{StaticResource Icon.ReOrderDotsVertical}"
-                                                                  Width="12" Height="12" />
+                                                                  Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" />
                                                     </Border>
                                                     <PathIcon Grid.Column="1"
                                                               Data="{Binding Type, Converter={StaticResource FileTypeIcon}}"
-                                                              Width="11" Height="11"
+                                                              Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                                               Foreground="{Binding AccentBrush}"
                                                               HorizontalAlignment="Center"
                                                               VerticalAlignment="Center" />
@@ -1152,7 +1154,7 @@
                                                             HorizontalAlignment="Right" VerticalAlignment="Center"
                                                             AutomationProperties.Name="{DynamicResource L.Queue.Retry}"
                                                             ToolTip.Tip="{DynamicResource L.Queue.Retry}">
-                                                        <PathIcon Data="{StaticResource Icon.Reset}" Width="10" Height="10" />
+                                                        <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                                                     </Button>
                                                     <Button Grid.Column="6" Classes="mini-btn"
                                                             Command="{Binding EditMergeCommand}"
@@ -1160,7 +1162,7 @@
                                                             HorizontalAlignment="Right" VerticalAlignment="Center"
                                                             AutomationProperties.Name="{DynamicResource L.Merge.EditFromQueue}"
                                                             ToolTip.Tip="{DynamicResource L.Merge.EditFromQueue}">
-                                                        <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="10" Height="10" />
+                                                        <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                                                     </Button>
                                                     <StackPanel Grid.Column="7" Orientation="Horizontal" Spacing="3"
                                                                 HorizontalAlignment="Right" VerticalAlignment="Center">
@@ -1168,14 +1170,14 @@
                                                                 Command="{Binding ShowLogCommand}"
                                                                 AutomationProperties.Name="{DynamicResource L.Queue.Logs}"
                                                                 ToolTip.Tip="{DynamicResource L.Queue.Logs}">
-                                                            <PathIcon Data="{StaticResource Icon.Logs}" Width="10" Height="10" />
+                                                            <PathIcon Data="{StaticResource Icon.Logs}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}" />
                                                         </Button>
                                                         <Button Classes="mini-btn"
                                                                 Command="{Binding RemoveTaskCommand}"
                                                                 IsEnabled="{Binding CanRemove}"
                                                                 AutomationProperties.Name="{DynamicResource L.Queue.Remove}"
                                                                 ToolTip.Tip="{DynamicResource L.Queue.Remove}">
-                                                            <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                                            <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                                                         </Button>
                                                     </StackPanel>
                                                 </Grid>
@@ -1215,7 +1217,7 @@
                             BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,13"
                             CornerRadius="13,13,0,0">
                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                            <PathIcon Data="{StaticResource Icon.Logs}" Width="14" Height="14"
+                            <PathIcon Data="{StaticResource Icon.Logs}" Width="{StaticResource IconSizeXl}" Height="{StaticResource IconSizeXl}"
                                       Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <TextBlock Text="{Binding TaskLogTitle}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
@@ -1224,7 +1226,7 @@
                             </StackPanel>
                             <Button Grid.Column="2" Classes="mini-btn" Command="{Binding CloseTaskLogCommand}"
                                     VerticalAlignment="Center" ToolTip.Tip="{DynamicResource L.Window.Close}">
-                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                             </Button>
                         </Grid>
                     </Border>
@@ -1280,7 +1282,7 @@
                             <Button Grid.Column="1" Classes="mini-btn"
                                     Command="{Binding ClosePreferencesCommand}" VerticalAlignment="Center"
                                     ToolTip.Tip="{DynamicResource L.Window.Close}">
-                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                             </Button>
                         </Grid>
                     </Border>
@@ -1296,22 +1298,22 @@
                                                 AutomationProperties.Name="{Binding LabelKey}">
                                             <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
                                                 <Panel VerticalAlignment="Center">
-                                                    <PathIcon Data="{StaticResource Icon.Settings}" Width="12" Height="12"
+                                                    <PathIcon Data="{StaticResource Icon.Settings}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                                               IsVisible="{Binding IsGeneral}"
                                                               Foreground="{DynamicResource DimBrush}" />
-                                                    <PathIcon Data="{StaticResource Icon.Watermark}" Width="12" Height="12"
+                                                    <PathIcon Data="{StaticResource Icon.Watermark}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                                               IsVisible="{Binding IsWatermark}"
                                                               Foreground="{DynamicResource DimBrush}" />
-                                                    <PathIcon Data="{StaticResource Icon.Subtitle}" Width="12" Height="12"
+                                                    <PathIcon Data="{StaticResource Icon.Subtitle}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                                               IsVisible="{Binding IsSubtitle}"
                                                               Foreground="{DynamicResource DimBrush}" />
-                                                    <PathIcon Data="{StaticResource Icon.Models}" Width="12" Height="12"
+                                                    <PathIcon Data="{StaticResource Icon.Models}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                                               IsVisible="{Binding IsEngines}"
                                                               Foreground="{DynamicResource DimBrush}" />
-                                                    <PathIcon Data="{StaticResource Icon.Logs}" Width="12" Height="12"
+                                                    <PathIcon Data="{StaticResource Icon.Logs}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                                               IsVisible="{Binding IsAdvanced}"
                                                               Foreground="{DynamicResource DimBrush}" />
-                                                    <PathIcon Data="{StaticResource Icon.Info}" Width="12" Height="12"
+                                                    <PathIcon Data="{StaticResource Icon.Info}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                                               IsVisible="{Binding IsAbout}"
                                                               Foreground="{DynamicResource DimBrush}" />
                                                 </Panel>
@@ -1366,7 +1368,7 @@
                                                             AutomationProperties.Name="OpenOutputFolder"
                                                             ToolTip.Tip="{DynamicResource L.Status.OpenOutput}">
                                                         <PathIcon Data="{StaticResource Icon.Folder}"
-                                                                  Width="12" Height="12" />
+                                                                  Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" />
                                                     </Button>
                                                     <Button Grid.Column="2" Classes="btn sm"
                                                             Content="{DynamicResource L.Pref.Video.Browse}"
@@ -1405,7 +1407,7 @@
                                                                            VerticalAlignment="Center" />
                                                                 <PathIcon Grid.Column="1"
                                                                           Data="{StaticResource Icon.Check}"
-                                                                          Width="12" Height="12"
+                                                                          Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                                                           Foreground="{DynamicResource AccentBrush}"
                                                                           IsVisible="{Binding IsSelected}"
                                                                           VerticalAlignment="Center" />
@@ -1483,14 +1485,26 @@
                                                 </StackPanel>
                                                 <StackPanel>
                                                     <TextBlock Classes="pref-desc"
-                                                               Text="{DynamicResource L.Pref.Watermark.LogoMargin}" />
+                                                               Text="{DynamicResource L.Pref.Watermark.MarginHorizontal}" />
                                                     <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
                                                         <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
-                                                                Value="{Binding WatermarkLogoMargin, Mode=TwoWay}" />
+                                                                Value="{Binding WatermarkLogoMarginHorizontal, Mode=TwoWay}" />
                                                         <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
                                                                        Increment="1" FormatString="0" ShowButtonSpinner="False"
-                                                                       Value="{Binding WatermarkLogoMargin, Mode=TwoWay}"
-                                                                       AutomationProperties.Name="WatermarkLogoMargin" />
+                                                                       Value="{Binding WatermarkLogoMarginHorizontal, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkLogoMarginHorizontal" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.MarginVertical}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
+                                                                Value="{Binding WatermarkLogoMarginVertical, Mode=TwoWay}" />
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkLogoMarginVertical, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkLogoMarginVertical" />
                                                     </Grid>
                                                 </StackPanel>
                                             </StackPanel>
@@ -1541,14 +1555,26 @@
                                                 </StackPanel>
                                                 <StackPanel>
                                                     <TextBlock Classes="pref-desc"
-                                                               Text="{DynamicResource L.Pref.Watermark.TextMargin}" />
+                                                               Text="{DynamicResource L.Pref.Watermark.MarginHorizontal}" />
                                                     <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
                                                         <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
-                                                                Value="{Binding WatermarkTextMargin, Mode=TwoWay}" />
+                                                                Value="{Binding WatermarkTextMarginHorizontal, Mode=TwoWay}" />
                                                         <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
                                                                        Increment="1" FormatString="0" ShowButtonSpinner="False"
-                                                                       Value="{Binding WatermarkTextMargin, Mode=TwoWay}"
-                                                                       AutomationProperties.Name="WatermarkTextMargin" />
+                                                                       Value="{Binding WatermarkTextMarginHorizontal, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkTextMarginHorizontal" />
+                                                    </Grid>
+                                                </StackPanel>
+                                                <StackPanel>
+                                                    <TextBlock Classes="pref-desc"
+                                                               Text="{DynamicResource L.Pref.Watermark.MarginVertical}" />
+                                                    <Grid ColumnDefinitions="*,74" ColumnSpacing="10">
+                                                        <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
+                                                                Value="{Binding WatermarkTextMarginVertical, Mode=TwoWay}" />
+                                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
+                                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                                       Value="{Binding WatermarkTextMarginVertical, Mode=TwoWay}"
+                                                                       AutomationProperties.Name="WatermarkTextMarginVertical" />
                                                     </Grid>
                                                 </StackPanel>
                                                 <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
@@ -1610,7 +1636,9 @@
 
                                             <!-- 实时预览：描边用 8 个方向的描边色副本叠加（TextBlock 本身不支持文字描边） -->
                                             <Border Classes="subtitle-preview">
-                                                <Panel>
+                                                <!-- 预览换算比 = 这个面板的实际宽度 / 1920，随窗口变化实时更新 -->
+                                                <Panel x:Name="SubtitlePreviewStrip"
+                                                       SizeChanged="OnSubtitlePreviewSizeChanged">
                                                     <!-- 阴影副本垫在最底层，偏移量取方案里的 Shadow（按预览比例缩放） -->
                                                     <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
                                                                Foreground="{Binding SubtitlePreviewShadowBrush}"
@@ -1736,7 +1764,7 @@
                                                                 CommandParameter="font"
                                                                 ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
                                                             <PathIcon Data="{StaticResource Icon.Reset}"
-                                                                      Width="11" Height="11" />
+                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                                                         </Button>
                                                     </Grid>
                                                 </StackPanel>
@@ -1762,7 +1790,7 @@
                                                                 CommandParameter="fontSize"
                                                                 ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
                                                             <PathIcon Data="{StaticResource Icon.Reset}"
-                                                                      Width="11" Height="11" />
+                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                                                         </Button>
                                                     </Grid>
                                                 </StackPanel>
@@ -1795,7 +1823,7 @@
                                                             CommandParameter="scheme"
                                                             ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
                                                         <PathIcon Data="{StaticResource Icon.Reset}"
-                                                                  Width="11" Height="11" />
+                                                                  Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                                                     </Button>
                                                 </Grid>
                                             </StackPanel>
@@ -1817,7 +1845,7 @@
                                                                 CommandParameter="outlineWidth"
                                                                 ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
                                                             <PathIcon Data="{StaticResource Icon.Reset}"
-                                                                      Width="11" Height="11" />
+                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                                                         </Button>
                                                     </Grid>
                                                 </StackPanel>
@@ -1837,7 +1865,7 @@
                                                                 CommandParameter="margin"
                                                                 ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
                                                             <PathIcon Data="{StaticResource Icon.Reset}"
-                                                                      Width="11" Height="11" />
+                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                                                         </Button>
                                                     </Grid>
                                                 </StackPanel>
@@ -2105,7 +2133,7 @@
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                                             <Border Width="42" Height="42" CornerRadius="11"
                                                     Background="{DynamicResource AccentSoftBrush}">
-                                                <PathIcon Data="{StaticResource Icon.Info}" Width="16" Height="16"
+                                                <PathIcon Data="{StaticResource Icon.Info}" Width="{StaticResource IconSizeTile}" Height="{StaticResource IconSizeTile}"
                                                           Foreground="{DynamicResource AccentBrush}" />
                                             </Border>
                                             <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
@@ -2148,7 +2176,7 @@
                                                 <Button Classes="btn sm ghost" Command="{Binding OpenOfficialSiteCommand}"
                                                         AutomationProperties.Name="OpenOfficialSite">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <PathIcon Data="{StaticResource Icon.Navigation}" Width="11" Height="11"
+                                                        <PathIcon Data="{StaticResource Icon.Navigation}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                                                   Foreground="{DynamicResource DimBrush}" />
                                                         <TextBlock Text="{DynamicResource L.Pref.About.Link.Site}" />
                                                     </StackPanel>
@@ -2156,7 +2184,7 @@
                                                 <Button Classes="btn sm ghost" Command="{Binding OpenDocumentationCommand}"
                                                         AutomationProperties.Name="OpenDocumentation">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <PathIcon Data="{StaticResource Icon.Files}" Width="11" Height="11"
+                                                        <PathIcon Data="{StaticResource Icon.Files}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                                                   Foreground="{DynamicResource DimBrush}" />
                                                         <TextBlock Text="{DynamicResource L.Pref.About.Link.Docs}" />
                                                     </StackPanel>
@@ -2164,7 +2192,7 @@
                                                 <Button Classes="btn sm ghost" Command="{Binding OpenVideoTutorialCommand}"
                                                         AutomationProperties.Name="OpenVideoTutorial">
                                                     <StackPanel Orientation="Horizontal" Spacing="6">
-                                                        <PathIcon Data="{StaticResource Icon.Video}" Width="11" Height="11"
+                                                        <PathIcon Data="{StaticResource Icon.Video}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                                                   Foreground="{DynamicResource DimBrush}" />
                                                         <TextBlock Text="{DynamicResource L.Pref.About.Link.Video}" />
                                                     </StackPanel>
@@ -2257,7 +2285,7 @@
                     Background="#145B8CFF" Margin="18">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
                     <Border Classes="dz-icon">
-                        <PathIcon Data="{StaticResource Icon.Add}" Width="18" Height="18"
+                        <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeDropGlyph}" Height="{StaticResource IconSizeDropGlyph}"
                                   Foreground="{DynamicResource AccentBrush}" />
                     </Border>
                     <TextBlock Text="{DynamicResource L.Drop.Title}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Medium"
@@ -2298,7 +2326,7 @@
                                         IsVisible="{Binding HasSecondaryAction}" />
                                 <Button Classes="mb-icon" Command="{Binding DismissCommand}"
                                         IsVisible="{Binding IsPersistent}" ToolTip.Tip="{DynamicResource L.Common.Close}">
-                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                                 </Button>
                             </StackPanel>
                         </Grid>
@@ -2352,7 +2380,7 @@
                             <Button Grid.Column="1" Classes="mini-btn" VerticalAlignment="Top"
                                     Command="{Binding CloseShortcutsCommand}"
                                     ToolTip.Tip="{DynamicResource L.Common.Close}">
-                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="9" Height="9" />
+                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}" />
                             </Button>
                         </Grid>
                     </Border>

@@ -27,7 +27,9 @@ public sealed record TranscriptionRequest(
     string? AlignerPath = null,
     AsrInferenceDevice Device = default,
     SubtitleFormat Format = SubtitleFormat.Srt,
-    SubtitleStyle? Style = null);
+    SubtitleStyle? Style = null,
+    int FrameWidth = 0,
+    int FrameHeight = 0);
 
 public sealed record TranscriptionResult(
     string SubtitlePath,

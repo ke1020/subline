@@ -1151,7 +1151,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        var page = new MergeViewModel(_dialogs, _localizer, _settings, EnqueueMerge, job, _supportedVideoEncoders);
+        var page = new MergeViewModel(_dialogs, _localizer, _settings, _probe, EnqueueMerge, job, _supportedVideoEncoders);
         page.CloseRequested += OnMergePageCloseRequested;
 
         MergePage = page;
@@ -2246,7 +2246,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
 
             _latestVersion = info.Version;
-            _latestVersionPageUrl = info.PageUrl;
+            // 有本平台附件就直接给下载地址，否则回到发行版页面（用户自己挑）。
+            _latestVersionPageUrl = info.DownloadUrl ?? info.PageUrl;
             UpdateState = ReleaseVersion.IsNewer(info.Version, ApplicationVersion)
                 ? UpdateCheckState.Available
                 : UpdateCheckState.UpToDate;
@@ -3015,12 +3016,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             config => config with { LogoOpacityPercent = (int)Math.Round(value) }, nameof(WatermarkLogoOpacity));
     }
 
-    /// <summary>Logo 与画面的边距（按画面宽度的百分比，ffmpeg 侧换算成像素）。</summary>
-    public double WatermarkLogoMargin
+    /// <summary>Logo 的水平边距（按画面宽度的百分比，ffmpeg 侧换算成像素）。</summary>
+    public double WatermarkLogoMarginHorizontal
     {
-        get => WatermarkConfig.LogoMarginPercent;
-        set => SetWatermark(Math.Abs(value - WatermarkLogoMargin) < 0.01,
-            config => config with { LogoMarginPercent = (int)Math.Round(value) }, nameof(WatermarkLogoMargin));
+        get => WatermarkConfig.LogoMarginHorizontalPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkLogoMarginHorizontal) < 0.01,
+            config => config with { LogoMarginHorizontalPercent = (int)Math.Round(value) },
+            nameof(WatermarkLogoMarginHorizontal));
+    }
+
+    /// <summary>Logo 的垂直边距（按画面高度的百分比）。</summary>
+    public double WatermarkLogoMarginVertical
+    {
+        get => WatermarkConfig.LogoMarginVerticalPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkLogoMarginVertical) < 0.01,
+            config => config with { LogoMarginVerticalPercent = (int)Math.Round(value) },
+            nameof(WatermarkLogoMarginVertical));
     }
 
     public double WatermarkTextSize
@@ -3037,12 +3048,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             config => config with { TextOpacityPercent = (int)Math.Round(value) }, nameof(WatermarkTextOpacity));
     }
 
-    /// <summary>文字与画面的边距（按画面高度的百分比）。</summary>
-    public double WatermarkTextMargin
+    /// <summary>文字的水平边距（按画面宽度的百分比）。</summary>
+    public double WatermarkTextMarginHorizontal
     {
-        get => WatermarkConfig.TextMarginPercent;
-        set => SetWatermark(Math.Abs(value - WatermarkTextMargin) < 0.01,
-            config => config with { TextMarginPercent = (int)Math.Round(value) }, nameof(WatermarkTextMargin));
+        get => WatermarkConfig.TextMarginHorizontalPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkTextMarginHorizontal) < 0.01,
+            config => config with { TextMarginHorizontalPercent = (int)Math.Round(value) },
+            nameof(WatermarkTextMarginHorizontal));
+    }
+
+    /// <summary>文字的垂直边距（按画面高度的百分比）。</summary>
+    public double WatermarkTextMarginVertical
+    {
+        get => WatermarkConfig.TextMarginVerticalPercent;
+        set => SetWatermark(Math.Abs(value - WatermarkTextMarginVertical) < 0.01,
+            config => config with { TextMarginVerticalPercent = (int)Math.Round(value) },
+            nameof(WatermarkTextMarginVertical));
     }
 
     public bool WatermarkTextBoxed
@@ -3100,9 +3121,37 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     // ===== 字幕样式预览（按 1920×1080 画布等比缩放到预览条）=====
 
-    private const double PreviewScale = 0.4;
+    /// <summary>样式数值按 1920×1080 画布书写，预览换算的分母就是这个画布宽度。</summary>
+    private const double PreviewCanvasWidth = 1920;
 
-    public double SubtitlePreviewFontSize => Math.Clamp(SubtitleFontSize * PreviewScale, 11, 44);
+    private double _subtitlePreviewWidth = 760;
+
+    /// <summary>
+    /// 预览条的实际宽度（逻辑像素），由视图在 SizeChanged 时上报。
+    /// 换算比 = 预览宽度 / 1920：以前写死 0.4，只在预览条恰好 768 宽时成立，窗口一变就失真，
+    /// 而且字号上限把 110 以上的取值全夹成同一个数，用户改了看不出区别。
+    /// </summary>
+    public double SubtitlePreviewWidth
+    {
+        get => _subtitlePreviewWidth;
+        set
+        {
+            var width = Math.Clamp(value, 240, 4000);
+            if (Math.Abs(width - _subtitlePreviewWidth) < 0.5)
+            {
+                return;
+            }
+
+            _subtitlePreviewWidth = width;
+            OnPropertyChanged(nameof(SubtitlePreviewWidth));
+            NotifySubtitlePreview();
+        }
+    }
+
+    private double PreviewScale => Math.Clamp(_subtitlePreviewWidth / PreviewCanvasWidth, 0.08, 1);
+
+    /// <summary>预览字号：下限 6px 只为「肉眼能找到」，不再用 44 把大字号抹平。</summary>
+    public double SubtitlePreviewFontSize => Math.Clamp(SubtitleFontSize * PreviewScale, 6, 400);
 
     public FontFamily SubtitlePreviewFontFamily =>
         new(SelectedSubtitleFont?.Value ?? SubtitleStyle.DefaultFontName);
@@ -4477,13 +4526,21 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 }
             }
 
-            // 硬件编码不可用要给出结构化的、可翻译的说明；Media 层的 ErrorTail 是给日志看的。
-            if (result.Failure is { Kind: MediaJobFailureKind.HardwareEncoderUnavailable } failure)
+            // 结构化失败要给出可翻译的说明；Media 层的 ErrorTail 是给日志看的。
+            var failureMessage = result.Failure switch
             {
-                var name = VideoEncoders.HardwareName(failure.Encoder) ?? failure.Encoder.ToString();
-                var message = Localize("TaskLog.HardwareEncoderUnsupported", name);
-                task.AddLog(message, TaskLogLevel.Error);
-                FailTask(task, message);
+                { Kind: MediaJobFailureKind.HardwareEncoderUnavailable, Encoder: { } encoder } =>
+                    Localize("TaskLog.HardwareEncoderUnsupported",
+                        VideoEncoders.HardwareName(encoder) ?? encoder.ToString()),
+                { Kind: MediaJobFailureKind.WatermarkFontUnavailable } =>
+                    Localize("TaskLog.WatermarkFontUnavailable"),
+                _ => null
+            };
+
+            if (failureMessage is not null)
+            {
+                task.AddLog(failureMessage, TaskLogLevel.Error);
+                FailTask(task, failureMessage);
                 return;
             }
 
@@ -4551,6 +4608,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var sourcePath = Path.GetFullPath(file.SourcePath!);
+
+        // ASS 的 PlayRes 要跟源画幅走，否则竖屏 / 超宽屏字幕会整体走形；SRT/VTT 没有画布概念，不用白跑一次探测。
+        var frame = settings.Format == SubtitleFormat.Ass
+            ? await _probe.ProbeAsync(sourcePath, cancellationToken).ConfigureAwait(true)
+            : null;
+
         var request = new TranscriptionRequest(
             sourcePath,
             modelDirectory,
@@ -4567,7 +4630,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             AlignerPath: alignerPath,
             Device: device,
             Format: settings.Format,
-            Style: _settings.Current.SubtitleStyle);
+            Style: _settings.Current.SubtitleStyle,
+            FrameWidth: frame?.Width ?? 0,
+            FrameHeight: frame?.Height ?? 0);
 
         var progress = new Progress<double>(value => ApplyStepProgress(task, stepIndex, value));
         var transcription = await _transcription.TranscribeAsync(request, progress, cancellationToken)

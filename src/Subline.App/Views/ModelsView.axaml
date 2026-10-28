@@ -71,7 +71,7 @@
                         <Button Grid.Column="1" Classes="btn sm" Command="{Binding ToggleCommand}"
                                 MinWidth="72" VerticalAlignment="Bottom">
                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                <PathIcon Data="{StaticResource Icon.Delete}" Width="11" Height="11"
+                                <PathIcon Data="{StaticResource Icon.Delete}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                           IsVisible="{Binding IsInstalled}"
                                           Foreground="{DynamicResource TextBrush}" />
                                 <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center" />

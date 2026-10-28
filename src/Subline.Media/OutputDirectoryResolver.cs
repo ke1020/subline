@@ -1,3 +1,5 @@
+using Subline.Core;
+
 namespace Subline.Media;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace Subline.Media;
 /// </summary>
 public static class OutputDirectoryResolver
 {
-    /// <summary>未配置全局输出目录时使用的默认子目录名（位于应用根目录下）。</summary>
+    /// <summary>未配置全局输出目录时使用的默认子目录名（位于用户数据目录下）。</summary>
     public const string DefaultRootFolderName = "output";
 
     private static readonly char[] InvalidChars =
@@ -14,8 +16,12 @@ public static class OutputDirectoryResolver
             .Distinct()
             .ToArray();
 
-    /// <summary>全局输出目录的默认值：应用根目录下的 <c>output</c>。</summary>
-    public static string DefaultRoot => Path.Combine(AppContext.BaseDirectory, DefaultRootFolderName);
+    /// <summary>
+    /// 全局输出目录的默认值：老位置（安装目录下的 <c>output</c>）存在就沿用，否则用用户数据目录。
+    /// 安装目录在 macOS / Linux 上可能只读，写不进去会让所有导出任务直接失败。
+    /// </summary>
+    public static string DefaultRoot => AppPaths.ResolveWritableRoot(
+        Path.Combine(AppContext.BaseDirectory, DefaultRootFolderName), DefaultRootFolderName);
 
     /// <summary>把用户配置的全局输出目录（可为空）解析成绝对路径，无效时回落到默认值。</summary>
     public static string ResolveRoot(string? configuredRoot)

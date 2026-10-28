@@ -138,7 +138,8 @@ public sealed class TranscriptionService : ITranscriptionService
         var subtitlePath = Path.Combine(request.OutputDirectory, stem + request.Format.Extension());
         var textPath = Path.Combine(request.OutputDirectory, stem + ".txt");
 
-        await SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, request.Format, cancellationToken, request.Style)
+        await SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, request.Format, cancellationToken,
+                request.Style, request.FrameWidth, request.FrameHeight)
             .ConfigureAwait(false);
 
         progress?.Report(100);

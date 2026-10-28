@@ -27,7 +27,10 @@ public enum UpdateCheckState
 /// <summary>一次更新检查的结果。</summary>
 /// <param name="Version">最新版本号，已去掉 <c>v</c> 前缀。</param>
 /// <param name="PageUrl">对应的发行版页面；接口没给出时为 <c>null</c>。</param>
-public sealed record UpdateInfo(string Version, string? PageUrl);
+/// <param name="AssetName">与本机平台匹配的附件文件名；没有可用附件时为 <c>null</c>。</param>
+/// <param name="DownloadUrl">与该附件对应的下载地址；为 <c>null</c> 时回落到页面地址。</param>
+public sealed record UpdateInfo(string Version, string? PageUrl, string? AssetName = null,
+    string? DownloadUrl = null);
 
 /// <summary>更新检查：只在用户点「检查更新」时调用，不做后台轮询。</summary>
 public interface IUpdateChecker
@@ -73,7 +76,34 @@ public sealed class GiteeUpdateChecker : IUpdateChecker
         }
 
         var page = root.TryGetProperty("html_url", out var urlElement) ? urlElement.GetString() : null;
-        return new UpdateInfo(ReleaseVersion.Normalize(tag),
-            string.IsNullOrWhiteSpace(page) ? AboutLinks.ReleaseTag(tag) : page);
+        var pageUrl = string.IsNullOrWhiteSpace(page) ? AboutLinks.ReleaseTag(tag) : page;
+
+        // 同一个 release 会同时挂 Windows / macOS / Linux 包，不能直接取第一个。
+        var (os, architecture) = ReleaseAssetPicker.CurrentPlatform();
+        var asset = ReleaseAssetPicker.Pick(ReadAssets(root), os, architecture);
+
+        return new UpdateInfo(ReleaseVersion.Normalize(tag), pageUrl, asset?.Name, asset?.Url);
+    }
+
+    /// <summary>Gitee v5 的 release 附件字段为 <c>name</c> + <c>browser_download_url</c>。</summary>
+    private static IEnumerable<ReleaseAsset> ReadAssets(JsonElement root)
+    {
+        if (!root.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array)
+        {
+            yield break;
+        }
+
+        foreach (var asset in assets.EnumerateArray())
+        {
+            var name = asset.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : null;
+            var url = asset.TryGetProperty("browser_download_url", out var urlElement)
+                ? urlElement.GetString()
+                : null;
+
+            if (!string.IsNullOrWhiteSpace(name))
+            {
+                yield return new ReleaseAsset(name, string.IsNullOrWhiteSpace(url) ? null : url);
+            }
+        }
     }
 }

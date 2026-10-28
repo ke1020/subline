@@ -19,10 +19,19 @@ public sealed class FfmpegAudioTrackExtractor : IAudioTrackExtractor
 {
     private const string CacheFolder = "audio";
 
-    /// <summary>Media Foundation 能直接解码的常见音频容器。</summary>
-    private static readonly HashSet<string> DirectlyPlayable = new(StringComparer.OrdinalIgnoreCase)
+    /// <summary>
+    /// 播放后端能直接解码的容器。Windows 走 Media Foundation，m4a/aac/wma 都能直读；
+    /// 其它平台的后端只认裸 PCM / MP3，其余一律先经 ffmpeg 转 48k PCM，
+    /// 否则会拿一个解不开的文件去初始化输出设备。
+    /// </summary>
+    private static readonly HashSet<string> WindowsDirectlyPlayable = new(StringComparer.OrdinalIgnoreCase)
     {
         ".wav", ".mp3", ".m4a", ".aac", ".wma"
+    };
+
+    private static readonly HashSet<string> PortableDirectlyPlayable = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".wav", ".mp3"
     };
 
     private readonly IFFmpegLocator _locator;
@@ -34,7 +43,11 @@ public sealed class FfmpegAudioTrackExtractor : IAudioTrackExtractor
         _runner = runner;
     }
 
-    public bool IsDirectlyPlayable(string path) => DirectlyPlayable.Contains(Path.GetExtension(path));
+    public bool IsDirectlyPlayable(string path)
+    {
+        var playable = OperatingSystem.IsWindows() ? WindowsDirectlyPlayable : PortableDirectlyPlayable;
+        return playable.Contains(Path.GetExtension(path));
+    }
 
     public async Task<string?> EnsurePlayableAsync(string mediaPath, CancellationToken cancellationToken = default)
     {

@@ -58,7 +58,8 @@ public partial class App : Application
             options.ModelsRoot = settings.Current.ModelsRoot;
         });
 
-        services.AddSingleton<ISecretStore>(new DpapiSecretStore());
+        // 密钥存储按平台选择：Windows 用 DPAPI，macOS / Linux 用 AES-GCM 文件（DPAPI 在那两个平台不存在）。
+        services.AddSingleton<ISecretStore>(SecretStores.CreateDefault());
         services.AddSingleton<ILlmProfileStore, SettingsLlmProfileStore>();
         services.AddSingleton<IPromptLibraryStore, PromptLibraryStore>();
 
@@ -126,6 +127,17 @@ public partial class App : Application
     /// </summary>
     private void SetupTray(MainWindow window, Localizer localizer)
     {
+        // 托盘图标目前只有 Windows 版 ICO 资源：Linux 的 AppIndicator / macOS 的菜单栏都要求
+        // 平台格式（PNG / template image），拿 ICO 建出来的图标往往不可见，用户会遇到
+        // 「点关闭窗口消失、又找不到托盘」的窘境。没有对应资源之前，非 Windows 直接不建托盘，
+        // 关闭按钮保持「真正退出」的语义。
+        if (!OperatingSystem.IsWindows())
+        {
+            Debug.WriteLine("托盘：当前平台暂无可用图标资源，已跳过（关闭窗口即退出）。");
+            window.TrayAvailable = false;
+            return;
+        }
+
         try
         {
             var showItem = new NativeMenuItem(localizer.Get("Tray.Show"));

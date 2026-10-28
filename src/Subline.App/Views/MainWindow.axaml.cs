@@ -238,6 +238,18 @@ public partial class MainWindow : Window
         return Math.Max(0, rows.Count - 1);
     }
 
+    /// <summary>
+    /// 字幕样式预览的换算比要跟着实际宽度走：把面板宽度上报给 ViewModel，
+    /// 由它按「预览宽度 / 1920」缩放字号、边距、描边与阴影。
+    /// </summary>
+    private void OnSubtitlePreviewSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        if (DataContext is MainViewModel viewModel)
+        {
+            viewModel.SubtitlePreviewWidth = e.NewSize.Width;
+        }
+    }
+
     private void HideDragOverlay()
     {
         _hideDragOverlayTimer.Stop();
@@ -254,6 +266,40 @@ public partial class MainWindow : Window
 
         UpdateFrameCorner();
 
+        if (OperatingSystem.IsMacOS())
+        {
+            ApplyMacOSChrome();
+        }
+
+        FitToWorkArea();
+
+        // 跨屏拖动或系统缩放变化后重新收敛一次：否则在 100% 与 200% 的屏幕之间来回拖，
+        // 窗口尺寸会停在上一块屏幕的合法值上，到小屏就出界。
+        ScalingChanged += (_, _) => FitToWorkArea();
+    }
+
+    /// <summary>
+    /// macOS 上改回系统装饰：XAML 里的 <c>WindowDecorations="None"</c> 会把红绿灯一起去掉，
+    /// 用户只剩窗口内的自绘按钮，同时失去原生的全屏 / 缩放 / 关闭手势。这里恢复完整装饰并隐藏自绘按钮。
+    /// 需要在 macOS 实机上确认标题栏高度与拖拽区域。
+    /// </summary>
+    private void ApplyMacOSChrome()
+    {
+        WindowDecorations = WindowDecorations.Full;
+
+        if (this.FindControl<Control>("WindowButtons") is { } buttons)
+        {
+            buttons.IsVisible = false;
+        }
+    }
+
+    /// <summary>
+    /// 把窗口收敛到当前屏幕工作区内，并同步压低 <see cref="Window.MinWidth"/> / <see cref="Window.MinHeight"/>。
+    /// 只收敛最小值是不够的：1920×1080 在 200% 缩放下工作区只有 960×520，
+    /// clamp 出来的 936×496 会被写死的 1080×680 最小值顶回去，窗口比屏幕还大，底部与右侧直接出界。
+    /// </summary>
+    private void FitToWorkArea()
+    {
         var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
         if (screen is null || screen.Scaling <= 0)
         {
@@ -261,8 +307,13 @@ public partial class MainWindow : Window
         }
 
         var work = screen.WorkingArea;
-        var maxWidth = work.Width / screen.Scaling - 24;
-        var maxHeight = work.Height / screen.Scaling - 24;
+        var maxWidth = Math.Max(320, work.Width / screen.Scaling - 24);
+        var maxHeight = Math.Max(240, work.Height / screen.Scaling - 24);
+
+        MinWidth = Math.Min(MinWidth, maxWidth);
+        MinHeight = Math.Min(MinHeight, maxHeight);
+
+        // 装得下就保持原尺寸与位置（位置由持久化逻辑负责），只在装不下时收缩并居中。
         if (Width <= maxWidth && Height <= maxHeight)
         {
             return;

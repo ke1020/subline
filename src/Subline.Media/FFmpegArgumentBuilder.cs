@@ -224,7 +224,7 @@ public static class FFmpegArgumentBuilder
             subtitleIndex = logoIndex >= 0 ? logoIndex + 1 : audioIndex >= 0 ? audioIndex + 1 : 1;
         }
 
-        var video = MergeVideoSettings(job);
+        var video = MergeVideoSettings(job, render);
 
         // 没有画面叠加时直接 copy 视频流：换/混音轨是最常见的用法，没必要整片重编码。
         // copy 时也不要解析编码器——硬件不可用的机器照样能换音轨。
@@ -240,20 +240,35 @@ public static class FFmpegArgumentBuilder
             AppendRateControl(args, encoder, video, x265Params);
             AppendProfile(args, encoder, video, x265Params);
             AppendPixelFormat(args, encoder, video);
+            AppendColorTags(args, encoder, video, x265Params);
             AppendTiming(args, video);
         }
 
         // 视频滤镜链：烧录字幕 → 文字水印 → Logo（Logo 需要独立输入，因此走 filter_complex）。
+        // 尺寸缺失时统一按 1080p 兜底：预览侧用的是同一套兜底，两边不会出现「预览 15% 宽、成片 16px 边距」。
+        var frameWidth = render.VideoWidth > 0 ? render.VideoWidth : WatermarkGeometry.FallbackWidth;
+        var frameHeight = render.VideoHeight > 0 ? render.VideoHeight : WatermarkGeometry.FallbackHeight;
+
         var filters = new List<string>();
         if (job.BurnsSubtitles)
         {
-            filters.Add($"subtitles={EscapeFilterPath(Path.GetFullPath(job.SubtitlePath!))}");
+            // 与转码页共用同一个烧录滤镜：否则合并页的字幕不吃样式，两边外观对不上。
+            filters.Add(BuildSubtitleFilter(job.SubtitlePath!, job.SubtitleStyle));
         }
 
         var textFile = ResolveFontFile();
+        if (watermark.HasText && textFile is null)
+        {
+            // 以前是静默跳过：成片没有水印，用户还以为是参数没生效。现在明确失败并说明原因。
+            throw new WatermarkFontUnavailableException();
+        }
+
         if (watermark.HasText && textFile is not null)
         {
-            filters.Add(BuildDrawText(watermark, textFile, MarginPixels(render.VideoHeight, watermark.TextMarginPercent)));
+            filters.Add(BuildDrawText(watermark, textFile,
+                WatermarkGeometry.HorizontalMarginPixels(frameWidth, watermark.TextMarginHorizontalPercent),
+                WatermarkGeometry.VerticalMarginPixels(frameHeight, watermark.TextMarginVerticalPercent),
+                WatermarkGeometry.TextPixels(frameHeight, watermark.TextSize)));
         }
 
         var graph = new List<string>();
@@ -272,12 +287,8 @@ public static class FFmpegArgumentBuilder
         }
         else
         {
-            var logoWidth = render.VideoWidth > 0
-                ? Math.Max(16, render.VideoWidth * watermark.LogoScalePercent / 100)
-                : 0;
-            var scale = logoWidth > 0
-                ? $"scale={logoWidth}:-1"
-                : $"scale=iw*{watermark.LogoScalePercent}/100:-1";
+            var logoWidth = WatermarkGeometry.LogoWidthPixels(frameWidth, watermark.LogoScalePercent);
+            var scale = $"scale={logoWidth}:-1";
             var alpha = (watermark.LogoOpacityPercent / 100d).ToString("0.##", CultureInfo.InvariantCulture);
             graph.Add($"[{logoIndex}:v]format=rgba,{scale},colorchannelmixer=aa={alpha}[wm]");
 
@@ -286,8 +297,9 @@ public static class FFmpegArgumentBuilder
                 graph.Add($"[0:v]{string.Join(',', filters)}[base]");
             }
 
-            var margin = MarginPixels(render.VideoWidth, watermark.LogoMarginPercent);
-            var (x, y) = OverlayExpressions(watermark.LogoCorner, margin);
+            var (x, y) = OverlayExpressions(watermark.LogoCorner,
+                WatermarkGeometry.HorizontalMarginPixels(frameWidth, watermark.LogoMarginHorizontalPercent),
+                WatermarkGeometry.VerticalMarginPixels(frameHeight, watermark.LogoMarginVerticalPercent));
             graph.Add($"{(filters.Count > 0 ? "[base]" : "[0:v]")}[wm]overlay={x}:{y}:format=auto[v]");
             videoOut = "[v]";
         }
@@ -372,13 +384,27 @@ public static class FFmpegArgumentBuilder
         }
     }
 
-    /// <summary>合并步骤复用转码的码率控制：只是把界面参数包成一份 <see cref="VideoTranscodeSettings"/>。</summary>
-    private static VideoTranscodeSettings MergeVideoSettings(MergeJob job) => new(
-        job.ContainerExtension,
-        job.Encoder,
-        job.QualityCrf,
-        null,
-        null);
+    /// <summary>
+    /// 合并步骤复用转码的参数模型：把界面参数与源视频色彩信息包成一份 <see cref="VideoTranscodeSettings"/>。
+    /// 色彩三项必须带上，否则 HDR 源重编码后没有标签，播放器按 BT.709 解释就会发灰；
+    /// 10bit 只在软件编码器上强制保位深（硬件编码器的 10bit 输入格式各家不一，硬塞会直接失败）。
+    /// </summary>
+    private static VideoTranscodeSettings MergeVideoSettings(MergeJob job, MergeRenderSettings render)
+    {
+        var softwareTenBit = render.BitDepth is >= 10 && job.Encoder is VideoEncoderKind.HevcSoftware or VideoEncoderKind.Av1
+            or VideoEncoderKind.Vp9;
+
+        return new VideoTranscodeSettings(
+            job.ContainerExtension,
+            job.Encoder,
+            job.QualityCrf,
+            null,
+            null,
+            PixelFormat: softwareTenBit ? "yuv420p10le" : null,
+            ColorPrimaries: render.ColorPrimaries,
+            ColorTransfer: render.ColorTransfer,
+            ColorMatrix: render.ColorMatrix);
+    }
 
     private static void AppendMergeAudioCodec(List<string> args, MergeJob job)
     {
@@ -396,18 +422,20 @@ public static class FFmpegArgumentBuilder
         args.Add(codec == "libopus" ? "128k" : "192k");
     }
 
-    /// <summary>drawtext 滤镜：用 fontfile + 转义后的 text，位置按九宫格换算。</summary>
-    private static string BuildDrawText(WatermarkSettings watermark, string fontFile, int margin)
+    /// <summary>drawtext 滤镜：用 fontfile + 转义后的 text，位置按九宫格换算（水平 / 垂直边距可不同）。</summary>
+    private static string BuildDrawText(WatermarkSettings watermark, string fontFile,
+        int horizontalMargin, int verticalMargin, int fontSize)
     {
         var color = ToFfmpegColor(watermark.TextColor, watermark.TextOpacityPercent);
         var text = EscapeDrawText(watermark.Text!.Trim());
-        var (x, y) = OverlayExpressions(watermark.TextCorner, margin, textWidth: "tw", textHeight: "th");
+        var (x, y) = OverlayExpressions(watermark.TextCorner, horizontalMargin, verticalMargin,
+            textWidth: "tw", textHeight: "th");
 
         var builder = new StringBuilder();
         builder.Append("drawtext=");
         builder.Append($"fontfile={EscapeFilterPath(fontFile)}:");
         builder.Append($"text='{text}':");
-        builder.Append($"fontsize={watermark.TextSize}:");
+        builder.Append($"fontsize={fontSize}:");
         builder.Append($"fontcolor={color}:");
         builder.Append($"x={x}:y={y}");
 
@@ -421,27 +449,18 @@ public static class FFmpegArgumentBuilder
         return builder.ToString();
     }
 
-    /// <summary>
-    /// 百分比边距换算成像素：文字按画面高度、Logo 按画面宽度取值。
-    /// 尺寸未知时退回 16px——不能让「没探测到尺寸」把边距静默压成 0，那正是边距滑块看起来无效的原因。
-    /// </summary>
-    private static int MarginPixels(int referenceLength, int percent)
-        => referenceLength > 0
-            ? Math.Max(0, (int)Math.Round(referenceLength * Math.Clamp(percent, 0, 30) / 100d))
-            : 16;
-
-    private static (string X, string Y) OverlayExpressions(OverlayCorner corner, int margin,
+    private static (string X, string Y) OverlayExpressions(OverlayCorner corner, int horizontal, int vertical,
         string textWidth = "w", string textHeight = "h") => corner switch
     {
-        OverlayCorner.TopLeft => ($"{margin}", $"{margin}"),
-        OverlayCorner.TopCenter => ($"(W-{textWidth})/2", $"{margin}"),
-        OverlayCorner.TopRight => ($"W-{textWidth}-{margin}", $"{margin}"),
-        OverlayCorner.MiddleLeft => ($"{margin}", $"(H-{textHeight})/2"),
+        OverlayCorner.TopLeft => ($"{horizontal}", $"{vertical}"),
+        OverlayCorner.TopCenter => ($"(W-{textWidth})/2", $"{vertical}"),
+        OverlayCorner.TopRight => ($"W-{textWidth}-{horizontal}", $"{vertical}"),
+        OverlayCorner.MiddleLeft => ($"{horizontal}", $"(H-{textHeight})/2"),
         OverlayCorner.Center => ($"(W-{textWidth})/2", $"(H-{textHeight})/2"),
-        OverlayCorner.MiddleRight => ($"W-{textWidth}-{margin}", $"(H-{textHeight})/2"),
-        OverlayCorner.BottomLeft => ($"{margin}", $"H-{textHeight}-{margin}"),
-        OverlayCorner.BottomCenter => ($"(W-{textWidth})/2", $"H-{textHeight}-{margin}"),
-        _ => ($"W-{textWidth}-{margin}", $"H-{textHeight}-{margin}")
+        OverlayCorner.MiddleRight => ($"W-{textWidth}-{horizontal}", $"(H-{textHeight})/2"),
+        OverlayCorner.BottomLeft => ($"{horizontal}", $"H-{textHeight}-{vertical}"),
+        OverlayCorner.BottomCenter => ($"(W-{textWidth})/2", $"H-{textHeight}-{vertical}"),
+        _ => ($"W-{textWidth}-{horizontal}", $"H-{textHeight}-{vertical}")
     };
 
     /// <summary>#RRGGBB → 0xRRGGBB@alpha（ffmpeg 的颜色写法）。</summary>
@@ -479,20 +498,46 @@ public static class FFmpegArgumentBuilder
         return builder.ToString();
     }
 
-    /// <summary>文字水印需要字体文件：优先系统中文字体，找不到时跳过文字水印。</summary>
-    private static string? ResolveFontFile()
+    /// <summary>
+    /// 文字水印需要字体文件：按平台给出候选，<b>CJK 字体必须排在前面</b>——
+    /// Linux 上把 DejaVuSans 放首位会让中文水印整行变方框。全部缺失时返回 null，由调用方报错。
+    /// </summary>
+    public static string? ResolveFontFile()
     {
+        var fonts = Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
+
         string[] candidates = OperatingSystem.IsWindows()
             ? new[]
             {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "msyh.ttc"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "msyhbd.ttc"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "simhei.ttf"),
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Fonts", "arial.ttf")
+                Path.Combine(fonts, "msyh.ttc"),
+                Path.Combine(fonts, "msyhbd.ttc"),
+                Path.Combine(fonts, "simhei.ttf"),
+                Path.Combine(fonts, "simsun.ttc"),
+                Path.Combine(fonts, "arial.ttf")
             }
             : OperatingSystem.IsMacOS()
-                ? new[] { "/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/Supplemental/Arial.ttf" }
-                : new[] { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc" };
+                ? new[]
+                {
+                    "/System/Library/Fonts/PingFang.ttc",
+                    "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                    "/System/Library/Fonts/STHeiti Light.ttc",
+                    "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
+                    "/System/Library/Fonts/Supplemental/Arial.ttf"
+                }
+                : new[]
+                {
+                    // 常见发行版的 Noto CJK 命名各不相同，路径多给几条。
+                    "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+                    "/usr/share/fonts/opentype/noto/NotoSansCJKsc-Regular.otf",
+                    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+                    "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+                    "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc",
+                    "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+                    "/usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc",
+                    "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
+                    // 兜底：只有拉丁字形，中文会变方框，但至少水印不丢。
+                    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+                };
 
         return candidates.FirstOrDefault(File.Exists);
     }
@@ -1116,6 +1161,14 @@ public static class FFmpegArgumentBuilder
         _ => "mov_text"
     };
 
+    /// <summary>
+    /// ffmpeg 给 SRT/VTT 这类「无样式字幕」用的内置 ASS 表头把画布定为 384×288
+    /// （libavcodec 的 <c>ASS_DEFAULT_PLAYRESY</c>）。force_style 的 FontSize / MarginV
+    /// 都是这个 288 画布上的像素，而我们的样式数值按 1080p 书写——
+    /// 不折算的话，同一份样式烧录 SRT 会比烧录 ASS 大 3.75 倍。
+    /// </summary>
+    private const double LibassDefaultPlayResY = 288;
+
     /// <summary>烧录字幕滤镜：路径走 <see cref="EscapeFilterPath"/>，样式取首选项的字幕样式。</summary>
     private static string BuildSubtitleFilter(string path, SubtitleStyle? style)
     {
@@ -1125,10 +1178,22 @@ public static class FFmpegArgumentBuilder
             return filter;
         }
 
+        // ASS/SSA 源自带 PlayRes，样式数值按原意下发；SRT/VTT 需要先折到 libass 的 288 画布。
+        var scale = IsStyledSubtitleSource(path)
+            ? 1d
+            : LibassDefaultPlayResY / SubtitleStyle.ReferenceHeight;
+
         // force_style 自带逗号与 &H 颜色，用单引号包裹，内部单引号再转义。
-        var forceStyle = style.ToForceStyle().Replace("'", "\\'");
+        var forceStyle = style.ToForceStyle(scale).Replace("'", "\\'");
         return $"{filter}:force_style='{forceStyle}'";
     }
+
+    /// <summary>该字幕文件是否自带样式（ASS/SSA）。</summary>
+    private static bool IsStyledSubtitleSource(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".ass" or ".ssa" => true,
+        _ => false
+    };
 
     private static string DefaultAudioCodec(string extension) => extension switch
     {
@@ -1334,4 +1399,16 @@ public sealed class VideoEncoderUnavailableException : Exception
     public VideoEncoderKind Encoder { get; }
 
     public string FfmpegName { get; }
+}
+
+/// <summary>
+/// 计划里有文字水印，但系统里一个可用的字体文件都没找到。
+/// 以前这种情况会静默跳过 drawtext（成片没水印、用户以为参数没生效），现在必须明确报出来。
+/// </summary>
+public sealed class WatermarkFontUnavailableException : Exception
+{
+    public WatermarkFontUnavailableException()
+        : base("未找到可用于文字水印的字体文件")
+    {
+    }
 }
