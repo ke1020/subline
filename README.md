@@ -56,4 +56,5 @@ dotnet run --project src/Subline.Cli -- llm  --prompt "把这段字幕翻译成�
 
 ## 编码规范
 
-见 [AGENTS.md](AGENTS.md)。
+- [docs/编码规范.md](docs/编码规范.md)：通用版（Avalonia 12 + .NET 10 + MVVM），换成占位符即可套用到其他项目
+- [AGENTS.md](AGENTS.md)：本仓库的 AI 编码约束（含项目特定取值）

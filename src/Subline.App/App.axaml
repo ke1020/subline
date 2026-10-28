@@ -62,6 +62,30 @@
             <SolidColorBrush x:Key="OverlayStrongBrush" Color="#B306080C" />
             <SolidColorBrush x:Key="AccentTextBrush" Color="#9DBCFF" />
 
+            <!-- U33：空状态拖放区配色。整块与页面同底色——不加渐变底、不加虚线框，
+                 只靠图标盘与光晕把视线收到「可以往里放东西」的区域，下方用一条淡出分割线接格式表。 -->
+            <LinearGradientBrush x:Key="DropIconTileBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+                <GradientStop Offset="0" Color="#4D5B8CFF" />
+                <GradientStop Offset="1" Color="#1F5B8CFF" />
+            </LinearGradientBrush>
+            <RadialGradientBrush x:Key="DropGlowBrush" Center="50%,50%" GradientOrigin="50%,50%"
+                                 RadiusX="50%" RadiusY="50%">
+                <GradientStop Offset="0" Color="#335B8CFF" />
+                <GradientStop Offset="1" Color="#005B8CFF" />
+            </RadialGradientBrush>
+            <!-- 分隔线两端淡出，在没有卡片边框的情况下也不会像横切一刀 -->
+            <LinearGradientBrush x:Key="DropDividerBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+                <GradientStop Offset="0" Color="#00242A34" />
+                <GradientStop Offset="0.5" Color="#242A34" />
+                <GradientStop Offset="1" Color="#00242A34" />
+            </LinearGradientBrush>
+            <!-- 图标外两圈同心圆角盘，圆角与尺寸逐级 32 / 26 / 20；描边渐亮、填充渐淡，把视线收到图标上 -->
+            <SolidColorBrush x:Key="DropRingOuterBrush" Color="#335B8CFF" />
+            <SolidColorBrush x:Key="DropRingOuterFillBrush" Color="#0A5B8CFF" />
+            <SolidColorBrush x:Key="DropRingInnerBrush" Color="#4D5B8CFF" />
+            <SolidColorBrush x:Key="DropRingInnerFillBrush" Color="#125B8CFF" />
+            <SolidColorBrush x:Key="DropIconTileBorderBrush" Color="#7A5B8CFF" />
+
             <!-- 字幕编辑器配色（U20）不在这里定义：两套方案（青蓝相近色 / 中性炭黑提亮）集中在
                  Services/EditorPalette.cs，打开编辑器窗口时注入窗口级资源，可运行期切换。
                  XAML 里照常用 {DynamicResource Editor*Brush} 引用即可。 -->
@@ -1048,6 +1072,45 @@
             <Setter Property="Foreground" Value="#A9C4FF" />
         </Style>
 
+        <!-- 本地模型类型标签（U31）：与其它 chip 同形同字号，仅换绿色系令牌，和「已安装/下载中」的蓝色区分开 -->
+        <Style Selector="Border.model-chip.kind">
+            <Setter Property="Background" Value="{DynamicResource GreenSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource GreenBorderBrush}" />
+        </Style>
+
+        <Style Selector="Border.model-chip.kind TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource GreenBrush}" />
+        </Style>
+
+        <!-- 本地模型类型筛选芯片（U30）：未选中用 Panel3，选中用 Accent 软底 -->
+        <Style Selector="Button.filter-chip">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="11" />
+            <Setter Property="Padding" Value="10,4" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Button.filter-chip /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource DimBrush}" />
+        </Style>
+
+        <Style Selector="Button.filter-chip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel4Brush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <Style Selector="Button.filter-chip.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+
         <Style Selector="ProgressBar.model-progress">
             <Setter Property="Height" Value="4" />
             <Setter Property="MinHeight" Value="4" />
@@ -1810,6 +1873,23 @@
         <Style Selector="Border.toast TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <!-- U33：空状态不画卡片（无渐变底、无虚线框），这里只保留格式表的两列排版。 -->
+
+        <Style Selector="TextBlock.drop-zone-label">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="TextBlock.drop-zone-codes">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource MonoBrush}" />
+            <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI" />
+            <Setter Property="LetterSpacing" Value="0.3" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
     </Application.Styles>
 </Application>

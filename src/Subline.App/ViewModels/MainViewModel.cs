@@ -3971,6 +3971,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GpuBadgeText));
         OnPropertyChanged(nameof(TaskLogSubtitle));
         OnPropertyChanged(nameof(SupportedFormatsText));
+        OnPropertyChanged(nameof(VideoFormatsText));
+        OnPropertyChanged(nameof(AudioFormatsText));
+        OnPropertyChanged(nameof(SubtitleFormatsText));
         OnPropertyChanged(nameof(TrayHintTitle));
         OnPropertyChanged(nameof(TrayHintText));
         OnPropertyChanged(nameof(TrayHintHideText));
@@ -5922,6 +5925,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         FormatExtensions(BatchFileTypes.VideoExtensionsOrdered),
         FormatExtensions(BatchFileTypes.AudioExtensionsOrdered),
         FormatExtensions(BatchFileTypes.SubtitleExtensionsOrdered));
+
+    /// <summary>空状态格式表（U33）：三行拆开，便于「标签 + 码位」两列对齐。标签走 XAML 的 L.Drop.Label.*。</summary>
+    public string VideoFormatsText => FormatExtensions(BatchFileTypes.VideoExtensionsOrdered);
+
+    /// <inheritdoc cref="VideoFormatsText" />
+    public string AudioFormatsText => FormatExtensions(BatchFileTypes.AudioExtensionsOrdered);
+
+    /// <inheritdoc cref="VideoFormatsText" />
+    public string SubtitleFormatsText => FormatExtensions(BatchFileTypes.SubtitleExtensionsOrdered);
 
     private static string FormatExtensions(IReadOnlyList<string> extensions)
         => string.Join(" ", extensions.Select(extension => extension.TrimStart('.', '*').ToUpperInvariant()));

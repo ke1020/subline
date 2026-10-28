@@ -32,6 +32,9 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     private int _nextProviderIndex;
 
+    /// <summary>当前本地模型类型筛选；null 表示「全部」。</summary>
+    private ModelKind? _localKindFilter;
+
     public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
         ILlmProfileStore profiles, ISecretStore secrets, IPromptLibraryStore promptLibrary,
         ILlmClient llm, LlmOptions llmOptions, IModelsDialogService dialogs, Action<string> notify)
@@ -52,13 +55,25 @@ public sealed partial class ModelsViewModel : ObservableObject
                 new LocalModelViewModel(model, installer, localizer, dispatcher, notify,
                     RefreshStates)));
         SortLocalModels();
+        BuildLocalFilters();
+        ApplyLocalFilter();
 
         ApiProviders = new ObservableCollection<ApiProviderViewModel>();
         ReloadApiProviders();
         LoadPrompts();
     }
 
+    /// <summary>本地模型全量清单，顺序由 <see cref="SortLocalModels"/> 维护。</summary>
     public ObservableCollection<LocalModelViewModel> LocalModels { get; }
+
+    /// <summary>类型筛选芯片：首项为「全部」，其余只列清单里实际存在的类型。</summary>
+    public ObservableCollection<LocalModelFilterViewModel> LocalFilters { get; } = new();
+
+    /// <summary>已安装分组（受当前筛选影响）。</summary>
+    public ObservableCollection<LocalModelViewModel> InstalledLocalModels { get; } = new();
+
+    /// <summary>未安装分组（受当前筛选影响）。</summary>
+    public ObservableCollection<LocalModelViewModel> AvailableLocalModels { get; } = new();
 
     public ObservableCollection<ApiProviderViewModel> ApiProviders { get; }
 
@@ -334,6 +349,7 @@ public sealed partial class ModelsViewModel : ObservableObject
         }
 
         SortLocalModels();
+        ApplyLocalFilter();
     }
 
     private void SortLocalModels()
@@ -360,6 +376,97 @@ public sealed partial class ModelsViewModel : ObservableObject
         }
     }
 
+    private void BuildLocalFilters()
+    {
+        LocalFilters.Clear();
+        LocalFilters.Add(new LocalModelFilterViewModel(this, null, FilterLabel(null)));
+
+        foreach (var kind in LocalModelFilterViewModel.KindOrder)
+        {
+            if (LocalModels.Any(model => model.Descriptor.Kind == kind))
+            {
+                LocalFilters.Add(new LocalModelFilterViewModel(this, kind, FilterLabel(kind)));
+            }
+        }
+
+        LocalFilters[0].IsSelected = true;
+    }
+
+    private string FilterLabel(ModelKind? kind) =>
+        _localizer.Get(kind is null ? "Models.Filter.All" : KindKey(kind.Value));
+
+    internal void SelectLocalFilter(LocalModelFilterViewModel filter)
+    {
+        _localKindFilter = filter.Kind;
+        foreach (var item in LocalFilters)
+        {
+            item.IsSelected = ReferenceEquals(item, filter);
+        }
+
+        ApplyLocalFilter();
+    }
+
+    internal static string KindKey(ModelKind kind) => kind switch
+    {
+        ModelKind.Punctuation => "Models.Kind.Punctuation",
+        ModelKind.Tts => "Models.Kind.Tts",
+        ModelKind.Aligner => "Models.Kind.Aligner",
+        ModelKind.Enhance => "Models.Kind.Enhance",
+        _ => "Models.Kind.Asr"
+    };
+
+    public string InstalledGroupHeader =>
+        _localizer.Format("Models.Local.Group.Installed", InstalledLocalModels.Count);
+
+    public string AvailableGroupHeader =>
+        _localizer.Format("Models.Local.Group.Available", AvailableLocalModels.Count);
+
+    public bool HasInstalledGroup => InstalledLocalModels.Count > 0;
+
+    public bool HasAvailableGroup => AvailableLocalModels.Count > 0;
+
+    /// <summary>按类型筛选并重建两个分组：已安装在上，未安装在下。</summary>
+    private void ApplyLocalFilter()
+    {
+        IEnumerable<LocalModelViewModel> filtered = _localKindFilter is null
+            ? LocalModels
+            : LocalModels.Where(model => model.Descriptor.Kind == _localKindFilter.Value);
+
+        SyncGroup(InstalledLocalModels, filtered.Where(model => model.IsInstalled).ToList());
+        SyncGroup(AvailableLocalModels, filtered.Where(model => !model.IsInstalled).ToList());
+
+        OnPropertyChanged(nameof(InstalledGroupHeader));
+        OnPropertyChanged(nameof(AvailableGroupHeader));
+        OnPropertyChanged(nameof(HasInstalledGroup));
+        OnPropertyChanged(nameof(HasAvailableGroup));
+    }
+
+    /// <summary>就地增删/移动，避免整表重建导致卡片闪烁、丢焦点与重建绑定。</summary>
+    private static void SyncGroup(ObservableCollection<LocalModelViewModel> target,
+        IReadOnlyList<LocalModelViewModel> source)
+    {
+        for (var i = target.Count - 1; i >= 0; i--)
+        {
+            if (!source.Contains(target[i]))
+            {
+                target.RemoveAt(i);
+            }
+        }
+
+        for (var i = 0; i < source.Count; i++)
+        {
+            var index = target.IndexOf(source[i]);
+            if (index < 0)
+            {
+                target.Insert(i, source[i]);
+            }
+            else if (index != i)
+            {
+                target.Move(index, i);
+            }
+        }
+    }
+
     public void Reload()
     {
         RefreshStates();
@@ -382,6 +489,13 @@ public sealed partial class ModelsViewModel : ObservableObject
         OnPropertyChanged(nameof(LocalHint));
         OnPropertyChanged(nameof(ApiHint));
         OnPropertyChanged(nameof(AddText));
+        OnPropertyChanged(nameof(InstalledGroupHeader));
+        OnPropertyChanged(nameof(AvailableGroupHeader));
+
+        foreach (var filter in LocalFilters)
+        {
+            filter.Label = FilterLabel(filter.Kind);
+        }
 
         foreach (var model in LocalModels)
         {
@@ -505,6 +619,40 @@ public enum LocalModelState
     Failed
 }
 
+/// <summary>本地模型类型筛选芯片（「全部」的 <see cref="Kind"/> 为 null）。</summary>
+public sealed partial class LocalModelFilterViewModel : ObservableObject
+{
+    /// <summary>芯片固定顺序：不随清单顺序变化，避免按钮位置乱跳。</summary>
+    internal static readonly ModelKind[] KindOrder =
+    {
+        ModelKind.Asr,
+        ModelKind.Punctuation,
+        ModelKind.Tts,
+        ModelKind.Aligner,
+        ModelKind.Enhance
+    };
+
+    private readonly ModelsViewModel _owner;
+
+    public LocalModelFilterViewModel(ModelsViewModel owner, ModelKind? kind, string label)
+    {
+        _owner = owner;
+        Kind = kind;
+        _label = label;
+    }
+
+    public ModelKind? Kind { get; }
+
+    [ObservableProperty]
+    private string _label;
+
+    [ObservableProperty]
+    private bool _isSelected;
+
+    [RelayCommand]
+    private void Select() => _owner.SelectLocalFilter(this);
+}
+
 public sealed partial class LocalModelViewModel : ObservableObject
 {
     private static readonly IBrush OkBrush = new SolidColorBrush(Color.Parse("#3DDC97"));
@@ -552,14 +700,7 @@ public sealed partial class LocalModelViewModel : ObservableObject
 
     public bool IsStreaming => _descriptor.IsStreaming;
 
-    public string KindText => _localizer.Get(_descriptor.Kind switch
-    {
-        ModelKind.Punctuation => "Models.Kind.Punctuation",
-        ModelKind.Tts => "Models.Kind.Tts",
-        ModelKind.Aligner => "Models.Kind.Aligner",
-        ModelKind.Enhance => "Models.Kind.Enhance",
-        _ => "Models.Kind.Asr"
-    });
+    public string KindText => _localizer.Get(ModelsViewModel.KindKey(_descriptor.Kind));
 
     public string ModeText => _localizer.Get(_descriptor.IsStreaming
         ? "Models.Kind.Streaming"

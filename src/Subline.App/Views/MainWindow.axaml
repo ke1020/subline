@@ -650,27 +650,61 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <!-- U1：空状态自带主操作，避免视线在窗口右上角与内容区之间来回找入口 -->
-                <StackPanel Grid.Row="1" IsVisible="{Binding IsFilesEmpty}" Spacing="12"
-                            HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,60">
-                    <PathIcon Data="{StaticResource Icon.Files}" Width="28" Height="28" Opacity="0.6"
-                              HorizontalAlignment="Center" Foreground="{DynamicResource Dim2Brush}" />
-                    <TextBlock Text="{DynamicResource L.Empty.NoFiles}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
-                               HorizontalAlignment="Center" Foreground="{DynamicResource DimBrush}" />
-                    <TextBlock Text="{DynamicResource L.Empty.NoFilesHint}" FontSize="{DynamicResource FontSizeBody}" LineHeight="18"
-                               TextAlignment="Center" HorizontalAlignment="Center"
-                               Foreground="{DynamicResource Dim2Brush}" />
-                    <Button Classes="btn primary" Command="{Binding AddFilesCommand}"
-                            HorizontalAlignment="Center" Margin="0,4,0,0">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
-                            <TextBlock Text="{DynamicResource L.Empty.AddFiles}" />
-                        </StackPanel>
-                    </Button>
-                    <TextBlock Text="{Binding SupportedFormatsText}" FontSize="{DynamicResource FontSizeCaption}" LineHeight="17"
-                               MaxWidth="460" TextWrapping="Wrap" TextAlignment="Center"
-                               HorizontalAlignment="Center" Foreground="{DynamicResource Dim2Brush}" />
-                </StackPanel>
+                <!-- U1 / U33：空状态自带主操作，避免视线在窗口右上角与内容区之间来回找入口；
+                     整块与页面同底色（不加虚线框、不加渐变底），层次由图标盘、分割线与两列格式表撑起。 -->
+                <Border Grid.Row="1" IsVisible="{Binding IsFilesEmpty}"
+                        Width="452" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,48">
+                    <StackPanel Margin="30,26,30,24">
+                        <!-- 图标：径向光晕 + 两圈同心圆角环 + 渐变图标块，像「瞄准一块可投放的区域」 -->
+                        <Panel Height="108" Width="148" HorizontalAlignment="Center">
+                            <Ellipse Width="148" Height="104" Fill="{DynamicResource DropGlowBrush}" />
+                            <Border Width="104" Height="104" CornerRadius="32" BorderThickness="1"
+                                    Background="{DynamicResource DropRingOuterFillBrush}"
+                                    BorderBrush="{DynamicResource DropRingOuterBrush}" />
+                            <Border Width="84" Height="84" CornerRadius="26" BorderThickness="1"
+                                    Background="{DynamicResource DropRingInnerFillBrush}"
+                                    BorderBrush="{DynamicResource DropRingInnerBrush}" />
+                            <Border Width="64" Height="64" CornerRadius="20"
+                                    Background="{DynamicResource DropIconTileBrush}"
+                                    BorderBrush="{DynamicResource DropIconTileBorderBrush}" BorderThickness="1">
+                                <PathIcon Data="{StaticResource Icon.Files}" Width="27" Height="27"
+                                          Foreground="{DynamicResource AccentTextBrush}" />
+                            </Border>
+                        </Panel>
+
+                        <TextBlock Text="{DynamicResource L.Empty.NoFiles}" Margin="0,14,0,0"
+                                   FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock Text="{DynamicResource L.Empty.NoFilesHint}" Margin="0,7,0,0"
+                                   FontSize="{DynamicResource FontSizeBody}" LineHeight="18"
+                                   TextAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource DimBrush}" />
+
+                        <Button Classes="btn primary" Command="{Binding AddFilesCommand}"
+                                HorizontalAlignment="Center" Margin="0,18,0,0" Padding="18,8">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <PathIcon Data="{StaticResource Icon.Add}" Width="11" Height="11" />
+                                <TextBlock Text="{DynamicResource L.Empty.AddFiles}" />
+                            </StackPanel>
+                        </Button>
+
+                        <Border Height="1" Background="{DynamicResource DropDividerBrush}" Margin="4,22,4,0" />
+
+                        <!-- 格式表整块居中：左列标签 Auto 定宽，三行码位自然对齐 -->
+                        <Grid Margin="4,14,4,0" ColumnDefinitions="Auto,Auto" ColumnSpacing="14"
+                              HorizontalAlignment="Center"
+                              RowDefinitions="Auto,Auto,Auto" RowSpacing="6">
+                            <TextBlock Text="{DynamicResource L.Drop.Label.Video}" Classes="drop-zone-label" />
+                            <TextBlock Grid.Column="1" Text="{Binding VideoFormatsText}" Classes="drop-zone-codes" />
+
+                            <TextBlock Grid.Row="1" Text="{DynamicResource L.Drop.Label.Audio}" Classes="drop-zone-label" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding AudioFormatsText}" Classes="drop-zone-codes" />
+
+                            <TextBlock Grid.Row="2" Text="{DynamicResource L.Drop.Label.Subtitle}" Classes="drop-zone-label" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SubtitleFormatsText}" Classes="drop-zone-codes" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
             </Grid>
 
                 <Panel IsVisible="{Binding IsMergePage}">

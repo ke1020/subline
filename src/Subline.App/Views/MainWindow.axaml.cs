@@ -307,7 +307,7 @@ public partial class MainWindow : Window
 
         if (WindowState == WindowState.Minimized)
         {
-            // 还原会走 OnPropertyChanged → 状态脉冲，这里不重复处理。
+            // 还原走 OnPropertyChanged：从最小化恢复只复位内容缩放 / 透明度，不播淡入脉冲，这里不重复处理。
             WindowState = WindowState.Normal;
         }
         else if (this.FindControl<Border>("RootFrame") is { } frame)
@@ -760,8 +760,21 @@ public partial class MainWindow : Window
         {
             UpdateFrameCorner();
 
-            if (WindowState != WindowState.Minimized
-                && this.FindControl<Border>("RootFrame") is { } frame)
+            if (this.FindControl<Border>("RootFrame") is not { } frame)
+            {
+                return;
+            }
+
+            // 从最小化恢复不播淡入脉冲（U32）：窗口是 WindowDecorations=None + TransparencyLevelHint=Transparent，
+            // opacity 0.72 → 1 的淡入期间桌面会透上来，看着像整窗蒙了一层灰。这里直接复位到常态，
+            // 顺带清掉最小化前置动画留下的 scale(0.985)。
+            if (change.GetOldValue<WindowState>() == WindowState.Minimized)
+            {
+                WindowChromeAnimation.Reset(frame);
+                return;
+            }
+
+            if (WindowState != WindowState.Minimized)
             {
                 WindowChromeAnimation.PlayStatePulse(frame);
             }

@@ -128,7 +128,11 @@ public partial class WindowTitleBar : UserControl
     {
         if (e.Property == Window.WindowStateProperty)
         {
-            UpdateWindowFrame();
+            // 从最小化恢复不播脉冲（U32）：透明窗口在做透明度淡入时会透出桌面，看着像蒙了一层灰。
+            // 外框圆角 / 投影仍要按当前状态刷新，只跳过动画。
+            var fromMinimized = e.GetOldValue<WindowState>() == WindowState.Minimized;
+
+            UpdateWindowFrame(playPulse: !fromMinimized);
         }
     }
 
@@ -136,7 +140,7 @@ public partial class WindowTitleBar : UserControl
     /// 最大化时去掉圆角，同时收掉「给投影预留的透明边距」与投影本身：
     /// 否则贴到屏幕边缘时还会留一圈 24px 的空边，看起来像没最大化成功。
     /// </summary>
-    private void UpdateWindowFrame()
+    private void UpdateWindowFrame(bool playPulse = true)
     {
         if (_window?.Content is not Border frame)
         {
@@ -150,6 +154,11 @@ public partial class WindowTitleBar : UserControl
         {
             frame.Margin = maximized ? default : _frameMargin;
             frame.BoxShadow = maximized ? default : _frameShadow;
+        }
+
+        if (!playPulse)
+        {
+            return;
         }
 
         // U27：不在这里手动设 scale(1)。ToggleMaximize 若预置 0.985、这里再设 1，

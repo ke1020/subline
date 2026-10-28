@@ -5,6 +5,83 @@
              x:DataType="vm:ModelsViewModel">
     <!-- 页面模式：标题与副标题由主窗口标题栏显示（ProjectTitle/ProjectSummary），这里不再重复。 -->
     <!-- 底部统计 / 关闭栏已去掉（U29）：离开本页走侧栏入口，统计信息没有可操作性。 -->
+    <UserControl.Resources>
+        <!-- 本地模型卡片（U30）：两列布局，内容竖向排布以适配半宽；已安装 / 未安装两个分组共用。
+             卡片自带 8px 右/下边距即卡片间距，容器用 -8 右边距抵消行尾空白。 -->
+        <DataTemplate x:Key="LocalModelCardTemplate" x:DataType="vm:LocalModelViewModel">
+            <Border Classes="model-card" Margin="0,0,8,8">
+                <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                        <Border Classes="model-chip">
+                            <TextBlock Text="{Binding Priority}" />
+                        </Border>
+                        <!-- 类型标签紧跟名称：内层 Grid 而非 StackPanel，名称过长时截断而不是把标签顶出列宽 -->
+                        <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto" ColumnSpacing="6"
+                              VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}"
+                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="Medium"
+                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            <Border Grid.Column="1" Classes="model-chip kind">
+                                <TextBlock Text="{Binding KindText}" />
+                            </Border>
+                        </Grid>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5"
+                                    VerticalAlignment="Center">
+                            <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                     Fill="{Binding StateBrush}" />
+                            <TextBlock Text="{Binding StatusText}"
+                                       FontSize="{DynamicResource FontSizeCaption}"
+                                       Classes="dim2" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 模式 chip 与元信息同排：流式模型才有，非流式时整行只剩语言/体积/量化 -->
+                    <WrapPanel Grid.Row="1" Orientation="Horizontal">
+                        <Border Classes="model-chip" IsVisible="{Binding IsStreaming}"
+                                Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding ModeText}" />
+                        </Border>
+                        <TextBlock Text="{Binding LanguagesText}" Margin="0,0,10,0"
+                                   FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
+                        <TextBlock Text="{Binding SizeText}" Margin="0,0,10,0"
+                                   FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
+                        <TextBlock Text="{Binding QuantizationText}"
+                                   FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
+                    </WrapPanel>
+
+                    <TextBlock Grid.Row="2" Text="{Binding Description}" MinHeight="30"
+                               FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
+                               TextWrapping="Wrap" MaxLines="2"
+                               TextTrimming="CharacterEllipsis" />
+
+                    <Grid Grid.Row="3" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <StackPanel IsVisible="{Binding IsDownloading}" Spacing="4"
+                                    VerticalAlignment="Center">
+                            <ProgressBar Classes="model-progress" Minimum="0" Maximum="100"
+                                         Value="{Binding Progress, Mode=OneWay}"
+                                         VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding ProgressText}"
+                                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
+                                <TextBlock Text="{Binding PercentText}"
+                                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
+                            </StackPanel>
+                        </StackPanel>
+                        <!-- 已安装时按钮是「删除」，带垃圾桶图标；安装/取消不带，避免图标与动作不符 -->
+                        <Button Grid.Column="1" Classes="btn sm" Command="{Binding ToggleCommand}"
+                                MinWidth="72" VerticalAlignment="Bottom">
+                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                <PathIcon Data="{StaticResource Icon.Delete}" Width="11" Height="11"
+                                          IsVisible="{Binding IsInstalled}"
+                                          Foreground="{DynamicResource TextBrush}" />
+                                <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Grid>
+            </Border>
+        </DataTemplate>
+    </UserControl.Resources>
     <Grid>
 
         <!-- 三个标签页已提升为侧栏一级菜单（模型管理分组），页内不再重复 tab 列表。 -->
@@ -12,76 +89,58 @@
             <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
                 <Panel Margin="18,14,18,16">
-                    <StackPanel Spacing="10" IsVisible="{Binding IsLocalTabActive}">
+                    <StackPanel Spacing="12" IsVisible="{Binding IsLocalTabActive}">
                         <TextBlock Text="{Binding LocalHint}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                                    TextWrapping="Wrap" />
-                        <ItemsControl ItemsSource="{Binding LocalModels}">
+
+                        <!-- 类型筛选（U30）：芯片可换行，窄窗口下不挤压；「全部」为默认。 -->
+                        <ItemsControl ItemsSource="{Binding LocalFilters}" Margin="0,0,-6,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:LocalModelViewModel">
-                                    <Border Classes="model-card" Margin="0,0,0,8">
-                                        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
-                                              RowSpacing="9" ColumnSpacing="10">
-                                            <StackPanel Spacing="4">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <Border Classes="model-chip">
-                                                        <TextBlock Text="{Binding Priority}" />
-                                                    </Border>
-                                                    <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeSubtitle}"
-                                                               FontWeight="Medium" VerticalAlignment="Center" />
-                                                    <Border Classes="model-chip">
-                                                        <TextBlock Text="{Binding KindText}" />
-                                                    </Border>
-                                                    <Border Classes="model-chip" IsVisible="{Binding IsStreaming}">
-                                                        <TextBlock Text="{Binding ModeText}" />
-                                                    </Border>
-                                                    <TextBlock Text="{Binding QuantizationText}" FontSize="{DynamicResource FontSizeCaption}"
-                                                               Classes="dim2" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal" Spacing="12">
-                                                    <TextBlock Text="{Binding LanguagesText}" FontSize="{DynamicResource FontSizeCaption}"
-                                                               Classes="dim2" />
-                                                    <TextBlock Text="{Binding SizeText}" FontSize="{DynamicResource FontSizeCaption}"
-                                                               Classes="dim2" />
-                                                </StackPanel>
-                                                <TextBlock Text="{Binding Description}" FontSize="{DynamicResource FontSizeCaption}"
-                                                           Classes="dim2" TextWrapping="Wrap" MaxLines="2"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
-
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
-                                                        VerticalAlignment="Center">
-                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
-                                                         Fill="{Binding StateBrush}" />
-                                                <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeCaption}"
-                                                           Classes="dim2" VerticalAlignment="Center" />
-                                            </StackPanel>
-
-                                            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="10"
-                                                  IsVisible="{Binding IsDownloading}">
-                                                <ProgressBar Classes="model-progress"
-                                                             Minimum="0" Maximum="100"
-                                                             Value="{Binding Progress, Mode=OneWay}"
-                                                             VerticalAlignment="Center" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
-                                                            VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding ProgressText}" FontSize="{DynamicResource FontSizeCaption}"
-                                                               Classes="dim2" />
-                                                    <TextBlock Text="{Binding PercentText}" FontSize="{DynamicResource FontSizeCaption}"
-                                                               Classes="dim2" />
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal"
-                                                        Spacing="6" VerticalAlignment="Center">
-                                                <Button Classes="btn sm" Content="{Binding ActionText}"
-                                                        Command="{Binding ToggleCommand}"
-                                                        Width="72" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
+                                <DataTemplate x:DataType="vm:LocalModelFilterViewModel">
+                                    <Button Classes="filter-chip" Classes.active="{Binding IsSelected}"
+                                            Content="{Binding Label}"
+                                            Command="{Binding SelectCommand}"
+                                            Margin="0,0,6,0" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
+
+                        <!-- 已安装：每行两张卡片 -->
+                        <StackPanel Spacing="8" IsVisible="{Binding HasInstalledGroup}">
+                            <TextBlock Text="{Binding InstalledGroupHeader}"
+                                       FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
+                                       Foreground="{DynamicResource DimBrush}" />
+                            <ItemsControl ItemsSource="{Binding InstalledLocalModels}"
+                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
+                                          Margin="0,0,-8,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- 未安装：与已安装分隔显示 -->
+                        <StackPanel Spacing="8" IsVisible="{Binding HasAvailableGroup}">
+                            <TextBlock Text="{Binding AvailableGroupHeader}"
+                                       FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
+                                       Foreground="{DynamicResource DimBrush}" />
+                            <ItemsControl ItemsSource="{Binding AvailableLocalModels}"
+                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
+                                          Margin="0,0,-8,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Spacing="10" IsVisible="{Binding IsApiTabActive}">
