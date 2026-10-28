@@ -3,6 +3,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Media.Transformation;
 using Avalonia.VisualTree;
 
@@ -39,6 +40,9 @@ public partial class WindowTitleBar : UserControl
     private const double FrameCorner = 12;
 
     private Window? _window;
+    private Thickness _frameMargin;
+    private BoxShadows _frameShadow;
+    private bool _frameChromeCaptured;
 
     public WindowTitleBar()
     {
@@ -93,6 +97,13 @@ public partial class WindowTitleBar : UserControl
         _window = TopLevel.GetTopLevel(this) as Window;
         if (_window is not null)
         {
+            if (_window.Content is Border frame)
+            {
+                _frameMargin = frame.Margin;
+                _frameShadow = frame.BoxShadow;
+                _frameChromeCaptured = true;
+            }
+
             _window.PropertyChanged += OnWindowPropertyChanged;
             UpdateWindowFrame();
 
@@ -121,7 +132,10 @@ public partial class WindowTitleBar : UserControl
         }
     }
 
-    /// <summary>最大化时去掉圆角，其余状态恢复圆角与缩放动画的终态。</summary>
+    /// <summary>
+    /// 最大化时去掉圆角，同时收掉「给投影预留的透明边距」与投影本身：
+    /// 否则贴到屏幕边缘时还会留一圈 24px 的空边，看起来像没最大化成功。
+    /// </summary>
     private void UpdateWindowFrame()
     {
         if (_window?.Content is not Border frame)
@@ -129,11 +143,19 @@ public partial class WindowTitleBar : UserControl
             return;
         }
 
-        frame.CornerRadius = _window.WindowState == WindowState.Maximized
-            ? default
-            : new CornerRadius(FrameCorner);
-        frame.Opacity = 1;
-        frame.RenderTransform = TransformOperations.Parse("scale(1)");
+        var maximized = _window.WindowState == WindowState.Maximized;
+        frame.CornerRadius = maximized ? default : new CornerRadius(FrameCorner);
+
+        if (_frameChromeCaptured)
+        {
+            frame.Margin = maximized ? default : _frameMargin;
+            frame.BoxShadow = maximized ? default : _frameShadow;
+        }
+
+        // U27：不在这里手动设 scale(1)。ToggleMaximize 若预置 0.985、这里再设 1，
+        // 两次赋值落在同一帧，Transition 起点被覆盖 → 最大化 / 还原看不到动画。
+        // 统一交给脉冲动画，动画结束属性自然回到常态。
+        WindowChromeAnimation.PlayStatePulse(frame);
     }
 
     private void ToggleMaximize()
@@ -141,11 +163,6 @@ public partial class WindowTitleBar : UserControl
         if (_window is null || !_window.CanMaximize)
         {
             return;
-        }
-
-        if (_window.Content is Border frame)
-        {
-            frame.RenderTransform = TransformOperations.Parse("scale(0.985)");
         }
 
         _window.WindowState = _window.WindowState == WindowState.Maximized

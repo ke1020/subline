@@ -65,6 +65,7 @@ public partial class App : Application
         services.AddSingleton<Localizer>();
         services.AddSingleton<ISubtitleEditorService, SubtitleEditorService>();
         services.AddSingleton<IModelsDialogService, ModelsDialogService>();
+        services.AddSingleton<IUpdateChecker, GiteeUpdateChecker>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
 

@@ -13,13 +13,41 @@
         WindowDecorations="None"
         TransparencyLevelHint="Transparent"
         Background="Transparent"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="Manual">
+
+    <!-- 快捷键（U23）：全部复用已有命令，手势一律用 Ctrl 组合。
+         字幕文本是多行 TextBox，裸字母 / 空格 / 回车会被输入吃掉，Ctrl 组合则照常冒泡到窗口；
+         这一点用 Avalonia.Headless 实测过（多行 TextBox 聚焦时 Ctrl+Enter 命中且不会插入换行）。
+         时间轴自己有焦点时会先吃掉 Ctrl+Z / Ctrl+Y / Ctrl+←→，不会和这里重复触发。 -->
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+O" Command="{Binding OpenCommand}" />
+        <KeyBinding Gesture="Ctrl+M" Command="{Binding OpenMediaCommand}" />
+        <KeyBinding Gesture="Ctrl+R" Command="{Binding ReloadCommand}" />
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+S" Command="{Binding SaveAsCommand}" />
+        <KeyBinding Gesture="Ctrl+Enter" Command="{Binding AddCueCommand}" />
+        <KeyBinding Gesture="Ctrl+P" Command="{Binding TogglePlayCommand}" />
+        <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}" />
+        <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}" />
+        <KeyBinding Gesture="Ctrl+Shift+Z" Command="{Binding RedoCommand}" />
+        <KeyBinding Gesture="Ctrl+OemPlus" Command="{Binding ZoomInCommand}" />
+        <KeyBinding Gesture="Ctrl+OemMinus" Command="{Binding ZoomOutCommand}" />
+        <KeyBinding Gesture="Ctrl+D0" Command="{Binding FitAllCommand}" />
+        <KeyBinding Gesture="Ctrl+T" Command="{Binding ToggleTimelineCommand}" />
+    </Window.KeyBindings>
 
     <Window.Styles>
+        <!-- 编辑器整体是「相近色」配色（见 App.axaml 的 Editor*Brush 令牌）：面层偏青蓝，
+             与主窗口的中性炭黑一眼可分。这里覆盖全局 titlebar 面层，避免标题栏还是主窗口的色。 -->
+        <Style Selector="Border.titlebar">
+            <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+        </Style>
+
         <!-- 预览舞台 -->
         <Style Selector="Border.stage">
-            <Setter Property="Background" Value="#05070B" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorStageBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="ClipToBounds" Value="True" />
@@ -57,8 +85,8 @@
 
         <!-- 播放控制条 -->
         <Style Selector="Border.transport">
-            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="12,8" />
@@ -95,8 +123,8 @@
 
         <!-- 右侧字幕列表面板 -->
         <Style Selector="Border.cue-panel">
-            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="ClipToBounds" Value="True" />
@@ -104,7 +132,7 @@
 
         <Style Selector="Border.cue-panel-head">
             <Setter Property="Padding" Value="12,10" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
         </Style>
 
@@ -125,8 +153,8 @@
         </Style>
 
         <Style Selector="Border.media-chip">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorPanel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="6,0" />
@@ -148,7 +176,7 @@
         </Style>
 
         <Style Selector="ListBox.cue-list > ListBoxItem">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorPanel2Brush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="9" />
@@ -158,8 +186,8 @@
         </Style>
 
         <Style Selector="ListBox.cue-list > ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorPanel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
         </Style>
 
         <Style Selector="ListBox.cue-list > ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
@@ -173,14 +201,15 @@
         </Style>
 
         <Style Selector="TextBox.cue-time">
-            <Setter Property="Width" Value="96" />
+            <!-- 刚好放下 00:00:00.000（等宽字体 11.5px ≈ 6.9px/字符 × 12 + 内边距 16） -->
+            <Setter Property="Width" Value="106" />
             <Setter Property="Height" Value="24" />
             <Setter Property="MinHeight" Value="0" />
             <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="Padding" Value="8,0" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI" />
             <Setter Property="TextAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -212,7 +241,7 @@
         </Style>
 
         <Style Selector="Button.mini-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorPanel3Brush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
@@ -223,8 +252,8 @@
 
         <!-- 时间轴 -->
         <Style Selector="Border.timeline">
-            <Setter Property="Background" Value="{DynamicResource PanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="12,8,12,10" />
@@ -245,8 +274,8 @@
         </Style>
 
         <Style Selector="Button.tl-btn">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorPanel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="CornerRadius" Value="7" />
@@ -259,9 +288,9 @@
         </Style>
 
         <Style Selector="Button.tl-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="Background" Value="{DynamicResource EditorPanel3Brush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderLightBrush}" />
         </Style>
 
         <!-- 撤销/重做没有历史时禁用，需要一眼看出来 -->
@@ -293,19 +322,64 @@
             <Setter Property="TextAlignment" Value="Right" />
             <Setter Property="TextTrimming" Value="CharacterEllipsis" />
         </Style>
+
+        <!-- 保存 + 「另存为」下拉：外层一个圆角底色容器，内部两个透明按钮中间夹 1px 分隔，
+             这样无论主题模板怎么画都不会出现「两个胶囊拼不到一起」的接缝。 -->
+        <Style Selector="Border.save-split">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="ClipToBounds" Value="True" />
+        </Style>
+
+        <Style Selector="Border.save-split:disabled">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+
+        <Style Selector="Button.split-part">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="{StaticResource ClearBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+
+        <Style Selector="Button.split-part:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#26FFFFFF" />
+            <Setter Property="TextElement.Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="Button.split-part:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#3DFFFFFF" />
+            <Setter Property="TextElement.Foreground" Value="White" />
+        </Style>
+
+        <!-- 下拉箭头：宽度给足、四边撑满，保证整块蓝底都能点中，而不是只有中间那颗图标 -->
+        <Style Selector="Button.split-arrow">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
     </Window.Styles>
 
-    <!-- 四周留透明边距给投影，否则外发光会被窗口边界裁成硬边（与 AddProviderWindow 同做法）。 -->
+    <!-- 四周留透明边距给投影，否则外发光会被窗口边界裁成硬边（与 AddProviderWindow 同做法）。
+         外发光也换成青蓝色，与主窗口的蓝紫光晕区分。 -->
     <Border Name="RootFrame" Classes="root-content" Margin="24,18,24,30"
-            Background="{DynamicResource BgBrush}"
+            Background="{DynamicResource EditorBgBrush}"
             CornerRadius="12" ClipToBounds="True"
-            BoxShadow="0 20 56 0 #D9000000, 0 0 44 0 #2E5B8CFF, 0 0 0 1 #1FFFFFFF">
+            BoxShadow="0 20 56 0 #D9000000, 0 0 44 0 #2E5BC4FF, 0 0 0 1 #1FFFFFFF">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" MinHeight="240" />
-            <!-- 时间轴高度拖拽条（U16）：收起时整行收起，不留空条 -->
-            <RowDefinition Height="{Binding TimelineSplitterRowHeight, Converter={StaticResource PixelsToGridLength}}" />
+            <!-- 时间轴高度拖拽条（U16）：常驻 12px，收起时这条就充当下方的留白 -->
+            <RowDefinition Height="12" />
             <RowDefinition Height="{Binding TimelineRowHeight, Converter={StaticResource PixelsToGridLength}}"
                            MinHeight="{Binding TimelineRowMinHeight}"
                            MaxHeight="{Binding TimelineRowMaxHeight}" />
@@ -332,8 +406,20 @@
             <ctl:WindowTitleBar.Actions>
                 <StackPanel Orientation="Horizontal" Spacing="8"
                             VerticalAlignment="Center">
+                    <!-- 配色切换（U20）：两个叠色点表示「换一套面层色」，点一下即时生效并记住 -->
+                    <Button Classes="btn sm" Click="OnTogglePaletteClick"
+                            AutomationProperties.Name="EditorPalette"
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.Palette}">
+                        <Panel Width="15" Height="14" VerticalAlignment="Center">
+                            <Ellipse Width="9" Height="9" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                     Fill="{DynamicResource EditorPanel3Brush}"
+                                     Stroke="{DynamicResource EditorBorderLightBrush}" StrokeThickness="1" />
+                            <Ellipse Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                                     Fill="{DynamicResource AccentBrush}" />
+                        </Panel>
+                    </Button>
                     <Button Classes="btn sm" Command="{Binding OpenMediaCommand}"
-                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.LoadMediaTitle}">
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.LoadMediaShortcut}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource Icon.Video}" Width="12" Height="12"
                                       VerticalAlignment="Center" />
@@ -342,7 +428,7 @@
                         </StackPanel>
                     </Button>
                     <Button Classes="btn sm" Command="{Binding OpenCommand}"
-                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.Open}">
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.OpenShortcut}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="12" Height="12"
                                       VerticalAlignment="Center" />
@@ -352,7 +438,7 @@
                     </Button>
                     <Button Classes="btn sm" Command="{Binding ReloadCommand}"
                             IsEnabled="{Binding HasCues}"
-                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.Reload}">
+                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.ReloadShortcut}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="12" Height="12"
                                       VerticalAlignment="Center" />
@@ -360,26 +446,41 @@
                                        VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="btn sm" Command="{Binding SaveAsCommand}"
-                            IsEnabled="{Binding HasCues}"
-                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.SaveAs}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource Icon.SaveArrowRight}" Width="12" Height="12"
-                                      VerticalAlignment="Center" />
-                            <TextBlock Text="{DynamicResource L.SubtitleEditor.SaveAs}"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Classes="btn sm primary" Command="{Binding SaveCommand}"
-                            IsEnabled="{Binding HasCues}"
-                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.Save}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <PathIcon Data="{StaticResource Icon.Save}" Width="12" Height="12"
-                                      VerticalAlignment="Center" />
-                            <TextBlock Text="{DynamicResource L.SubtitleEditor.Save}"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
+                    <!-- 保存 + 「另存为」下拉：一个容器两个按钮，省出标题栏宽度 -->
+                    <Border Classes="save-split" VerticalAlignment="Center"
+                            IsEnabled="{Binding HasCues}">
+                        <Grid ColumnDefinitions="Auto,1,Auto">
+                            <Button Classes="split-part" Command="{Binding SaveCommand}"
+                                    ToolTip.Tip="{DynamicResource L.SubtitleEditor.SaveShortcut}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <PathIcon Data="{StaticResource Icon.Save}" Width="12" Height="12"
+                                              VerticalAlignment="Center" />
+                                    <TextBlock Text="{DynamicResource L.SubtitleEditor.Save}"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Border Grid.Column="1" Background="#40FFFFFF" />
+                            <Button Grid.Column="2" Classes="split-part split-arrow"
+                                    Click="OnSaveMenuClick"
+                                    Background="Transparent"
+                                    HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center"
+                                    AutomationProperties.Name="SaveAsMenu"
+                                    ToolTip.Tip="{DynamicResource L.SubtitleEditor.SaveAsShortcut}">
+                                <PathIcon Data="{StaticResource Icon.MoreHorizontal}" Width="12" Height="12" />
+                                <Button.Flyout>
+                                    <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                        <MenuItem Header="{DynamicResource L.SubtitleEditor.SaveAs}"
+                                                  Command="{Binding SaveAsCommand}">
+                                            <MenuItem.Icon>
+                                                <PathIcon Data="{StaticResource Icon.SaveArrowRight}" Width="12" Height="12" />
+                                            </MenuItem.Icon>
+                                        </MenuItem>
+                                    </MenuFlyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                    </Border>
                 </StackPanel>
             </ctl:WindowTitleBar.Actions>
         </ctl:WindowTitleBar>
@@ -442,7 +543,8 @@
                 <Border Grid.Row="1" Classes="transport">
                     <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="12">
                         <Button Classes="play" Command="{Binding TogglePlayCommand}"
-                                AutomationProperties.Name="PlayPause">
+                                AutomationProperties.Name="PlayPause"
+                                ToolTip.Tip="{DynamicResource L.SubtitleEditor.PlayPause}">
                             <Panel>
                                 <PathIcon Data="{StaticResource Icon.Play}" Width="12" Height="12"
                                           Foreground="White" IsVisible="{Binding !IsPlaying}" />
@@ -462,12 +564,11 @@
                                          ToolTip.Tip="{DynamicResource L.SubtitleEditor.LoadingAudio}" />
                         </StackPanel>
 
-                        <Slider Grid.Column="2" Minimum="0" Maximum="{Binding Duration}"
+                        <!-- 指针事件在 code-behind 里用隧道阶段注册：拇指会吃掉冒泡阶段的 PointerPressed，
+                             写在这里会导致拖动进度条不定位。 -->
+                        <Slider x:Name="SeekSlider" Grid.Column="2" Minimum="0" Maximum="{Binding Duration}"
                                 Value="{Binding Position, Mode=OneWay}"
                                 ValueChanged="OnSeekSliderValueChanged"
-                                PointerPressed="OnSeekSliderPointerPressed"
-                                PointerReleased="OnSeekSliderPointerReleased"
-                                PointerCaptureLost="OnSeekSliderPointerReleased"
                                 VerticalAlignment="Center" />
                         <ComboBox Grid.Column="3" Classes="speed"
                                   ItemsSource="{Binding SpeedOptions}"
@@ -487,9 +588,9 @@
                                 Command="{Binding ToggleTimelineCommand}"
                                 ToolTip.Tip="{DynamicResource L.SubtitleEditor.TimelineToggle}">
                             <Panel>
-                                <PathIcon Data="{StaticResource Icon.ArrowUp}" Width="10" Height="10"
+                                <PathIcon Data="{StaticResource Icon.ArrowAutofitUp}" Width="11" Height="11"
                                           IsVisible="{Binding IsTimelineCollapsed}" />
-                                <PathIcon Data="{StaticResource Icon.ArrowDown}" Width="10" Height="10"
+                                <PathIcon Data="{StaticResource Icon.ArrowAutofitDown}" Width="11" Height="11"
                                           IsVisible="{Binding !IsTimelineCollapsed}" />
                             </Panel>
                         </Button>
@@ -511,13 +612,15 @@
                             <Border Grid.Column="1" Classes="count-badge">
                                 <TextBlock Text="{Binding CueCount}" />
                             </Border>
+                            <!-- 插入字幕：按播放头位置新建，列表里按开始时间排序（替代原来的「添加」） -->
                             <Button Grid.Column="3" Classes="btn sm"
                                     Command="{Binding AddCueCommand}"
-                                    AutomationProperties.Name="AddCue">
+                                    AutomationProperties.Name="AddCue"
+                                    ToolTip.Tip="{DynamicResource L.SubtitleEditor.InsertCueHere}">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <PathIcon Data="{StaticResource Icon.Add}" Width="9" Height="9"
                                               VerticalAlignment="Center" />
-                                    <TextBlock Text="{DynamicResource L.SubtitleEditor.AddCue}"
+                                    <TextBlock Text="{DynamicResource L.SubtitleEditor.InsertCue}"
                                                FontSize="{DynamicResource FontSizeBody}" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
@@ -584,7 +687,7 @@
         <!-- 时间轴（U16：高度可拖拽 / 可收起；U17：键盘微调、吸附、撤销重做） -->
         <Border Grid.Row="3" Classes="timeline" Margin="12,0,12,12">
             <Grid RowDefinitions="Auto,*" RowSpacing="4">
-                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*" ColumnSpacing="8">
                     <Button Classes="tl-btn" Command="{Binding ZoomOutCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.ZoomOut}">
                         <PathIcon Data="{StaticResource Icon.Subtract}" Width="10" Height="10" />
@@ -602,26 +705,22 @@
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.Fit}">
                         <PathIcon Data="{StaticResource Icon.ArrowFit}" Width="11" Height="11" />
                     </Button>
-                    <Button Grid.Column="5" Classes="tl-btn" Command="{Binding AddCueCommand}"
-                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.InsertCueHere}">
-                        <PathIcon Data="{StaticResource Icon.Subtitle}" Width="11" Height="11" />
-                    </Button>
-                    <Button Grid.Column="6" Classes="tl-btn" Command="{Binding UndoCommand}"
+                    <Button Grid.Column="5" Classes="tl-btn" Command="{Binding UndoCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.Undo}">
                         <PathIcon Data="{StaticResource Icon.Reset}" Width="11" Height="11" />
                     </Button>
-                    <Button Grid.Column="7" Classes="tl-btn" Command="{Binding RedoCommand}"
+                    <Button Grid.Column="6" Classes="tl-btn" Command="{Binding RedoCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.Redo}">
                         <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="11" Height="11" />
                     </Button>
-                    <Button Grid.Column="8" Classes="tl-btn" Width="NaN" MinWidth="24" Padding="7,0"
+                    <Button Grid.Column="7" Classes="tl-btn" Width="NaN" MinWidth="24" Padding="7,0"
                             Classes.active="{Binding IsSnapEnabled}"
                             Command="{Binding ToggleSnapCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.Snap}">
                         <TextBlock Text="{DynamicResource L.SubtitleEditor.SnapShort}"
                                    FontSize="{DynamicResource FontSizeCaption}" VerticalAlignment="Center" />
                     </Button>
-                    <TextBlock Grid.Column="9" Classes="tl-hint"
+                    <TextBlock Grid.Column="8" Classes="tl-hint"
                                Text="{DynamicResource L.SubtitleEditor.TimelineHint}" />
                 </Grid>
 
@@ -640,6 +739,9 @@
                 IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
+
+        <!-- 无边框窗口的边缘拖拽改尺寸：贴四边/四角的 6~12px 命中区 -->
+        <ctl:WindowResizeGrips Grid.RowSpan="5" />
     </Grid>
     </Border>
 </Window>

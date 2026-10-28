@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Subline.Controls.WindowResizeGrips">
+
+    <!-- 无边框窗口没有系统边框，自己贴一圈透明命中区，按下即交给 Window.BeginResizeDrag。
+         放在窗口内容的最上层（Grid 的最后一个子元素），只有贴边的 6/12px 会被挡住。 -->
+    <UserControl.Styles>
+        <Style Selector="Border.grip">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid>
+        <Border Classes="grip" Height="6" VerticalAlignment="Top" Cursor="TopSide"
+                Tag="North" PointerPressed="OnGripPressed" />
+        <Border Classes="grip" Height="6" VerticalAlignment="Bottom" Cursor="BottomSide"
+                Tag="South" PointerPressed="OnGripPressed" />
+        <Border Classes="grip" Width="6" HorizontalAlignment="Left" Cursor="LeftSide"
+                Tag="West" PointerPressed="OnGripPressed" />
+        <Border Classes="grip" Width="6" HorizontalAlignment="Right" Cursor="RightSide"
+                Tag="East" PointerPressed="OnGripPressed" />
+
+        <!-- 四角优先命中，盖住上下的直边 -->
+        <Border Classes="grip" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Top"
+                Cursor="TopLeftCorner" Tag="NorthWest" PointerPressed="OnGripPressed" />
+        <Border Classes="grip" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Cursor="TopRightCorner" Tag="NorthEast" PointerPressed="OnGripPressed" />
+        <Border Classes="grip" Width="12" Height="12" HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                Cursor="BottomLeftCorner" Tag="SouthWest" PointerPressed="OnGripPressed" />
+        <Border Classes="grip" Width="12" Height="12" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                Cursor="BottomRightCorner" Tag="SouthEast" PointerPressed="OnGripPressed" />
+    </Grid>
+</UserControl>

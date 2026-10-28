@@ -12,6 +12,7 @@ using Avalonia.Media.Transformation;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Subline.Controls;
 using Subline.ViewModels;
 
 namespace Subline.Views;
@@ -306,10 +307,15 @@ public partial class MainWindow : Window
 
         if (WindowState == WindowState.Minimized)
         {
+            // 还原会走 OnPropertyChanged → 状态脉冲，这里不重复处理。
             WindowState = WindowState.Normal;
         }
+        else if (this.FindControl<Border>("RootFrame") is { } frame)
+        {
+            // 只是从托盘隐藏后重现：清掉最小化前置动画留下的 scale(0.985)。
+            WindowChromeAnimation.Reset(frame);
+        }
 
-        AnimateWindowState();
         Activate();
     }
 
@@ -361,13 +367,125 @@ public partial class MainWindow : Window
 
             // 启动时按当前窗口宽度决定紧凑布局，不必等用户拖窗口
             _viewModel.UpdateWindowWidth(Bounds.Width);
+            UpdateLayoutColumns(animate: false);
         }
 
         base.OnDataContextChanged(e);
     }
 
-    /// <summary>侧栏 / 检查器分隔条拖拽结束：把新宽度写回设置（U9）。</summary>
-    private void OnLayoutSplitterDragCompleted(object? sender, VectorEventArgs e) => _viewModel?.PersistLayout();
+    /// <summary>侧栏 / 检查器分隔条拖拽结束：把新宽度写回设置（U9 / U28）。</summary>
+    private void OnLayoutSplitterDragCompleted(object? sender, VectorEventArgs e)
+    {
+        if (_viewModel is not { } vm)
+        {
+            return;
+        }
+
+        // 列宽不再是双向绑定，拖出来的值必须在这里同步回 ViewModel，
+        // 再由 UpdateLayoutColumns 把夹取后的结果落回列上（拖出范围会弹回）。
+        vm.SidebarWidth = BodyGrid.ColumnDefinitions[0].ActualWidth;
+        vm.InspectorWidth = BodyGrid.ColumnDefinitions[4].ActualWidth;
+        vm.PersistLayout();
+        UpdateLayoutColumns(animate: false);
+    }
+
+    // ==================== U28：侧栏 / 检查器列宽动画 ====================
+
+    private const double LayoutAnimationMs = 220;
+
+    /// <summary>每列一个 token，快速连点时让旧动画自行退出。</summary>
+    private readonly int[] _columnAnimationTokens = new int[5];
+
+    private int _activeColumnAnimations;
+
+    /// <summary>
+    /// 把 ViewModel 的像素宽度写进主体 Grid 的列。折叠 / 展开与文件页切换时按 220ms 插值写入：
+    /// <c>GridLength</c> 没有 animator，绑定或 Transition 都只能瞬跳（U28）。
+    /// </summary>
+    private void UpdateLayoutColumns(bool animate)
+    {
+        if (_viewModel is not { } vm)
+        {
+            return;
+        }
+
+        ApplyColumnWidth(0, vm.SidebarWidth, vm.SidebarMinWidth, vm.SidebarMaxWidth, animate);
+        ApplyColumnWidth(4, vm.InspectorWidth, vm.InspectorMinWidth, vm.InspectorMaxWidth, animate);
+    }
+
+    private void ApplyColumnWidth(int index, double target, double minWidth, double maxWidth, bool animate)
+    {
+        var definitions = BodyGrid.ColumnDefinitions;
+        if (index >= definitions.Count)
+        {
+            return;
+        }
+
+        var definition = definitions[index];
+        var from = definition.Width.IsAbsolute ? definition.Width.Value : definition.ActualWidth;
+
+        if (!animate || Math.Abs(from - target) < 0.5)
+        {
+            _columnAnimationTokens[index]++;
+            definition.MinWidth = minWidth;
+            definition.MaxWidth = maxWidth;
+            definition.Width = new GridLength(target);
+            return;
+        }
+
+        _ = AnimateColumnWidthAsync(index, definition, from, target, minWidth, maxWidth);
+    }
+
+    private async Task AnimateColumnWidthAsync(int index, ColumnDefinition definition,
+        double from, double to, double minWidth, double maxWidth)
+    {
+        var token = ++_columnAnimationTokens[index];
+        _activeColumnAnimations++;
+
+        try
+        {
+            // 动画期间放松列约束：折叠目标的上下限（如侧栏 MaxWidth=56）会立刻把列夹到终点，
+            // 中间帧根本写不进去，看起来仍然是一帧跳完。
+            definition.MinWidth = 0;
+            definition.MaxWidth = double.PositiveInfinity;
+
+            var stopwatch = Stopwatch.StartNew();
+            while (stopwatch.Elapsed.TotalMilliseconds < LayoutAnimationMs)
+            {
+                if (token != _columnAnimationTokens[index])
+                {
+                    return;
+                }
+
+                var progress = stopwatch.Elapsed.TotalMilliseconds / LayoutAnimationMs;
+                var eased = 1 - Math.Pow(1 - progress, 3);
+                definition.Width = new GridLength(from + ((to - from) * eased));
+
+                await Task.Delay(16);
+            }
+
+            if (token != _columnAnimationTokens[index])
+            {
+                return;
+            }
+
+            definition.Width = new GridLength(to);
+            definition.MinWidth = minWidth;
+            definition.MaxWidth = maxWidth;
+        }
+        finally
+        {
+            _activeColumnAnimations--;
+
+            // 动画被打断（又点了一次）时也要保证列最终落在约束内的合法值上。
+            if (token == _columnAnimationTokens[index])
+            {
+                definition.Width = new GridLength(to);
+                definition.MinWidth = minWidth;
+                definition.MaxWidth = maxWidth;
+            }
+        }
+    }
 
     private void OnTrayHintHideRequested(object? sender, EventArgs e) => HideToTray();
 
@@ -382,6 +500,31 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(MainViewModel.IsPreferencesOpen) && _viewModel?.IsPreferencesOpen == false)
         {
             ResetPreferencesDrag();
+        }
+
+        // U28：折叠 / 展开与文件页切换要把列宽平滑地推过去，而不是一帧跳完。
+        if (e.PropertyName is nameof(MainViewModel.IsSidebarCollapsed)
+            or nameof(MainViewModel.IsInspectorCollapsed)
+            or nameof(MainViewModel.IsFilePage))
+        {
+            UpdateLayoutColumns(animate: true);
+            return;
+        }
+
+        // 折叠状态变化会连带通知宽度（源生成器的 OnXxxChanged 早于 PropertyChanged），
+        // 这里的「直接落值」必须推迟到本轮通知结束之后：否则会先把列宽瞬跳到终点，
+        // 紧接着折叠事件再启动动画时起点=终点，动画等于没播。
+        if (e.PropertyName is nameof(MainViewModel.SidebarWidth) or nameof(MainViewModel.InspectorWidth))
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_activeColumnAnimations == 0)
+                {
+                    UpdateLayoutColumns(animate: false);
+                }
+            }, DispatcherPriority.Background);
+
+            return;
         }
 
         if (e.PropertyName is not (nameof(MainViewModel.IsQueueOpen)
@@ -602,11 +745,8 @@ public partial class MainWindow : Window
 
     private void ToggleMaximize()
     {
-        if (this.FindControl<Border>("RootFrame") is { } frame)
-        {
-            frame.RenderTransform = TransformOperations.Parse("scale(0.985)");
-        }
-
+        // 不要在这里预置 scale(0.985)：无边框窗口的 WindowState 是同步跳变的，
+        // 预置的起点会和状态变化回调里的终值落在同一帧、被直接覆盖，动画等于没播（U27）。
         WindowState = WindowState == WindowState.Maximized
             ? WindowState.Normal
             : WindowState.Maximized;
@@ -619,24 +759,13 @@ public partial class MainWindow : Window
         if (change.Property == WindowStateProperty)
         {
             UpdateFrameCorner();
-            AnimateWindowState();
-        }
-    }
 
-    private void AnimateWindowState()
-    {
-        if (WindowState == WindowState.Minimized)
-        {
-            return;
+            if (WindowState != WindowState.Minimized
+                && this.FindControl<Border>("RootFrame") is { } frame)
+            {
+                WindowChromeAnimation.PlayStatePulse(frame);
+            }
         }
-
-        if (this.FindControl<Border>("RootFrame") is not { } content)
-        {
-            return;
-        }
-
-        content.Opacity = 1;
-        content.RenderTransform = TransformOperations.Parse("scale(1)");
     }
 
     private void UpdateFrameCorner()

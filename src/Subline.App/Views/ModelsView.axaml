@@ -4,10 +4,11 @@
              x:Class="Subline.Views.ModelsView"
              x:DataType="vm:ModelsViewModel">
     <!-- 页面模式：标题与副标题由主窗口标题栏显示（ProjectTitle/ProjectSummary），这里不再重复。 -->
-    <Grid RowDefinitions="*,Auto">
+    <!-- 底部统计 / 关闭栏已去掉（U29）：离开本页走侧栏入口，统计信息没有可操作性。 -->
+    <Grid>
 
         <!-- 三个标签页已提升为侧栏一级菜单（模型管理分组），页内不再重复 tab 列表。 -->
-        <Grid Grid.Row="0">
+        <Grid>
             <ScrollViewer HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
                 <Panel Margin="18,14,18,16">
@@ -207,15 +208,5 @@
                 </Panel>
             </ScrollViewer>
         </Grid>
-
-        <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
-                Padding="18,12">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding StorageText}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
-                           VerticalAlignment="Center" />
-                <Button Grid.Column="1" Classes="btn sm primary" Content="{Binding CloseText}"
-                        Command="{Binding CloseCommand}" AutomationProperties.Name="CloseModelsFooter" />
-            </Grid>
-        </Border>
     </Grid>
 </UserControl>

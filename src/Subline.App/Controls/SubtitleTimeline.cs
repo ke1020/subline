@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Media.TextFormatting;
+using Subline.Services;
 
 namespace Subline.Controls;
 
@@ -46,8 +47,10 @@ public sealed class SubtitleTimeline : Control
         0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 30, 60, 120, 300, 600
     };
 
+    // 面层色来自窗口注入的 Editor*Brush 令牌（U20）：自绘控件吃不到 DynamicResource，
+    // 所以在附加到视觉树 / 配色切换时（ReloadPalette）主动取一次；取不到就退回 Cool 那套常量。
     private static readonly IBrush RulerBrush = new SolidColorBrush(Color.Parse("#8A93A8"));
-    private static readonly IBrush EdgeBrush = new SolidColorBrush(Color.Parse("#242A38"));
+    private IBrush _edgeBrush = Fallback(EditorPalettes.BorderKey);
     private static readonly IBrush BlockBrush = new LinearGradientBrush
     {
         StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
@@ -74,14 +77,15 @@ public sealed class SubtitleTimeline : Control
     private static readonly IBrush HandleBrush = new SolidColorBrush(Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF));
     private static readonly IBrush HandleSoftBrush = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
     private static readonly IBrush PlayheadBrush = new SolidColorBrush(Color.Parse("#FF5C7A"));
-    private static readonly IBrush TrackBrush = new SolidColorBrush(Color.Parse("#141822"));
-    private static readonly IBrush ScrollTrackBrush = new SolidColorBrush(Color.Parse("#171B25"));
-    private static readonly IBrush ScrollThumbBrush = new SolidColorBrush(Color.Parse("#333B48"));
+    private IBrush _trackBrush = Fallback(EditorPalettes.TrackKey);
+    private IBrush _scrollTrackBrush = Fallback(EditorPalettes.ScrollTrackKey);
+    private IBrush _scrollThumbBrush = Fallback(EditorPalettes.ScrollThumbKey);
     private static readonly Typeface LabelFace = new(FontFamily.Default);
     private static readonly Typeface MonoFace = new("Consolas, Menlo, monospace");
 
     private static readonly IBrush GrabFillBrush = new SolidColorBrush(Colors.White);
-    private static readonly IBrush GrabOutlineBrush = new SolidColorBrush(Color.Parse("#FF2A3140"));
+    // 抓取光标是进程级静态位图，构建一次就不再重建，这里的描边色不跟随配色切换。
+    private static readonly IBrush GrabOutlineBrush = new SolidColorBrush(Color.Parse("#FF1E3444"));
 
     private static readonly Cursor CrossCursor = new(StandardCursorType.Cross);
     private static readonly Cursor HandCursor = new(StandardCursorType.Hand);
@@ -117,6 +121,29 @@ public sealed class SubtitleTimeline : Control
         // 键盘微调（U17）要求控件自己能拿到焦点：点一下时间轴即可。
         Focusable = true;
     }
+
+    /// <summary>配色切换后重新取一次面层画笔（自绘控件不参与 DynamicResource，需要显式通知）。</summary>
+    public void ReloadPalette()
+    {
+        _edgeBrush = Resolve(EditorPalettes.BorderKey, _edgeBrush);
+        _trackBrush = Resolve(EditorPalettes.TrackKey, _trackBrush);
+        _scrollTrackBrush = Resolve(EditorPalettes.ScrollTrackKey, _scrollTrackBrush);
+        _scrollThumbBrush = Resolve(EditorPalettes.ScrollThumbKey, _scrollThumbBrush);
+        InvalidateVisual();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        ReloadPalette();
+    }
+
+    private IBrush Resolve(string key, IBrush fallback) =>
+        this.TryFindResource(key, out var value) && value is IBrush brush ? brush : fallback;
+
+    /// <summary>没有窗口资源时的兜底（等价于默认那条配色）。</summary>
+    private static IBrush Fallback(string key) =>
+        new SolidColorBrush(EditorPalettes.ColorFor(EditorPalettes.Default, key));
 
     public static readonly StyledProperty<IReadOnlyList<TimelineCue>?> CuesProperty =
         AvaloniaProperty.Register<SubtitleTimeline, IReadOnlyList<TimelineCue>?>(nameof(Cues));
@@ -233,7 +260,7 @@ public sealed class SubtitleTimeline : Control
             return;
         }
 
-        context.DrawRectangle(TrackBrush, null,
+        context.DrawRectangle(_trackBrush, null,
             new RoundedRect(new Rect(0, trackTop, width, trackHeight), 8));
 
         DrawRuler(context, width);
@@ -268,7 +295,7 @@ public sealed class SubtitleTimeline : Control
             }
 
             var x = (time - start) / span * width;
-            context.DrawRectangle(EdgeBrush, null, new Rect(x, RulerHeight - 4, 1, 4));
+            context.DrawRectangle(_edgeBrush, null, new Rect(x, RulerHeight - 4, 1, 4));
 
             using var layout = new TextLayout(FormatTick(time, step), MonoFace, 10, RulerBrush);
             layout.Draw(context, new Point(Math.Clamp(x + 3, 0, Math.Max(0, width - layout.Width)), 1));
@@ -840,9 +867,9 @@ public sealed class SubtitleTimeline : Control
     {
         var (thumbX, thumbWidth) = GetScrollThumb(width);
 
-        context.DrawRectangle(ScrollTrackBrush, null,
+        context.DrawRectangle(_scrollTrackBrush, null,
             new RoundedRect(new Rect(0, top, width, ScrollbarHeight), ScrollbarHeight / 2));
-        context.DrawRectangle(ScrollThumbBrush, null,
+        context.DrawRectangle(_scrollThumbBrush, null,
             new RoundedRect(new Rect(thumbX, top, thumbWidth, ScrollbarHeight), ScrollbarHeight / 2));
     }
 

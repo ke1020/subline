@@ -29,16 +29,12 @@ public sealed partial class ModelsViewModel : ObservableObject
     private readonly LlmOptions _llmOptions;
     private readonly IModelsDialogService _dialogs;
     private readonly Action<string> _notify;
-    private readonly Action _close;
 
-    private int _installedCount;
-    private long _installedBytes;
     private int _nextProviderIndex;
 
     public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
         ILlmProfileStore profiles, ISecretStore secrets, IPromptLibraryStore promptLibrary,
-        ILlmClient llm, LlmOptions llmOptions, IModelsDialogService dialogs, Action<string> notify,
-        Action close)
+        ILlmClient llm, LlmOptions llmOptions, IModelsDialogService dialogs, Action<string> notify)
     {
         _installer = installer;
         _localizer = localizer;
@@ -50,14 +46,12 @@ public sealed partial class ModelsViewModel : ObservableObject
         _llmOptions = llmOptions;
         _dialogs = dialogs;
         _notify = notify;
-        _close = close;
 
         LocalModels = new ObservableCollection<LocalModelViewModel>(
             ModelCatalog.All.Select(model =>
                 new LocalModelViewModel(model, installer, localizer, dispatcher, notify,
                     RefreshStates)));
         SortLocalModels();
-        RefreshStateCounters();
 
         ApiProviders = new ObservableCollection<ApiProviderViewModel>();
         ReloadApiProviders();
@@ -104,11 +98,6 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public string AddText => _localizer.Get("Models.Api.Add");
 
-    public string CloseText => _localizer.Get("Models.Close");
-
-    public string StorageText => _localizer.Format("Models.Local.Storage", _installedCount,
-        FormatSize(_installedBytes));
-
     /// <summary>切换标签页：侧栏「模型管理」分组直接用这个方法跳转。</summary>
     public void SelectTab(string? key)
         => ActiveTab = key switch
@@ -117,9 +106,6 @@ public sealed partial class ModelsViewModel : ObservableObject
             "prompts" => ModelsTab.Prompts,
             _ => ModelsTab.Local
         };
-
-    [RelayCommand]
-    private void Close() => _close();
 
     [RelayCommand]
     private async Task AddPromptAsync()
@@ -348,8 +334,6 @@ public sealed partial class ModelsViewModel : ObservableObject
         }
 
         SortLocalModels();
-        RefreshStateCounters();
-        OnPropertyChanged(nameof(StorageText));
     }
 
     private void SortLocalModels()
@@ -385,12 +369,6 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public string ModelsRoot => _installer.ModelsRoot;
 
-    private void RefreshStateCounters()
-    {
-        _installedCount = LocalModels.Count(m => m.IsInstalled);
-        _installedBytes = _installer.GetInstalledSize();
-    }
-
     public void NotifyLanguageChanged()
     {
         OnPropertyChanged(nameof(Title));
@@ -404,8 +382,6 @@ public sealed partial class ModelsViewModel : ObservableObject
         OnPropertyChanged(nameof(LocalHint));
         OnPropertyChanged(nameof(ApiHint));
         OnPropertyChanged(nameof(AddText));
-        OnPropertyChanged(nameof(CloseText));
-        OnPropertyChanged(nameof(StorageText));
 
         foreach (var model in LocalModels)
         {

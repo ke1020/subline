@@ -200,7 +200,7 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
     /// </summary>
     private const double TimelineChromeHeight = 58;
 
-    /// <summary>时间调整的撤销深度上限。</summary>
+    /// <summary>编辑历史的撤销深度上限（时间调整 / 删除 / 插入共用一条栈）。</summary>
     private const int MaxUndoDepth = 60;
 
     /// <summary>两条分隔条的统一厚度：横竖一致，同时就是分栏间距（左右沿用原来的 12px）。</summary>
@@ -211,10 +211,13 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
     private readonly ISettingsStore _settings;
     private readonly IAudioPlaybackFactory _audioFactory;
 
-    /// <summary>时间轴调整的历史（U17）：只记时间，不记文本，避免打字把栈撑爆。</summary>
-    private readonly List<CueTimes[]> _undoStack = new();
+    /// <summary>
+    /// 编辑历史（U17 / U25）。存的是整份字幕表快照而非单条时间：删除、插入属于结构性变化，
+    /// 只记时间的话撤销时集合里已经没有这一条，等于什么都没恢复。
+    /// </summary>
+    private readonly List<EditorSnapshot> _undoStack = new();
 
-    private readonly List<CueTimes[]> _redoStack = new();
+    private readonly List<EditorSnapshot> _redoStack = new();
 
     private IAudioPlayback? _audio;
     private int _nextCueId = 1;
@@ -273,6 +276,7 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
+    [NotifyCanExecuteChangedFor(nameof(DeleteSelectedCueCommand))]
     private SubtitleCueItemViewModel? _selectedCue;
 
     [ObservableProperty]
@@ -283,8 +287,13 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
     [NotifyPropertyChangedFor(nameof(HasError))]
     private string? _errorMessage;
 
+    /// <summary>是否已有字幕。保存类命令以此作为 CanExecute：快捷键（Ctrl+S 等）会绕过按钮的
+    /// IsEnabled 门禁，没有字幕时不应该弹出「另存为」对话框或报「无字幕可保存」。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowEmptyState))]
+    [NotifyCanExecuteChangedFor(nameof(ReloadCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveAsCommand))]
     private bool _hasCues;
 
     /// <summary>时间轴上渲染的字幕块快照。</summary>
@@ -380,12 +389,6 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
             }
         }
     }
-
-    /// <summary>
-    /// 分隔条本身的厚度：与左右分隔条同为 12px（原来的 ColumnSpacing 值），
-    /// 收起时一起归零，避免底部留一条空白。
-    /// </summary>
-    public double TimelineSplitterRowHeight => IsTimelineCollapsed ? 0 : SplitterThickness;
 
     public double TimelineRowMinHeight => IsTimelineCollapsed ? 0 : MinTimelineHeight + TimelineChromeHeight;
 
@@ -504,7 +507,7 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasCues))]
     private async Task ReloadAsync()
     {
         if (!string.IsNullOrEmpty(FilePath))
@@ -513,7 +516,7 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasCues))]
     private async Task SaveAsync()
     {
         if (string.IsNullOrEmpty(FilePath))
@@ -526,7 +529,7 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
     }
 
     /// <summary>另存为：按目标扩展名决定写出 SRT / ASS / VTT，成功后切换到新文件。</summary>
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasCues))]
     private async Task SaveAsAsync()
     {
         var suggested = string.IsNullOrEmpty(FileName) ? "subtitle.srt" : FileName;
@@ -577,7 +580,7 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         }
     }
 
-    /// <summary>在播放头位置新建一条两秒字幕。</summary>
+    /// <summary>在播放头位置新建一条两秒字幕，并插到列表里对应的时间顺序位置上。</summary>
     [RelayCommand]
     private void AddCue()
     {
@@ -585,8 +588,19 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         var cue = new SubtitleCue(TimeSpan.FromSeconds(start),
             TimeSpan.FromSeconds(start + 2), string.Empty);
 
+        // 插入同样是结构性变化：撤销要能把这条整个去掉。
+        PushUndo();
+
         var item = CreateItem(cue);
-        Cues.Add(item);
+
+        // 列表按开始时间排序：插到第一条比它晚的字幕之前，别让新条目永远沉到末尾。
+        var index = 0;
+        while (index < Cues.Count && Cues[index].Start <= item.Start)
+        {
+            index++;
+        }
+
+        Cues.Insert(index, item);
         SelectedCue = item;
         Renumber();
         OnCueEdited();
@@ -850,14 +864,21 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         SyncZoom();
     }
 
-    // ==================== U17：时间调整的撤销 / 重做 ====================
+    // ==================== U17 / U25：编辑历史（时间调整 · 删除 · 插入） ====================
 
     public bool CanUndo => _undoStack.Count > 0;
 
     public bool CanRedo => _redoStack.Count > 0;
 
-    /// <summary>一条字幕的时间快照，撤销栈只存时间，不存文本。</summary>
-    private readonly record struct CueTimes(int Id, double Start, double End);
+    /// <summary>
+    /// 一条字幕的完整快照。文本必须入栈，否则删掉的条目无法原样放回来；
+    /// 但回写时只有「缺失的条目」才用快照文本重建，仍存在的条目只回写时间，
+    /// 免得撤销一次拖动就把用户刚敲、尚未入栈的文本一起吃回去。
+    /// </summary>
+    private readonly record struct CueSnapshot(int Id, double Start, double End, string Text);
+
+    /// <summary>整份字幕表 + 当次选中项，删除 / 插入靠它整体对齐。</summary>
+    private readonly record struct EditorSnapshot(CueSnapshot[] Cues, int SelectedId);
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
     private void Undo()
@@ -870,8 +891,8 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         var index = _undoStack.Count - 1;
         var snapshot = _undoStack[index];
         _undoStack.RemoveAt(index);
-        _redoStack.Add(CaptureTimes());
-        ApplyTimes(snapshot);
+        _redoStack.Add(CaptureSnapshot());
+        ApplySnapshot(snapshot);
         NotifyHistory();
     }
 
@@ -886,8 +907,8 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         var index = _redoStack.Count - 1;
         var snapshot = _redoStack[index];
         _redoStack.RemoveAt(index);
-        _undoStack.Add(CaptureTimes());
-        ApplyTimes(snapshot);
+        _undoStack.Add(CaptureSnapshot());
+        ApplySnapshot(snapshot);
         NotifyHistory();
     }
 
@@ -934,24 +955,24 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         OnPropertyChanged(nameof(TimelineRowHeight));
         OnPropertyChanged(nameof(TimelineRowMinHeight));
         OnPropertyChanged(nameof(TimelineRowMaxHeight));
-        OnPropertyChanged(nameof(TimelineSplitterRowHeight));
         OnPropertyChanged(nameof(IsTimelineCanvasVisible));
     }
 
-    private CueTimes[] CaptureTimes()
+    private EditorSnapshot CaptureSnapshot()
     {
-        var snapshot = new CueTimes[Cues.Count];
+        var cues = new CueSnapshot[Cues.Count];
         for (var i = 0; i < Cues.Count; i++)
         {
-            snapshot[i] = new CueTimes(Cues[i].Id, Cues[i].Start.TotalSeconds, Cues[i].End.TotalSeconds);
+            var item = Cues[i];
+            cues[i] = new CueSnapshot(item.Id, item.Start.TotalSeconds, item.End.TotalSeconds, item.Text);
         }
 
-        return snapshot;
+        return new EditorSnapshot(cues, SelectedCue?.Id ?? 0);
     }
 
     private void PushUndo()
     {
-        _undoStack.Add(CaptureTimes());
+        _undoStack.Add(CaptureSnapshot());
         if (_undoStack.Count > MaxUndoDepth)
         {
             _undoStack.RemoveAt(0);
@@ -962,17 +983,62 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         NotifyHistory();
     }
 
-    private void ApplyTimes(CueTimes[] snapshot)
+    /// <summary>
+    /// 把列表整体对齐到快照：多出来的（撤销插入 / 重做删除）移除，缺的（撤销删除）按原 Id 与文本重建，
+    /// 顺序与时间逐条回写。删除能撤销全靠这一步 —— 只回写时间的话集合里早已没有那一条。
+    /// </summary>
+    private void ApplySnapshot(EditorSnapshot snapshot)
     {
         _restoringTimes = true;
         try
         {
-            foreach (var times in snapshot)
+            // 1) 先摘掉快照之外的多余条目（从后往前，避免索引漂移）。
+            for (var i = Cues.Count - 1; i >= 0; i--)
             {
-                if (Cues.FirstOrDefault(item => item.Id == times.Id) is { } item)
+                if (!ContainsCue(snapshot.Cues, Cues[i].Id))
                 {
-                    item.SetTimes(times.Start, times.End);
+                    Cues.RemoveAt(i);
                 }
+            }
+
+            // 2) 按快照顺序回写：缺的重建（沿用原 Id，时间轴与新快照才认得出同一条），
+            //    有的只改时间并挪回原位。
+            for (var i = 0; i < snapshot.Cues.Length; i++)
+            {
+                var want = snapshot.Cues[i];
+                var item = Cues.FirstOrDefault(cue => cue.Id == want.Id);
+                if (item is null)
+                {
+                    item = CreateItem(want.Id, new SubtitleCue(
+                        TimeSpan.FromSeconds(want.Start),
+                        TimeSpan.FromSeconds(want.End),
+                        want.Text));
+                    Cues.Insert(Math.Min(i, Cues.Count), item);
+                }
+                else
+                {
+                    var current = Cues.IndexOf(item);
+                    if (current != i)
+                    {
+                        Cues.Move(current, i);
+                    }
+
+                    item.SetTimes(want.Start, want.End);
+                }
+            }
+
+            // 3) 选中项尽量还原成快照里的那条（撤销删除后用户能直接看到恢复的条目）。
+            var restored = snapshot.SelectedId > 0
+                ? Cues.FirstOrDefault(cue => cue.Id == snapshot.SelectedId)
+                : null;
+
+            if (restored is not null)
+            {
+                SelectedCue = restored;
+            }
+            else if (SelectedCue is null || !Cues.Contains(SelectedCue))
+            {
+                SelectedCue = Cues.FirstOrDefault();
             }
         }
         finally
@@ -980,9 +1046,24 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
             _restoringTimes = false;
         }
 
+        Renumber();
         MarkDirty();
         RecalculateDuration();
         RefreshTimeline();
+        NotifyLayout();
+    }
+
+    private static bool ContainsCue(CueSnapshot[] cues, int id)
+    {
+        foreach (var cue in cues)
+        {
+            if (cue.Id == id)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private void NotifyHistory()
@@ -1105,7 +1186,18 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
     }
 
     private SubtitleCueItemViewModel CreateItem(SubtitleCue cue) =>
-        new(_nextCueId++, cue, OnCueEdited, RemoveCue, SeekFromCue);
+        CreateItem(_nextCueId++, cue);
+
+    /// <summary>按指定 Id 造条目：撤销删除时沿用原 Id，时间轴与后续快照才认得出是同一条。</summary>
+    private SubtitleCueItemViewModel CreateItem(int id, SubtitleCue cue)
+    {
+        if (id >= _nextCueId)
+        {
+            _nextCueId = id + 1;
+        }
+
+        return new SubtitleCueItemViewModel(id, cue, OnCueEdited, RemoveCue, SeekFromCue);
+    }
 
     private void OnCueEdited()
     {
@@ -1137,6 +1229,16 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         }
     }
 
+    /// <summary>删除当前选中的字幕：Delete 键与列表项的删除按钮走同一条路径。</summary>
+    [RelayCommand(CanExecute = nameof(HasSelection))]
+    private void DeleteSelectedCue()
+    {
+        if (SelectedCue is { } cue)
+        {
+            RemoveCue(cue);
+        }
+    }
+
     private void RemoveCue(SubtitleCueItemViewModel item)
     {
         var index = Cues.IndexOf(item);
@@ -1144,6 +1246,9 @@ public sealed partial class SubtitleEditorViewModel : ObservableObject, IDisposa
         {
             return;
         }
+
+        // 删除是结构性变化，先拍快照，Ctrl+Z 才能把这条原样放回来（U25）。
+        PushUndo();
 
         Cues.RemoveAt(index);
         if (ReferenceEquals(SelectedCue, item))

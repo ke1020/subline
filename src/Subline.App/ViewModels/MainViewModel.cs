@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -45,6 +46,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IGpuProbe _gpuProbe;
     private readonly ISettingsStore _settings;
     private readonly NetworkOptions _network;
+    private readonly IUpdateChecker _updateChecker;
     private readonly IModelInstaller _modelInstaller;
     private readonly ITranscriptionService _transcription;
     private readonly ISubtitleCorrectionService _subtitleCorrection;
@@ -201,6 +203,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsSubtitleTabActive))]
     [NotifyPropertyChangedFor(nameof(IsEnginesTabActive))]
     [NotifyPropertyChangedFor(nameof(IsAdvancedTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsAboutTabActive))]
+    [NotifyPropertyChangedFor(nameof(ShowsSettingsSavedText))]
     private PreferencesTab _activePreferencesTab = PreferencesTab.General;
 
     [ObservableProperty]
@@ -294,7 +298,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
-        ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner, IModelsDialogService modelsDialogs)
+        ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner, IModelsDialogService modelsDialogs,
+        IUpdateChecker updateChecker)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -310,6 +315,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _gpuProbe = gpuProbe;
         _settings = settings;
         _network = network;
+        _updateChecker = updateChecker;
         _modelInstaller = modelInstaller;
         _transcription = transcription;
         _subtitleCorrection = subtitleCorrection;
@@ -355,6 +361,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             "subtitle" => PreferencesTab.Subtitle,
             "engines" => PreferencesTab.Engines,
             "advanced" or "video" => PreferencesTab.Advanced,
+            "about" => PreferencesTab.About,
             _ => PreferencesTab.General
         };
 
@@ -373,10 +380,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Localize, SelectPreferencesTab));
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Advanced, "Pref.Tab.Advanced",
             Localize, SelectPreferencesTab));
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.About, "Pref.Tab.About",
+            Localize, SelectPreferencesTab));
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
-            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions, modelsDialogs, ShowToast,
-            () => IsModelsPage = false);
+            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions, modelsDialogs, ShowToast);
 
         // 模型页的三个侧栏入口要跟随标签页高亮。
         Models.PropertyChanged += OnModelsPropertyChanged;
@@ -444,6 +452,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsEnginesTabActive => ActivePreferencesTab == PreferencesTab.Engines;
 
     public bool IsAdvancedTabActive => ActivePreferencesTab == PreferencesTab.Advanced;
+
+    public bool IsAboutTabActive => ActivePreferencesTab == PreferencesTab.About;
+
+    /// <summary>
+    /// 首选项底栏的「设置自动保存」提示：引擎页让位给配音服务状态，
+    /// 关于页没有任何可保存的设置项，都不显示。
+    /// </summary>
+    public bool ShowsSettingsSavedText
+        => ActivePreferencesTab is not (PreferencesTab.Engines or PreferencesTab.About);
 
     /// <summary>当前实际生效的输出根目录（配置为空时为应用根目录下的 output）。</summary>
     public string OutputDirectoryEffectiveText =>
@@ -2116,6 +2133,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             PreferencesTab.Subtitle => "subtitle",
             PreferencesTab.Engines => "engines",
             PreferencesTab.Advanced => "advanced",
+            PreferencesTab.About => "about",
             _ => "general"
         };
 
@@ -2137,6 +2155,102 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             item.IsSelected = item.Tab == ActivePreferencesTab;
         }
+    }
+
+    // ===== 关于页 =====
+    private static readonly string ApplicationVersion = FormatApplicationVersion();
+    private string? _latestVersion;
+    private string? _latestVersionPageUrl;
+
+    /// <summary>更新检查的当前状态；文案在 <see cref="UpdateStatusText"/> 里按语言生成。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateStatusText))]
+    [NotifyPropertyChangedFor(nameof(HasUpdate))]
+    private UpdateCheckState _updateState = UpdateCheckState.Idle;
+
+    /// <summary>请求进行中，用来置灰「检查更新」按钮。</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CheckUpdateCommand))]
+    private bool _isCheckingUpdate;
+
+    public string AboutVersionText => _localizer.Format("Pref.About.Version", ApplicationVersion);
+
+    public string UpdateStatusText => UpdateState switch
+    {
+        UpdateCheckState.Checking => Localize("Pref.About.Update.Checking"),
+        UpdateCheckState.UpToDate => Localize("Pref.About.Update.UpToDate"),
+        UpdateCheckState.Available => Localize("Pref.About.Update.Available", _latestVersion ?? string.Empty),
+        UpdateCheckState.Failed => Localize("Pref.About.Update.Failed"),
+        _ => Localize("Pref.About.Update.Idle")
+    };
+
+    public bool HasUpdate => UpdateState == UpdateCheckState.Available;
+
+    /// <summary>按钮可用性：只在请求飞行中禁用，失败后允许重试。</summary>
+    private bool CanCheckUpdate => !IsCheckingUpdate;
+
+    [RelayCommand(CanExecute = nameof(CanCheckUpdate))]
+    private async Task CheckUpdateAsync(CancellationToken cancellationToken)
+    {
+        UpdateState = UpdateCheckState.Checking;
+        IsCheckingUpdate = true;
+
+        try
+        {
+            var info = await _updateChecker.CheckLatestAsync(cancellationToken).ConfigureAwait(true);
+            if (info is null)
+            {
+                UpdateState = UpdateCheckState.Failed;
+                return;
+            }
+
+            _latestVersion = info.Version;
+            _latestVersionPageUrl = info.PageUrl;
+            UpdateState = ReleaseVersion.IsNewer(info.Version, ApplicationVersion)
+                ? UpdateCheckState.Available
+                : UpdateCheckState.UpToDate;
+        }
+        catch (OperationCanceledException)
+        {
+            // 用户主动取消（关闭首选项 / 退出），退回未检查状态，不报错。
+            UpdateState = UpdateCheckState.Idle;
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"检查更新失败: {ex}");
+            UpdateState = UpdateCheckState.Failed;
+        }
+        finally
+        {
+            IsCheckingUpdate = false;
+        }
+    }
+
+    [RelayCommand]
+    private void OpenOfficialSite() => OpenExternalLink(AboutLinks.Site);
+
+    [RelayCommand]
+    private void OpenDocumentation() => OpenExternalLink(AboutLinks.Docs);
+
+    [RelayCommand]
+    private void OpenVideoTutorial() => OpenExternalLink(AboutLinks.Video);
+
+    [RelayCommand]
+    private void OpenLatestRelease() => OpenExternalLink(_latestVersionPageUrl ?? AboutLinks.Releases);
+
+    private void OpenExternalLink(string url)
+    {
+        if (!_shell.OpenUrl(url))
+        {
+            ShowToast(Localize("Toast.OpenLinkFailed", url));
+        }
+    }
+
+    /// <summary>版本号取 csproj 的 &lt;Version&gt;（<c>1.0.0.0</c> 这种四段值去掉修订号再展示）。</summary>
+    private static string FormatApplicationVersion()
+    {
+        var version = typeof(App).Assembly.GetName().Version;
+        return version is null ? "1.0.0" : $"{version.Major}.{version.Minor}.{version.Build}";
     }
 
     /// <summary>T6：参数面板里「字幕文件」字段的浏览按钮。</summary>
@@ -3837,6 +3951,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             item.NotifyLanguageChanged();
         }
+
+        // 「关于」页的版本行与更新状态文案都是本地化快照。
+        OnPropertyChanged(nameof(AboutVersionText));
+        OnPropertyChanged(nameof(UpdateStatusText));
 
         // 字幕样式的下拉项文案是本地化快照，切换语言后需要重建并恢复当前选择。
         var subtitleStyle = BuildSubtitleStyle();
@@ -5972,6 +6090,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         target.SubtitleEditorTimelineHeightPx = source.SubtitleEditorTimelineHeightPx;
         target.SubtitleEditorTimelineCollapsed = source.SubtitleEditorTimelineCollapsed;
         target.SubtitleEditorSnapEnabled = source.SubtitleEditorSnapEnabled;
+        target.SubtitleEditorPalette = source.SubtitleEditorPalette;
+        target.SubtitleEditorWindowWidthPx = source.SubtitleEditorWindowWidthPx;
+        target.SubtitleEditorWindowHeightPx = source.SubtitleEditorWindowHeightPx;
+        target.SubtitleEditorWindowLeftPx = source.SubtitleEditorWindowLeftPx;
+        target.SubtitleEditorWindowTopPx = source.SubtitleEditorWindowTopPx;
         target.DebugMode = source.DebugMode;
         target.ProxyEnabled = source.ProxyEnabled;
         target.ProxyUrl = source.ProxyUrl;
@@ -6014,6 +6137,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             "subtitle" => PreferencesTab.Subtitle,
             "engines" => PreferencesTab.Engines,
             "advanced" or "video" => PreferencesTab.Advanced,
+            "about" => PreferencesTab.About,
             _ => PreferencesTab.General
         };
 

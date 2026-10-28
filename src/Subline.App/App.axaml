@@ -62,6 +62,10 @@
             <SolidColorBrush x:Key="OverlayStrongBrush" Color="#B306080C" />
             <SolidColorBrush x:Key="AccentTextBrush" Color="#9DBCFF" />
 
+            <!-- 字幕编辑器配色（U20）不在这里定义：两套方案（青蓝相近色 / 中性炭黑提亮）集中在
+                 Services/EditorPalette.cs，打开编辑器窗口时注入窗口级资源，可运行期切换。
+                 XAML 里照常用 {DynamicResource Editor*Brush} 引用即可。 -->
+
             <!-- U13：字号令牌。全库原有 9 / 9.5 / 10 / 10.5 / 11 / 11.5 / 12 / 12.5 / 13 / 13.5 / 14 共 11 档，
                  收敛为 4 档语义变量；新代码只允许引用这 4 个键，不再出现裸数值。 -->
             <x:Double x:Key="FontSizeCaption">10.5</x:Double>
@@ -1656,21 +1660,9 @@
             <Setter Property="IsHitTestVisible" Value="True" />
         </Style>
 
-        <Style Selector="Border.sidebar">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Width" Duration="0:0:0.22" Easing="CubicEaseOut" />
-                </Transitions>
-            </Setter>
-        </Style>
-
-        <Style Selector="Border.inspector">
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Width" Duration="0:0:0.22" Easing="CubicEaseOut" />
-                </Transitions>
-            </Setter>
-        </Style>
+        <!-- U28：原来这里给 Border.sidebar / Border.inspector 配了 Width 过渡，但这两个 Border 的宽度
+             从来没人赋值（宽度由主体 Grid 的列宽决定），过渡永远不会触发，折叠/展开是瞬跳。
+             列宽动画改由 MainWindow.UpdateLayoutColumns 逐帧写入（GridLength 没有 animator）。 -->
 
         <Style Selector="StackPanel.insp-rail">
             <Setter Property="Transitions">

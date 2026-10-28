@@ -18,7 +18,10 @@ public enum PreferencesTab
     Engines,
 
     /// <summary>高级：FFmpeg 工具链、网络代理、调试模式。</summary>
-    Advanced
+    Advanced,
+
+    /// <summary>关于：版本号、更新检查、外部链接。</summary>
+    About
 }
 
 public sealed partial class PreferencesTabViewModel : ObservableObject
@@ -49,6 +52,8 @@ public sealed partial class PreferencesTabViewModel : ObservableObject
     public bool IsEngines => Tab == PreferencesTab.Engines;
 
     public bool IsAdvanced => Tab == PreferencesTab.Advanced;
+
+    public bool IsAbout => Tab == PreferencesTab.About;
 
     public IRelayCommand SelectCommand { get; }
 

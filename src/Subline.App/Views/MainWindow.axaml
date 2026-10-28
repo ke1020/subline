@@ -172,7 +172,8 @@
 
     <Border Name="RootFrame" Classes="root-content" Background="{DynamicResource BgBrush}"
             CornerRadius="12" ClipToBounds="True" RenderTransformOrigin="50%,50%">
-    <Grid RowDefinitions="46,*,38">
+    <!-- U26：底部行改 Auto，高度交给状态栏自身 —— 固定 38 装不下紧凑布局的两行内容 -->
+    <Grid RowDefinitions="46,*,Auto">
 
         <!-- ==================== 标题栏 ==================== -->
         <Border Grid.Row="0" Classes="titlebar" PointerPressed="TitleBar_PointerPressed">
@@ -226,17 +227,17 @@
         </Border>
 
         <!-- ==================== 主体（U9：侧栏 / 检查器可拖拽调宽） ==================== -->
-        <Grid Grid.Row="1">
+        <!-- U28：侧栏 / 检查器列宽改由 code-behind 写入（见 UpdateLayoutColumns），不再用绑定：
+             GridLength 没有 animator，绑定切换只能瞬跳；折叠/展开与文件页切换时按 220ms 插值写入。 -->
+        <Grid Grid.Row="1" Name="BodyGrid">
             <Grid.ColumnDefinitions>
-                <!-- MinWidth/MaxWidth 交给列定义，拖拽时布局层直接兜住，不会出现「拖到 0 看不见」 -->
-                <ColumnDefinition Width="{Binding SidebarWidth, Mode=TwoWay, Converter={StaticResource PixelsToGridLength}}"
-                                  MinWidth="{Binding SidebarMinWidth}" MaxWidth="{Binding SidebarMaxWidth}" />
+                <!-- 这里的数值只是首次布局前的兜底，真正的宽/上下限由 UpdateLayoutColumns 设置 -->
+                <ColumnDefinition Width="178" MinWidth="120" MaxWidth="360" />
                 <!-- 分隔条列本身不占宽：视觉上是相邻面板自带的 1px 边框，命中区靠分隔条负边距向两侧扩到 9px -->
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" MinWidth="320" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="{Binding InspectorWidth, Mode=TwoWay, Converter={StaticResource PixelsToGridLength}}"
-                                  MinWidth="{Binding InspectorMinWidth}" MaxWidth="{Binding InspectorMaxWidth}" />
+                <ColumnDefinition Width="342" MinWidth="240" MaxWidth="520" />
             </Grid.ColumnDefinitions>
 
             <!-- 侧边栏 -->
@@ -806,12 +807,15 @@
                                                                    IsVisible="{Binding IsSummaryVisible}"
                                                                    ToolTip.Tip="{Binding SummaryText}"
                                                                    Margin="0,7,0,0" />
-                                                        <StackPanel Classes="sec-fields" Margin="0,11,0,0" Spacing="9"
-                                                                    Opacity="{Binding FieldsOpacity}"
-                                                                    IsEnabled="{Binding IsEnabled}"
-                                                                    IsVisible="{Binding IsExpanded}">
-                                                            <ItemsControl ItemsSource="{Binding Fields}" />
-                                                        </StackPanel>
+                                                        <!-- U28：不要用 IsVisible 直接开关（高度一帧内消失、没有过渡可播），
+                                                             交给 CollapsePanel 做高度动画 -->
+                                                        <controls:CollapsePanel IsOpen="{Binding IsExpanded}" Margin="0,11,0,0">
+                                                            <StackPanel Classes="sec-fields" Spacing="9"
+                                                                        Opacity="{Binding FieldsOpacity}"
+                                                                        IsEnabled="{Binding IsEnabled}">
+                                                                <ItemsControl ItemsSource="{Binding Fields}" />
+                                                            </StackPanel>
+                                                        </controls:CollapsePanel>
                                                     </StackPanel>
                                                     <Panel Classes="insert-mark"
                                                            Opacity="{Binding IsDropBefore, Converter={StaticResource BoolToOpacity}}"
@@ -844,8 +848,10 @@
         <Border Grid.Row="2" Background="{DynamicResource PanelBrush}"
                 BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0">
             <!-- U10：窄窗口把次要状态（TTS / ffmpeg / 显卡）折到第二行，主行不再被截断 -->
+            <!-- U26：主行 MinHeight 兜住原来的 38px 视觉高度；不给高度的话 Auto 行按内容（≈30px）
+                 贴顶，37px 的区域里底部空 7px，子元素看着整体偏上 -->
             <Grid RowDefinitions="Auto,Auto" Margin="14,0">
-            <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+            <Grid Grid.Row="0" MinHeight="37" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
                 <Border Grid.Column="0" Classes="queue-pill">
                     <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                         <Button Classes="mb-icon" Classes.active="{Binding IsQueueOpen}"
@@ -916,7 +922,8 @@
                 </StackPanel>
             </Grid>
 
-            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" Margin="2,0,0,6"
+            <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="12" Margin="2,3,0,3"
+                        VerticalAlignment="Center"
                         IsVisible="{Binding IsCompactLayout}">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <Ellipse Width="6" Height="6" Fill="{Binding TtsServiceDotBrush}" VerticalAlignment="Center" />
@@ -1269,6 +1276,9 @@
                                                               Foreground="{DynamicResource DimBrush}" />
                                                     <PathIcon Data="{StaticResource Icon.Logs}" Width="12" Height="12"
                                                               IsVisible="{Binding IsAdvanced}"
+                                                              Foreground="{DynamicResource DimBrush}" />
+                                                    <PathIcon Data="{StaticResource Icon.Info}" Width="12" Height="12"
+                                                              IsVisible="{Binding IsAbout}"
                                                               Foreground="{DynamicResource DimBrush}" />
                                                 </Panel>
                                                 <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="{DynamicResource FontSizeSubtitle}"
@@ -1981,6 +1991,82 @@
                                     </Border>
                                 </StackPanel>
 
+                                <!-- ===== 关于 ===== -->
+                                <StackPanel Spacing="10" IsVisible="{Binding IsAboutTabActive}">
+                                    <!-- 应用标识 + 版本 -->
+                                    <Border Classes="pref-card">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                            <Border Width="42" Height="42" CornerRadius="11"
+                                                    Background="{DynamicResource AccentSoftBrush}">
+                                                <PathIcon Data="{StaticResource Icon.Info}" Width="16" Height="16"
+                                                          Foreground="{DynamicResource AccentBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                                <TextBlock Text="{DynamicResource L.Pref.About.AppName}"
+                                                           FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" />
+                                                <TextBlock Classes="pref-desc" Text="{Binding AboutVersionText}"
+                                                           AutomationProperties.Name="AboutVersion" />
+                                                <TextBlock Classes="pref-desc" TextWrapping="Wrap"
+                                                           Text="{DynamicResource L.Pref.About.Tagline}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+
+                                    <!-- 更新检查：手动触发，不后台轮询 -->
+                                    <Border Classes="pref-card">
+                                        <StackPanel Spacing="10">
+                                            <TextBlock Classes="pref-title"
+                                                       Text="{DynamicResource L.Pref.About.Update.Title}" />
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                                <TextBlock Classes="pref-desc" Text="{Binding UpdateStatusText}"
+                                                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                <Button Grid.Column="1" Classes="btn sm"
+                                                        Content="{DynamicResource L.Pref.About.Update.Check}"
+                                                        Command="{Binding CheckUpdateCommand}"
+                                                        AutomationProperties.Name="CheckUpdate" />
+                                            </Grid>
+                                            <Button Classes="btn sm ghost" HorizontalAlignment="Left"
+                                                    Content="{DynamicResource L.Pref.About.Update.Open}"
+                                                    Command="{Binding OpenLatestReleaseCommand}"
+                                                    IsVisible="{Binding HasUpdate}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- 相关链接 -->
+                                    <Border Classes="pref-card">
+                                        <StackPanel Spacing="8">
+                                            <TextBlock Classes="pref-title"
+                                                       Text="{DynamicResource L.Pref.About.Links.Title}" />
+                                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                                <Button Classes="btn sm ghost" Command="{Binding OpenOfficialSiteCommand}"
+                                                        AutomationProperties.Name="OpenOfficialSite">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <PathIcon Data="{StaticResource Icon.Navigation}" Width="11" Height="11"
+                                                                  Foreground="{DynamicResource DimBrush}" />
+                                                        <TextBlock Text="{DynamicResource L.Pref.About.Link.Site}" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Classes="btn sm ghost" Command="{Binding OpenDocumentationCommand}"
+                                                        AutomationProperties.Name="OpenDocumentation">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <PathIcon Data="{StaticResource Icon.Files}" Width="11" Height="11"
+                                                                  Foreground="{DynamicResource DimBrush}" />
+                                                        <TextBlock Text="{DynamicResource L.Pref.About.Link.Docs}" />
+                                                    </StackPanel>
+                                                </Button>
+                                                <Button Classes="btn sm ghost" Command="{Binding OpenVideoTutorialCommand}"
+                                                        AutomationProperties.Name="OpenVideoTutorial">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <PathIcon Data="{StaticResource Icon.Video}" Width="11" Height="11"
+                                                                  Foreground="{DynamicResource DimBrush}" />
+                                                        <TextBlock Text="{DynamicResource L.Pref.About.Link.Video}" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+
                             </Panel>
                             </ScrollViewer>
                         </Grid>
@@ -2029,7 +2115,7 @@
                                 </StackPanel>
                             </StackPanel>
                             <TextBlock Classes="pref-desc" VerticalAlignment="Center"
-                                       IsVisible="{Binding !IsEnginesTabActive}"
+                                       IsVisible="{Binding ShowsSettingsSavedText}"
                                        Text="{Binding SettingsSavedText}" />
                             <!-- U18：底栏收口「备份 / 重置 / 帮助」三个入口，省得用户去翻文档 -->
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
@@ -2111,8 +2197,11 @@
             </ItemsControl.ItemTemplate>
         </ItemsControl>
 
-        <!-- ==================== U18：恢复默认设置（二次确认） ==================== -->
-        <Border Grid.RowSpan="3" Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsResetSettingsVisible}">
+        <!-- ==================== U18：恢复默认设置（二次确认） ====================
+             U27：不要用 IsVisible 开关 —— 关闭时会把整层直接摘出可视树，淡出过渡还没播完就消失了。
+             统一走 Grid.overlay + overlay-visible，与队列 / 首选项 / 任务日志一致。 -->
+        <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsResetSettingsVisible}"
+              Background="{DynamicResource OverlayBrush}">
             <Border Classes="modal" Classes.modal-visible="{Binding IsResetSettingsVisible}"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     Width="460" Padding="20">
@@ -2129,11 +2218,12 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-        </Border>
+        </Grid>
 
         <!-- ==================== U18：快捷键说明（F1） ====================
              快捷键是 U4/U15 的产物，之前只存在于文档里，这里做成可随时点开的对照表。 -->
-        <Border Grid.RowSpan="3" Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsShortcutsVisible}">
+        <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsShortcutsVisible}"
+              Background="{DynamicResource OverlayBrush}">
             <Border Classes="modal" Classes.modal-visible="{Binding IsShortcutsVisible}"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
                     Width="580" MaxHeight="620">
@@ -2254,10 +2344,11 @@
                     </Border>
                 </Grid>
             </Border>
-        </Border>
+        </Grid>
 
         <!-- ==================== U2：首次「关闭 = 收进托盘」说明 ==================== -->
-        <Border Grid.RowSpan="3" Background="{DynamicResource OverlayBrush}" IsVisible="{Binding IsTrayHintVisible}">
+        <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsTrayHintVisible}"
+              Background="{DynamicResource OverlayBrush}">
             <!-- Border.modal 默认 Opacity=0，必须同时加 modal-visible 才会显示 -->
             <Border Classes="modal" Classes.modal-visible="{Binding IsTrayHintVisible}"
                     HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -2274,7 +2365,10 @@
                     </StackPanel>
                 </StackPanel>
             </Border>
-        </Border>
+        </Grid>
+
+        <!-- 无边框窗口的边缘拖拽改尺寸：贴四边/四角的 6~12px 命中区 -->
+        <controls:WindowResizeGrips Grid.RowSpan="3" />
     </Grid>
     </Border>
 </Window>

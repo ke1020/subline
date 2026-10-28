@@ -70,6 +70,22 @@ public sealed class AppSettings
     public bool SubtitleEditorSnapEnabled { get; set; } = true;
 
     /// <summary>
+    /// 字幕编辑器窗口配色（U20）：<c>cool</c>（青蓝相近色，默认）/ <c>charcoal</c>（中性炭黑提亮一档）。
+    /// 存字符串而不是枚举，免得为它给全局 JSON 选项加转换器。
+    /// </summary>
+    public string? SubtitleEditorPalette { get; set; }
+
+    /// <summary>字幕编辑器窗口尺寸（逻辑像素）；0 表示还没记录过，首次打开按默认尺寸居中。</summary>
+    public double SubtitleEditorWindowWidthPx { get; set; }
+
+    public double SubtitleEditorWindowHeightPx { get; set; }
+
+    /// <summary>字幕编辑器窗口左上角（屏幕物理像素）；null 表示还没记录过。</summary>
+    public int? SubtitleEditorWindowLeftPx { get; set; }
+
+    public int? SubtitleEditorWindowTopPx { get; set; }
+
+    /// <summary>
     /// 调试模式：开启后把每个任务的执行细节（参数、ffmpeg 命令行与输出、识别分段、大模型请求与原始返回）
     /// 写入任务输出目录的 <c>{stem}.debug.log</c>，字幕纠错另存 <c>*.llm.txt</c>。
     /// </summary>
