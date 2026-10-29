@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform;
+using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Subline.Ai;
 using Subline.Localization;
@@ -25,6 +26,12 @@ public partial class App : Application
     /// 置位后 <see cref="MainWindow"/> 不再拦截关闭。
     /// </summary>
     public static bool IsExiting { get; private set; }
+
+    /// <summary>
+    /// 应用图标（源图 `.res/logo.png`，构建产物 `Assets/app.png`）。
+    /// 窗口统一用它；托盘另用 `Assets/app.ico`，交给系统按 DPI 选合适的帧。
+    /// </summary>
+    public static WindowIcon? AppIcon { get; private set; }
 
     public override void Initialize()
     {
@@ -75,14 +82,27 @@ public partial class App : Application
         var localizer = _provider.GetRequiredService<Localizer>();
         localizer.Initialize(Resources);
 
+        AppIcon = LoadIcon("avares://Subline/Assets/app.png");
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var window = _provider.GetRequiredService<MainWindow>();
             window.DataContext = _provider.GetRequiredService<MainViewModel>();
+            window.Icon = AppIcon;
 
             desktop.MainWindow = window;
 
             SetupTray(window, localizer);
+
+            // 再启动一次 exe 时，第二个实例只发一条通知就退出（见 Services/SingleInstance）：
+            // 这里把窗口从托盘 / 最小化状态叫回前台，行为与点托盘图标一致。
+            SingleInstance.ActivationRequested += () => Dispatcher.UIThread.Post(() =>
+            {
+                if (!IsExiting)
+                {
+                    window.ShowFromTray();
+                }
+            });
 
             // 关闭主窗口只收进托盘，进程需要继续跑（队列可能还在处理），因此退出必须显式触发；
             // 托盘不可用时退回「关闭主窗口即退出」，避免留下无窗口的孤儿进程。
@@ -153,7 +173,7 @@ public partial class App : Application
 
             _tray = new TrayIcon
             {
-                Icon = LoadTrayIcon(),
+                Icon = LoadIcon("avares://Subline/Assets/app.ico"),
                 ToolTipText = localizer.Get("Tray.Tooltip"),
                 Menu = menu,
                 IsVisible = true
@@ -180,16 +200,16 @@ public partial class App : Application
         }
     }
 
-    private static WindowIcon? LoadTrayIcon()
+    private static WindowIcon? LoadIcon(string uri)
     {
         try
         {
-            using var stream = AssetLoader.Open(new Uri("avares://Subline/Assets/avalonia-logo.ico"));
+            using var stream = AssetLoader.Open(new Uri(uri));
             return new WindowIcon(stream);
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"托盘图标加载失败: {ex}");
+            Debug.WriteLine($"图标加载失败（{uri}）: {ex}");
             return null;
         }
     }

@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 可执行文件图标（Windows 资源管理器/任务栏）；源图 .res/logo.png 由 .tmp/IconForge 生成 -->
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>Subline</AssemblyName>
     <RootNamespace>Subline</RootNamespace>
     <!-- 首选项「关于」页展示的版本号；改版本只改这里 -->

@@ -304,17 +304,7 @@
             <Setter Property="BorderThickness" Value="0,0,0,1" />
         </Style>
 
-        <Style Selector="Border.brand-mark">
-            <Setter Property="Width" Value="20" />
-            <Setter Property="Height" Value="20" />
-            <Setter Property="CornerRadius" Value="6" />
-            <Setter Property="Background">
-                <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
-                    <GradientStop Color="#5B8CFF" Offset="0" />
-                    <GradientStop Color="#9D6BFF" Offset="1" />
-                </LinearGradientBrush>
-            </Setter>
-        </Style>
+
 
         <Style Selector="Button.tb-btn">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />

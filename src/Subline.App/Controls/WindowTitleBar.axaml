@@ -9,7 +9,7 @@
     <Border Classes="titlebar" MinHeight="46" PointerPressed="OnTitleBarPointerPressed">
         <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" Margin="14,0,6,0">
 
-            <Border Classes="brand-mark" VerticalAlignment="Center" />
+            <ctl:BrandMark Width="20" Height="20" VerticalAlignment="Center" />
 
             <TextBlock Grid.Column="1" VerticalAlignment="Center" Margin="8,0,0,0"
                        FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"

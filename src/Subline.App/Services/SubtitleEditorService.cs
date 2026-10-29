@@ -37,7 +37,7 @@ public sealed class SubtitleEditorService : ISubtitleEditorService
     public void Open(string subtitlePath, string? mediaPath = null)
     {
         var viewModel = new SubtitleEditorViewModel(_dialogs, _localizer, _settings, _audioPlaybackFactory);
-        var window = new SubtitleEditorWindow(_settings) { DataContext = viewModel };
+        var window = new SubtitleEditorWindow(_settings) { DataContext = viewModel, Icon = App.AppIcon };
 
         // 不挂 Owner：Windows 会连同被拥有的窗口一起隐藏/最小化，
         // 而主窗口最小化时会收进托盘 —— 编辑器里有没保存的改动，不能跟着消失。
