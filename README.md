@@ -1,60 +1,431 @@
-# Subline / 字幕线 · 声刻
+# Subline · 字幕线
 
-本地批量媒体处理桌面工具：拖入视频/音频/字幕，按分组或单文件设置参数，串行执行 remux、抽取音频、烧录字幕等操作。
+本地离线的批量字幕工具：把视频 / 音频 / 字幕拖进来，一次配置好参数，依次完成**语音转写、LLM 校对翻译、AI 配音、字幕烧录、转码与音视频合并**，全程串行排队，结果按任务落到独立目录。
 
-## 技术栈
+- **版本**：1.0.0（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
+- **技术栈**：.NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr
+- **形态**：Windows 桌面应用（托盘常驻）+ 命令行工具 `subline`；macOS / Linux 可构建运行，部分能力降级（见 [平台支持](#11-平台支持)）
 
-- .NET 10 / Avalonia 12（桌面壳层）
-- CommunityToolkit.Mvvm（源生成 `[ObservableProperty]` / `[RelayCommand]`）
-- Microsoft.Extensions.DependencyInjection
-- ffmpeg / ffprobe（运行时探测，外部依赖）
+> 本 README 描述的是当前代码行为，与实现冲突时以代码为准；未完成的功能点集中记录在 [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md)。
 
-## 目录结构
+---
+
+## 目录
+
+- [1. 功能一览](#1-功能一览)
+- [2. 快速开始](#2-快速开始)
+- [3. 界面与工作流](#3-界面与工作流)
+- [4. 支持的格式](#4-支持的格式)
+- [5. 转写（ASR）](#5-转写asr)
+- [6. 字幕校对与翻译（LLM）](#6-字幕校对与翻译llm)
+- [7. 配音（TTS）](#7-配音tts)
+- [8. 媒体处理与合并](#8-媒体处理与合并)
+- [9. 数据与配置位置](#9-数据与配置位置)
+- [10. 命令行 `subline`](#10-命令行-subline)
+- [11. 平台支持](#11-平台支持)
+- [12. 开发：构建、测试、发布](#12-开发构建测试发布)
+- [13. 已知限制](#13-已知限制)
+- [14. 文档索引](#14-文档索引)
+
+---
+
+## 1. 功能一览
+
+| 能力 | 说明 |
+|---|---|
+| **批量转写** | 本地 crispasr 引擎识别音频，输出 SRT / ASS / VTT 与同名 `.txt`；可选断行、标点恢复、语音增强（降噪） |
+| **字幕编辑** | 独立编辑器窗口：时间轴、分句列表、逐句对齐试听（**仅音频播放**，暂无视频画面预览） |
+| **LLM 校对 / 翻译** | OpenAI 兼容接口，按批提交；整批行数不齐时自动二分重试；提示词库可按类别选模板 |
+| **AI 配音** | 逐句合成 → 按语速/时长对齐回写时间轴，产出 `{名}.dub.wav`（及需要时 `{名}.dub.srt`） |
+| **转码** | 21 种视频编码（NVENC / QSV / AMF / VideoToolbox / VAAPI 的 H.264+HEVC、软件 H.264/HEVC、VP9、AV1、MPEG-4、ProRes、DNxHR、FFV1），容器与编码自动收敛 |
+| **字幕轨处理** | 复制 / 内嵌（软字幕）/ 烧录（硬字幕）/ 移除；样式与首选项「字幕」页共用 |
+| **音视频合并** | 多文件拼接，音轨保留/替换/混合、字幕内嵌或烧录、Logo 与文字水印（九宫格定位） |
+| **任务队列** | 串行执行、暂停/继续、单条取消、失败重试、拖拽排序、逐条任务日志 |
+| **能力探测** | ffmpeg / crispasr 引擎 / 模型 / GPU / 硬件编码器实测状态，状态栏常驻显示 |
+
+---
+
+## 2. 快速开始
+
+### 2.1 环境要求
+
+| 依赖 | 要求 | 说明 |
+|---|---|---|
+| .NET SDK | **10.0.100**（`global.json` 固定，`rollForward: latestFeature`） | 构建与运行必需 |
+| ffmpeg / ffprobe | 任意较新版本 | **必须外部提供**，不随应用打包；查找顺序见 [8.1](#81-ffmpeg-定位) |
+| crispasr 引擎 | 由应用下载或手动放置 | 转写与配音共用同一引擎二进制 |
+| ASR / TTS 模型 | 应用内下载 | 见 [模型页](#31-主窗口) 与 [9. 数据与配置位置](#9-数据与配置位置) |
+| 字体 | 系统可用的中文字体 | 文字水印找不到字体时会以 `WatermarkFontUnavailable` 失败 |
+| 音频后端 | Windows（WASAPI） | macOS / Linux 无音频播放能力，只做批处理 |
+
+### 2.2 构建与运行
+
+```bash
+dotnet build Subline.sln                 # 构建全部项目
+dotnet run --project src/Subline.App     # 启动桌面端
+dotnet test  Subline.sln                 # 运行单元测试
+```
+
+启动后首次需要完成三件事：**放好 ffmpeg** → **装好 crispasr 引擎** → **下载至少一个 ASR 模型**。三者状态都会在首选项「引擎」页与主窗口状态栏给出提示，缺什么点什么即可。
+
+### 2.3 引擎与模型的两种获取方式
+
+| 方式 | 操作 |
+|---|---|
+| 应用内下载（推荐） | 首选项 → 引擎 → 「下载引擎」；模型页 → 本地模型 → 选择模型下载（HuggingFace / hf-mirror 双源，可断点续传） |
+| 手动放置 | 引擎放到 `tools/crispasr/<rid>/<variant>/crispasr[.exe]`（或 `<用户数据>/tools/crispasr/...`），模型放到模型根目录下的 `<id>/`，然后在引擎页点「重新检测」 |
+
+发布包里引擎通常已内置到 `tools/crispasr/<rid>/`（见 [发布脚本](#123-发布)）。
+
+---
+
+## 3. 界面与工作流
+
+### 3.1 主窗口
+
+左侧栏是唯一导航入口：
+
+| 区域 | 内容 |
+|---|---|
+| **文件分类** | 全部 / 视频 / 音频 / 字幕（`Ctrl+D1`~`Ctrl+D4`） |
+| **工具** | 音视频合并（`Ctrl+D5`） |
+| **模型** | 本地模型 / API 服务 / 提示词库（`Ctrl+D6`） |
+| **底部** | 首选项（`Ctrl+,`） |
+
+主区随选择切换：文件列表 → 参数面板 → 队列；合并页与模型页是同级页面。状态栏常驻显示任务进度、**配音服务状态**（状态灯 + 文案 + 一键启停图标）、ffmpeg 状态与显卡型号，窄窗口时后三者折到第二行。
+
+首选项分 6 页：**通用**（语言、默认输出目录）、**水印**（Logo / 文字、位置与边距）、**字幕**（字体、字号、描边、对齐）、**引擎**（ASR / TTS 引擎与模型、常驻服务）、**高级**（ffmpeg 路径、代理、调试模式）、**关于**（版本、更新检查、诊断）。
+
+关闭窗口默认收进托盘，只有托盘菜单的「退出」会真正结束进程（Windows）。应用是**单实例**的：重复启动不会开第二个进程，而是把已有窗口从托盘 / 最小化状态叫回前台。
+
+### 3.2 参数节与执行顺序
+
+文件按类型挂载不同的参数节，勾选即参与批处理，执行顺序固定：
+
+| 文件类型 | 执行链路 |
+|---|---|
+| 视频 | `extractAudio` 抽取音频 → `asr` 转写 → `transcode` 转码 → `extractSegments` 分段 |
+| 音频 | `asr` 转写 → `transcode` 转码 → `extractSegments` 分段 |
+| 字幕 | `translate` 校对/翻译 → `tts` 配音 |
+
+文件按类型（视频 / 音频 / 字幕）分组，每组共享同类型参数；未勾选任何操作的任务会被拦下并提示，不会出现"假进度"。跨会话记住的是通用设置（输出目录、字幕样式、水印、TTS 模型与音色、设备等），单次批处理参数不落盘。
+
+### 3.3 输出命名
+
+| 任务 | 产物 |
+|---|---|
+| 抽取音频 | `{名}.{wav\|flac\|mp3\|m4a\|aiff}` |
+| 转码 | `{名}_transcode.{ext}` |
+| 分段 | `{名}_part{N}.{ext}` |
+| 合并 | `{名}_merge.{ext}` |
+| 转写 | `{名}.srt` / `.ass` / `.vtt` + `{名}.txt` |
+| 配音 | `{名}.dub.wav`，回写时间轴时另有 `{名}.dub.srt` |
+| 单个任务目录 | `{输出根}/{源文件主名}/`（非法字符替换为 `_`，去首尾空格与 `.`，最长 96 字符，空则用 `task`） |
+
+### 3.4 队列
+
+- **串行**：同一时刻只跑一条任务，上一条结束后才取下一条 `Pending`
+- **暂停 / 继续**：取消正在跑的任务并停止取新任务；「取消当前任务」只停当前这条，队列自动继续
+- **失败重试**：`Failed` / `Cancelled` 条目可一键重排到队首并重置步骤
+- **失败分类**：`HardwareEncoderUnavailable`（指定硬件编码但本机不支持）、`WatermarkFontUnavailable`（找不到水印字体）；其余失败保留 ffmpeg 输出尾部作为日志
+
+### 3.5 快捷键
+
+| 快捷键 | 动作 |
+|---|---|
+| `Ctrl+O` | 添加文件 |
+| `Ctrl+Enter` | 主操作（入队 / 开始） |
+| `Ctrl+,` | 首选项 |
+| `Ctrl+Q` | 退出 |
+| `Delete` | 移除所选 |
+| `Ctrl+A` | 全选 |
+| `Ctrl+D1`~`Ctrl+D4` | 文件分类筛选 |
+| `Ctrl+D5` / `Ctrl+D6` | 合并页 / 模型页 |
+| `Esc` | 关闭浮层 |
+| `F1` | 快捷键说明 |
+
+---
+
+## 4. 支持的格式
+
+| 类别 | 扩展名 |
+|---|---|
+| 视频 | `.mp4` `.mkv` `.mov` `.avi` `.webm` `.m4v` `.ts` `.flv` `.wmv` |
+| 音频 | `.wav` `.mp3` `.m4a` `.flac` `.aac` `.ogg` `.opus` `.wma` |
+| 字幕读取 | `.srt` `.ass` `.ssa`（`.vtt` 可作为烧录/内嵌输入，编辑器内不可解析） |
+| 字幕写出 | `.srt` `.ass` `.vtt` |
+| 水印 Logo | `.png` `.jpg` `.jpeg` `.webp` `.bmp` |
+
+字幕文件名自动探测顺序：`.ass` → `.srt` → `.ssa` → `.vtt`（转码/合并的「内嵌 / 烧录」在留空时使用同目录同名字幕，找不到则降级为复制，不会让整批失败）。
+
+---
+
+## 5. 转写（ASR）
+
+### 5.1 流程
+
+1. 用 ffmpeg 把任意音轨规整为 **16 kHz 单声道 WAV**（可选先过语音增强 `gtcrn-simple` 降噪）
+2. 调用一次 crispasr 进程完成整段识别（`--flush-after 1`、`-pp`、可选 `--vad`；CPU 时 `--no-gpu`，指定显卡时用设备序号）
+3. 标点与断行后写盘：进度 0–30% 音频规整、30–90% 识别、90–100% 后处理
+
+标点来源优先级：模型自带标点（`Native`）→ 离线标点模型（`External`，65 MB，中英）→ 都没有则保持原样。
+
+### 5.2 内置模型
+
+| 模型 ID | 类型 | 体积 | 语言 |
+|---|---|---|---|
+| `qwen3-asr-0.6b-q4_k` | ASR（默认） | 631 MB | zh / en / ja / ko / de / fr / ru / pt / es / it |
+| `qwen3-asr-1.7b-q4_k` | ASR（更准） | 1.49 GB | 同上 |
+| `parakeet-tdt-0.6b-v2-q4_k` | ASR | 397 MB | 仅 en |
+| `parakeet-tdt-0.6b-v3-q4_k` | ASR | 418 MB | 多语 |
+| `sensevoice-small-q4_k` | ASR（快） | 136 MB | zh / en / ja / ko / yue |
+| `cohere-transcribe-q4_k` | ASR | 1.29 GB | 多语 |
+| `qwen3-forced-aligner-0.6b-q4_k` | 强制对齐（辅助） | 529 MB | 不单独识别，用于对齐 |
+| `sherpa-onnx-punct-…-int8` | 标点 | 65 MB | zh / en |
+| `gtcrn-simple` | 语音增强 | 0.5 MB | 通用降噪 |
+
+模型清单内嵌在 `src/Subline.Ai/Models/models.json`，默认从 HuggingFace 与 hf-mirror 双源下载（`.part` 断点续传）；可用 `<用户数据>/models.json` 覆盖清单（自建镜像 / 自定义模型）。
+
+### 5.3 设备选择
+
+推理设备取值 `auto` / `cpu` / `gpuN`：GPU 列表由 `crispasr --diagnostics` 实测枚举；引擎变体（`cuda13` / `cuda126` / `cuda` / `vulkan` / `hip` / `avx512` / `cpu` / `cpu-legacy`）按硬件打分排序，也可在引擎页手动指定。
+
+---
+
+## 6. 字幕校对与翻译（LLM）
+
+- **用途**：字幕纠错（`Proofread`）、纠错并翻译（`ProofreadTranslate`）；模型页的「API 服务」还提供连通性测试
+- **协议**：OpenAI 兼容 `POST {endpoint}/chat/completions`，可选 `response_format=json_object`；对 qwen/dashscope 追加 `enable_thinking:false`，对 deepseek/volces 追加 `thinking:{type:disabled}`；5xx / 408 / 429 指数退避重试
+- **默认值**（`LlmOptions`）：`Endpoint=https://api.openai.com/v1`、`Model=gpt-4o-mini`、`Timeout=60s`、`MaxRetries=2`、`Temperature=0.2`
+- **多服务商**：`settings.json` 里的 `apiProviders` + `activeApiProviderId`，可在模型页增删端点与模型名
+- **密钥**：按服务商存 `llm.provider.<id>`；未配置时回落到环境变量 `SUBLINE_LLM_API_KEY`。存储方式见 [8. 数据与配置位置](#9-数据与配置位置)
+- **提示词库**：默认模板来自 `.res/prompts.default.json`，用户库为 `<用户数据>/prompts.json`，按 `Proofread` / `ProofreadTranslate` 分类选取
+
+---
+
+## 7. 配音（TTS）
+
+配音由 crispasr 的 TTS 后端以**常驻 HTTP 服务**提供，而不是每次起进程：
+
+```
+crispasr --backend <indextts|voxcpm2-tts|qwen3-tts> -m <model.gguf> --voice <音色>
+         --server --host 127.0.0.1 --port <随机空闲端口> --threads max(4, CPU/2)
+         --i-have-rights --no-spoken-disclaimer --accept-marking-responsibility --no-punctuation
+```
+
+- **端口**：监听环路，端口由 `TcpListener(:0)` 现取，基址 `http://127.0.0.1:{port}`；就绪超时 300 s
+- **会话复用**：可执行文件 / 模型 / 音色 / 参考文本 / 设备任一变化都会触发宿主内部热重启，任务不需要手动"重启服务"
+- **启动入口**：状态栏配音服务状态旁的图标按钮（启动 / 重新启动 / 停止，悬停显示动作）；首选项「引擎」页只保留状态与引擎安装操作
+- **残留清理**：PID 记录在 `%LocalAppData%\Subline\tts\service.pid`（内容 `pid|exePath`）
+- **对齐策略**：`Hybrid`（推荐）/ `Subtitle`（按字幕时间轴压缩或拉伸）/ `Audio`（按音频实际时长回写时间轴）；语速 50%–150%；缺少 ffmpeg 时 `Subtitle` 会降级为 `Audio` 并在日志与提示中说明
+
+### 7.1 模型与音色
+
+| 模型 ID | 后端 | 体积 |
+|---|---|---|
+| `qwen3-tts-0.6b-base-q8` | `qwen3-tts` | 986 MB（+ 12Hz tokenizer 358 MB） |
+| `qwen3-tts-0.6b-customvoice-q8` | `qwen3-tts` | 968 MB（+ tokenizer） |
+| `qwen3-tts-1.7b-base-q8` | `qwen3-tts` | 2.07 GB（+ tokenizer） |
+| `qwen3-tts-1.7b-customvoice-q8` | `qwen3-tts` | 2.04 GB（+ tokenizer） |
+| `indextts-1.5-gpt-q8_0` | `indextts` | 642 MB（+ bigvgan 268 MB） |
+| `voxcpm2-q8_0` | `voxcpm2-tts` | 2.83 GB |
+
+- **CustomVoice 内置 9 个音色**：`aiden` `dylan` `eric` `ono_anna` `ryan` `serena` `sohee` `uncle_fu` `vivian`（默认 `ryan`），无需参考音频
+- **非 CustomVoice 后端**：必须提供**参考音频 + 其逐字转写文本**（`--ref-text`），且参考音频必须 **24 kHz**，否则服务拒绝启动
+- 模型目录固定为 `<模型根>/tts/<id>`，只列清单里 `kind=tts` 且已安装的模型
+
+---
+
+## 8. 媒体处理与合并
+
+### 8.1 ffmpeg 定位
+
+按顺序查找，命中即用：
+
+1. 首选项「高级」里的显式路径
+2. 环境变量 `SUBLINE_FFMPEG_PATH`
+3. `<应用目录>/tools/ffmpeg/ffmpeg[.exe]`
+4. `<应用目录>/ffmpeg[.exe]`
+5. 系统 `PATH`
+6. Windows：`C:\ffmpeg\bin`、`C:\Program Files\ffmpeg\bin`；Unix：`/usr/bin`、`/usr/local/bin`、`/opt/homebrew/bin`
+
+ffprobe 取显式配置值，或与 ffmpeg 同目录。用 `subline probe` 可打印实际命中路径与版本。
+
+### 8.2 编码与容器
+
+- **视频编码**：NVENC / QSV / AMF / VideoToolbox / VAAPI 各自 H.264 + HEVC，加上 H.264/HEVC 软件编码、VP9、AV1、MPEG-4、ProRes 422/422HQ/4444、DNxHR SQ/HQ、FFV1
+- **音频编码**：AAC / AC-3 / PCM16 / PCM24 / Opus / MP3 / 复制
+- **音频输出**：WAV / FLAC / MP3 / M4A(AAC) / M4A(ALAC) / AIFF
+- **容器收敛**：WebM → VP9/AV1、AVI → MPEG-4、MXF → DNxHR、ProRes → MOV、FFV1 → MKV，不支持的组合会被自动纠正而不是报错
+
+### 8.3 字幕轨与样式
+
+- 模式：`copy` 复制 / `embed` 内嵌 / `burn` 烧录 / `remove` 移除；文本字幕轨编码按容器选择（MKV `copy`、WebM `webvtt`、其它 `mov_text`）
+- 样式数值以 **1080p 画布**书写（`SubtitleStyle.ReferenceHeight = 1080`）：ASS 直接下发 `PlayResY=1080`；SRT/VTT 烧录会折算到 libass 默认的 288，否则同一样式会放大约 3.75 倍
+- `force_style` 字段：字体、字号、主色、描边色、背景色、粗体、`BorderStyle=1`、描边宽、阴影、`MarginV`、对齐方式
+- 默认字体按平台：Windows `Microsoft YaHei`、macOS `PingFang SC`、Linux `Noto Sans CJK SC`；默认字号 54、描边 2.5、阴影 1、`MarginV` 48、底部居中
+
+### 8.4 合并
+
+- 音轨：保留 / 替换 / 混合（各自音量、循环补齐）
+- 字幕：无 / 内嵌 / 烧录（AVI、MXF 等不支持字幕轨的容器会自动改为烧录或丢弃）
+- 水印：Logo 与文字各一组，九宫格定位，边距按画面宽/高百分比换算
+
+---
+
+## 9. 数据与配置位置
+
+用户数据根目录（`AppPaths.UserDataRoot`）：
+
+| 平台 | 路径 |
+|---|---|
+| Windows | `%AppData%\Subline` |
+| macOS | `~/Library/Application Support/Subline` |
+| Linux | `~/.config/Subline` |
+
+兼容老部署：若**安装目录**下已存在同名目录（`models` / `output` / `tools/crispasr`），继续沿用，不强制搬迁。
+
+| 内容 | 位置 |
+|---|---|
+| 应用设置 | `<用户数据>/settings.json`（JSON Web 命名 + 缩进） |
+| 密钥 | Windows：`<用户数据>/secrets.json`（DPAPI 加密）<br>macOS / Linux：`secrets.json` + 同目录 `secrets.key`（AES-256-GCM，密钥 32 字节、Unix `0600`、密文前缀 `v1:`） |
+| 模型 | 默认 `<应用目录>/models`（存在则沿用），否则 `<用户数据>/models`；下载暂存 `<模型根>/.downloads` |
+| 模型清单覆盖 | `<用户数据>/models.json` |
+| 引擎 | 默认 `<应用目录>/tools/crispasr`（存在则沿用），否则 `<用户数据>/tools/crispasr` |
+| 输出 | 默认 `<应用目录>/output`（存在则沿用），否则 `<用户数据>/output`；可在首选项「通用」改 |
+| 提示词库 | `<用户数据>/prompts.json`（默认模板见 `.res/prompts.default.json`） |
+| 调试日志 | 开启「调试模式」后每任务写 `{任务输出目录}/{名}.debug.log`；字幕纠错另存 `.llm.txt` |
+| 配音服务 PID | `%LocalAppData%\Subline\tts\service.pid` |
+
+> 非 Windows 的密钥是「同目录密钥文件 + GCM 密文」，目录被整体拷走时保护力有限（未接入 Keychain / libsecret），这属于已知取舍，见 `docs/features/多分辨率多平台修复清单.md` 的 TASK-007。
+
+---
+
+## 10. 命令行 `subline`
+
+```bash
+# 探测 ffmpeg / ffprobe
+subline probe
+
+# 只打印将执行的 ffmpeg 参数（dry-run）
+subline plan --kind extract-audio --input in.mp4 --output out.wav
+
+# 真正执行
+subline run --kind burn-in --input in.mp4 --output out.mp4 --subtitle sub.ass
+
+# 调用大模型（需已配置密钥）
+subline llm --prompt "把这段字幕翻译成英文" --system "你是字幕翻译"
+```
+
+| 子命令 | 参数 |
+|---|---|
+| `probe` | 无 |
+| `plan` / `run` | `--input`、`--output`（必填）；`--kind remux\|extract-audio\|burn-in`（默认 `extract-audio`）；`--subtitle`（`burn-in` 用）；`--format wav\|flac\|mp3\|aac`（默认 `wav`）；`--sample-rate`（默认 16000）；`--channels`（默认 1） |
+| `llm` | `--prompt`（必填）、`--system`（可选） |
+
+CLI 只复用 `Core` / `Media` / `Ai` 三个程序集，不依赖 Avalonia，适合放进脚本或 CI。
+
+---
+
+## 11. 平台支持
+
+| 能力 | Windows | macOS | Linux |
+|---|---|---|---|
+| 桌面界面 / 批处理 | ✅ | ✅ | ✅ |
+| 托盘常驻 | ✅ | ❌（关闭即退出） | ❌（关闭即退出） |
+| 密钥存储 | DPAPI | AES-GCM 文件 | AES-GCM 文件 |
+| 编辑器音频播放 | ✅ WASAPI | ❌ | ❌ |
+| 硬件编码 | NVENC / QSV / AMF | VideoToolbox | NVENC / VAAPI / QSV |
+| GPU 探测 | `nvidia-smi` / `rocm-smi` / WMI | `system_profiler` | `nvidia-smi` / `rocm-smi` |
+| 默认字幕字体 | Microsoft YaHei | PingFang SC | Noto Sans CJK SC |
+| crispasr 变体 | cuda13 / cuda126 / cuda / vulkan / cpu / cpu-legacy | arm64 / x86_64 | hip / cuda13 / cuda / vulkan / avx512 / cpu / cpu-legacy |
+
+路径比较按平台语义：Linux 大小写敏感，Windows / macOS 不敏感（`PathComparison`）。常见发行包命名同时兼顾 `win` / `mos` / `linux` 与 `x64` / `arm64`（`ReleaseAssetPicker`）。
+
+---
+
+## 12. 开发：构建、测试、发布
+
+### 12.1 解决方案结构
 
 ```
 Subline.sln
 src/
 ├── Subline.App/     # Avalonia 桌面外壳（唯一 UI 程序集，输出 Subline.exe）
 ├── Subline.Core/    # 领域模型、参数模型、选项对象（零 UI、零 IO）
-├── Subline.Media/   # ffmpeg 定位、参数构建、进程执行、进度解析
-├── Subline.Ai/      # 大模型客户端与密钥抽象
-└── Subline.Cli/     # 命令行入口（输出 subline.exe）
-docs/                # 原型与设计文档
+├── Subline.Media/   # ffmpeg 定位、参数构建、进程执行、进度与失败解析
+├── Subline.Ai/      # crispasr 引擎/模型/转写/配音、LLM 客户端、字幕纠错与断行
+└── Subline.Cli/     # 命令行入口（输出 subline）
+tests/
+└── Subline.Tests/   # xUnit：平台兼容、分辨率换算、密钥存储、配音中断、水印几何等
+docs/                # 设计、功能清单、引擎集成与发布脚本
+.ai/                 # 编码规范、提交约定与排障笔记
 .tmp/                # 调试/测试临时产物（不入版本库）
 ```
 
 依赖方向单向：`App → Media / Ai → Core`，`Cli → Media / Ai → Core`；`Media` 与 `Ai` 互不引用。
 
-## 构建
+### 12.2 测试
 
 ```bash
-dotnet build Subline.sln
+dotnet test Subline.sln
 ```
 
-## 运行桌面端
+覆盖：分辨率/画幅换算、`SubtitleStyle` 与 `force_style`、水印几何与边距迁移、视频编码器可用性、配音中断与降级、密钥存储往返、平台路径比较与发行资产匹配。
+
+### 12.3 发布
 
 ```bash
-dotnet run --project src/Subline.App
+# Windows PowerShell
+pwsh docs/crispasr-implementation-order/scripts/publish.ps1 -Runtimes win-x64,linux-x64
+
+# macOS / Linux
+bash docs/crispasr-implementation-order/scripts/publish.sh -r win-x64,linux-x64
 ```
 
-## 命令行
+| 参数（ps1 / sh） | 默认值 | 说明 |
+|---|---|---|
+| `-Configuration` / `-c` | `Release` | 构建配置 |
+| `-Runtimes` / `-r` | `win-x64,linux-x64,osx-arm64,osx-x64` | 逗号分隔的目标 RID |
+| `-EngineVariant` / `-e` | `cpu` | 内置的 crispasr 变体，`all` 表示全部 |
+| `-OutputRoot` / `-o` | `<repo>/artifacts` | 每个 RID 一个子目录 |
 
-```bash
-dotnet run --project src/Subline.Cli -- probe
-dotnet run --project src/Subline.Cli -- plan --kind extract-audio --input in.mp4 --output out.wav
-dotnet run --project src/Subline.Cli -- run  --kind burn-in --input in.mp4 --output out.mp4 --subtitle sub.ass
-dotnet run --project src/Subline.Cli -- llm  --prompt "把这段字幕翻译成英文"
-```
+发布为自包含（`--self-contained true`），引擎二进制按 `tools/crispasr/<rid>/<variant>` 一并复制，Unix RID 会补可执行位。
 
-## ffmpeg 查找顺序
+---
 
-显式配置 → `FFMPEG_PATH` / `FFPROBE_PATH` 环境变量 → 应用目录自带 → `PATH` → 常见安装目录。可用 `subline probe` 验证。
+## 13. 已知限制
 
-## 大模型密钥
+| 限制 | 说明 |
+|---|---|
+| 编辑器无视频画面 | 只播放音轨，视频区为占位；字幕对画面靠听感（`docs/features/未完成功能清单.md` T1） |
+| 编辑器无变速 | 速度下拉对音频恒为禁用（T2） |
+| 音频播放仅 Windows | NAudio 走 WASAPI，其它平台批处理可用、试听不可用 |
+| 托盘仅 Windows | macOS / Linux 关闭窗口即退出 |
+| 参考音频必须 24 kHz | 非 CustomVoice 的 TTS 后端硬性要求，否则服务拒绝启动 |
+| 「保留 BGM」未实现 | 需人声分离，已明确不做简单 `amix`；参数已从界面移除 |
+| 密钥保护边界 | 非 Windows 为同目录密钥文件，目录整体复制等同泄露 |
+| 仅英文识别 | `parakeet-tdt-0.6b-v2` 固定 en；多语请选 qwen3-asr / sensevoice / cohere |
 
-密钥不进入配置模型。默认从环境变量读取（见 `src/Subline.Ai/ISecretStore.cs`），端点与模型名通过 `LlmOptions` 配置。
+---
 
-## 编码规范
+## 14. 文档索引
 
-- [.ai/Avalonia12%20+%20.NET10%20+%20MVVM编码规范.md](.ai/Avalonia12%20+%20.NET10%20+%20MVVM编码规范.md)：通用版（Avalonia 12 + .NET 10 + MVVM），换成占位符即可套用到其他项目
-- [AGENTS.md](AGENTS.md)：本仓库的 AI 编码约束（含项目特定取值）
+| 文档 | 内容 |
+|---|---|
+| [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md) | 功能链路缺口与优先级（P0–P2 / S–L） |
+| [`docs/features/界面体验改进清单.md`](docs/features/界面体验改进清单.md) | 交互、反馈、密度、可达性问题（U 系列） |
+| [`docs/features/多分辨率多平台修复清单.md`](docs/features/多分辨率多平台修复清单.md) | 画幅/DPI/平台能力修复任务（TASK 系列） |
+| [`docs/features/TTS 配音接入任务.md`](docs/features/TTS%20配音接入任务.md) | 配音链路的设计与实现记录 |
+| [`docs/designs/Design.md`](docs/designs/Design.md) | 整体设计说明 |
+| [`docs/crispasr-implementation-order/README.md`](docs/crispasr-implementation-order/README.md) | crispasr 多平台集成顺序、RID→变体映射、发布与签名 |
+| [`docs/最佳实践.md`](docs/最佳实践.md) | Avalonia + .NET 的架构实践 |
+| [`.ai/Avalonia12 + .NET10 + MVVM编码规范.md`](.ai/Avalonia12%20+%20.NET10%20+%20MVVM编码规范.md) | 通用编码规范（不可卸载的硬约束） |
+| [`AGENTS.md`](AGENTS.md) | 本仓库的 AI 编码约束（含项目特定取值） |
+| [`.ai/git-commit-convention.md`](.ai/git-commit-convention.md) | 提交信息约定 |
+
+---
+
+## 15. 许可
+
+仓库当前**未包含 LICENSE 文件**，默认保留所有权利。如需对外分发，请先补充许可证声明。
