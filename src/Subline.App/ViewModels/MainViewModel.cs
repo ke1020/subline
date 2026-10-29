@@ -3500,14 +3500,54 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    public bool CanStartTtsService => !_ttsServiceBusy && !IsTtsServiceCurrent;
+    /// <summary>状态栏单键启停：忙时禁用，其余情况总能点（运行中 = 停止 / 重启）。</summary>
+    public bool CanToggleTtsService => !_ttsServiceBusy;
 
-    public bool CanStopTtsService => !_ttsServiceBusy && _ttsHost.Status.IsRunning;
+    /// <summary>状态栏图标对应的动作：决定显示哪个图标、提示文案写什么。</summary>
+    private enum TtsServiceToggleAction
+    {
+        Start,
+        Restart,
+        Stop
+    }
 
-    /// <summary>进程异常退出后按钮改成「重新启动」，引导用户一键恢复。</summary>
-    public string TtsServiceStartText => _ttsHost.Status.Crashed && !_ttsServiceBusy
-        ? Localize("Pref.Tts.Restart")
-        : Localize("Pref.Tts.Start");
+    /// <summary>
+    /// 按当前服务状态推断点击后会发生什么：运行中且配置一致 → 停止；
+    /// 运行中但配置已变更、或进程崩过 → 重新启动；其余 → 启动。
+    /// </summary>
+    private TtsServiceToggleAction ResolveTtsToggleAction()
+    {
+        var status = _ttsHost.Status;
+        if (status.IsRunning)
+        {
+            return IsTtsServiceCurrent ? TtsServiceToggleAction.Stop : TtsServiceToggleAction.Restart;
+        }
+
+        return status.Crashed ? TtsServiceToggleAction.Restart : TtsServiceToggleAction.Start;
+    }
+
+    /// <summary>启动图标（未运行时）。</summary>
+    public bool ShowsTtsStartIcon => ResolveTtsToggleAction() == TtsServiceToggleAction.Start;
+
+    /// <summary>重新启动图标（进程崩过、或配置变更后需要按新配置重启）。</summary>
+    public bool ShowsTtsRestartIcon => ResolveTtsToggleAction() == TtsServiceToggleAction.Restart;
+
+    /// <summary>停止图标（运行中且已是当前配置）。</summary>
+    public bool ShowsTtsStopIcon => ResolveTtsToggleAction() == TtsServiceToggleAction.Stop;
+
+    /// <summary>
+    /// 状态栏图标的提示文案。图标 + 提示承担原本首选项里两个按钮的职责，
+    /// 所以文案要能独立说清点击后的结果；启动中只说明「正在启动」，避免误导成还能再点。
+    /// </summary>
+    public string TtsServiceToggleTip => _ttsServiceBusy
+        // 忙的时候运行态还没翻转：还跑着说明在停止，已经不跑说明在启动。
+        ? Localize(_ttsHost.Status.IsRunning ? "Tts.Action.Stopping" : "Tts.Status.Busy")
+        : ResolveTtsToggleAction() switch
+        {
+            TtsServiceToggleAction.Stop => Localize("Tts.Action.Stop"),
+            TtsServiceToggleAction.Restart => Localize("Tts.Action.Restart"),
+            _ => Localize("Tts.Action.Start")
+        };
 
     public IBrush TtsServiceDotBrush => _ttsHost.Status.IsRunning
         ? GreenDotBrush
@@ -3542,7 +3582,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>手动拉起常驻配音服务（模型常驻内存，之后配音任务不再付出冷启动时间）。</summary>
-    [RelayCommand]
     private async Task StartTtsServiceAsync(CancellationToken cancellationToken)
     {
         if (_ttsServiceBusy || IsTtsServiceCurrent)
@@ -3658,7 +3697,33 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         throw new InvalidOperationException(Localize("Toast.TtsServiceFailed", string.Join(" | ", errors)));
     }
 
-    [RelayCommand]
+    /// <summary>
+    /// 状态栏的单键启停入口：运行中且配置未变就停；运行中但配置已变更（模型 / 音色 / 设备）
+    /// 或进程崩过，则一次点击完成重启；否则直接拉起。
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanToggleTtsService))]
+    private async Task ToggleTtsServiceAsync(CancellationToken cancellationToken)
+    {
+        if (_ttsServiceBusy)
+        {
+            return;
+        }
+
+        if (_ttsHost.Status.IsRunning)
+        {
+            if (IsTtsServiceCurrent)
+            {
+                await StopTtsServiceAsync(cancellationToken).ConfigureAwait(true);
+                return;
+            }
+
+            // 配置变了：先停掉旧服务，再按新配置拉起，省掉「点两下」。
+            await StopTtsServiceAsync(cancellationToken).ConfigureAwait(true);
+        }
+
+        await StartTtsServiceAsync(cancellationToken).ConfigureAwait(true);
+    }
+
     private async Task StopTtsServiceAsync(CancellationToken cancellationToken)
     {
         if (_ttsServiceBusy || !_ttsHost.Status.IsRunning)
@@ -4047,9 +4112,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(TtsServiceDotBrush));
         OnPropertyChanged(nameof(IsTtsServiceRunning));
         OnPropertyChanged(nameof(IsTtsServiceStarting));
-        OnPropertyChanged(nameof(CanStartTtsService));
-        OnPropertyChanged(nameof(CanStopTtsService));
-        OnPropertyChanged(nameof(TtsServiceStartText));
+        OnPropertyChanged(nameof(CanToggleTtsService));
+        OnPropertyChanged(nameof(TtsServiceToggleTip));
+        OnPropertyChanged(nameof(ShowsTtsStartIcon));
+        OnPropertyChanged(nameof(ShowsTtsRestartIcon));
+        OnPropertyChanged(nameof(ShowsTtsStopIcon));
+        ToggleTtsServiceCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsTtsSpeakerMode));
         OnPropertyChanged(nameof(IsTtsReferenceVoiceMode));
     }

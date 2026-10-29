@@ -933,13 +933,35 @@
                     </StackPanel>
                 </Border>
 
+                <!-- 配音服务：状态灯 + 文案 + 单键启停。启停入口从首选项「引擎」页底栏挪到这里，
+                     只占一个图标位，具体动作（启动 / 重新启动 / 停止）由提示文案说明。 -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
-                            IsVisible="{Binding !IsCompactLayout}"
-                            ToolTip.Tip="{Binding TtsServiceStatusText}">
-                    <Ellipse Width="6" Height="6" Fill="{Binding TtsServiceDotBrush}" VerticalAlignment="Center" />
-                    <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="{DynamicResource FontSizeCaption}"
-                               MaxWidth="280" TextTrimming="CharacterEllipsis"
-                               Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                            IsVisible="{Binding !IsCompactLayout}">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                ToolTip.Tip="{Binding TtsServiceStatusText}">
+                        <Ellipse Width="6" Height="6" Fill="{Binding TtsServiceDotBrush}" VerticalAlignment="Center" />
+                        <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="{DynamicResource FontSizeCaption}"
+                                   MaxWidth="280" TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button Classes="mb-icon"
+                            Command="{Binding ToggleTtsServiceCommand}"
+                            IsEnabled="{Binding CanToggleTtsService}"
+                            AutomationProperties.Name="{Binding TtsServiceToggleTip}"
+                            ToolTip.Tip="{Binding TtsServiceToggleTip}"
+                            ToolTip.ShowOnDisabled="True">
+                        <Panel>
+                            <PathIcon Data="{StaticResource Icon.Play}"
+                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                      IsVisible="{Binding ShowsTtsStartIcon}" />
+                            <PathIcon Data="{StaticResource Icon.ArrowClockwise}"
+                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                      IsVisible="{Binding ShowsTtsRestartIcon}" />
+                            <PathIcon Data="{StaticResource Icon.Stop}"
+                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                      IsVisible="{Binding ShowsTtsStopIcon}" />
+                        </Panel>
+                    </Button>
                 </StackPanel>
                 <Border Grid.Column="3" Width="1" Height="16" Background="{DynamicResource BorderBrush}" Margin="14,0"
                         IsVisible="{Binding !IsCompactLayout}" />
@@ -966,6 +988,25 @@
                     <TextBlock Classes="mono" Text="{Binding TtsServiceStatusText}" FontSize="{DynamicResource FontSizeCaption}"
                                MaxWidth="240" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource Dim2Brush}" VerticalAlignment="Center" />
+                    <!-- 窄窗口同样保留启停入口：状态灯与文案之外只多占一个图标位 -->
+                    <Button Classes="mb-icon"
+                            Command="{Binding ToggleTtsServiceCommand}"
+                            IsEnabled="{Binding CanToggleTtsService}"
+                            AutomationProperties.Name="{Binding TtsServiceToggleTip}"
+                            ToolTip.Tip="{Binding TtsServiceToggleTip}"
+                            ToolTip.ShowOnDisabled="True">
+                        <Panel>
+                            <PathIcon Data="{StaticResource Icon.Play}"
+                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                      IsVisible="{Binding ShowsTtsStartIcon}" />
+                            <PathIcon Data="{StaticResource Icon.ArrowClockwise}"
+                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                      IsVisible="{Binding ShowsTtsRestartIcon}" />
+                            <PathIcon Data="{StaticResource Icon.Stop}"
+                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                      IsVisible="{Binding ShowsTtsStopIcon}" />
+                        </Panel>
+                    </Button>
                 </StackPanel>
                 <TextBlock Classes="mono" Text="{Binding FfmpegBadgeText}" FontSize="{DynamicResource FontSizeCaption}"
                            MaxWidth="140" TextTrimming="CharacterEllipsis"
@@ -2239,14 +2280,8 @@
                                             Content="{DynamicResource L.Pref.Tts.Cancel}"
                                             Command="{Binding CancelTtsEngineInstallCommand}"
                                             IsVisible="{Binding IsTtsEngineInstallBusy}" />
-                                    <Button Classes="btn sm"
-                                            Content="{Binding TtsServiceStartText}"
-                                            Command="{Binding StartTtsServiceCommand}"
-                                            IsEnabled="{Binding CanStartTtsService}" />
-                                    <Button Classes="btn sm"
-                                            Content="{DynamicResource L.Pref.Tts.Stop}"
-                                            Command="{Binding StopTtsServiceCommand}"
-                                            IsEnabled="{Binding CanStopTtsService}" />
+                                    <!-- 启动 / 停止已移到主窗口状态栏的配音服务状态旁（图标 + 提示），
+                                         这里只保留运行态与引擎安装相关的操作 -->
                                 </StackPanel>
                             </StackPanel>
                             <TextBlock Classes="pref-desc" VerticalAlignment="Center"
