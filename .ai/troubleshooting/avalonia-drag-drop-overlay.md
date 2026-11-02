@@ -82,6 +82,35 @@ public Task<int> ImportDroppedFilesAsync(IReadOnlyList<string> paths, Cancellati
 - **解决**：构建前先结束进程：`Get-Process Subline -ErrorAction SilentlyContinue | Stop-Process -Force`。
 - **验证**：重新构建 0 警告 0 错误。
 
+### 5. 拖拽引导闪烁：装饰层抢命中 + `DragLeave` 冒泡
+
+> 追加记录（SculptFrame 链设计器排序引导，`Views/ChainDesignerWindow.axaml(.cs)`）：
+> 与本文同类问题的另一个变种——不是遮罩残留，而是引导层高频闪。
+
+- **症状**：拖拽停在某个目标上、指针没离开，插入线和高亮却在「出现 / 消失」之间高频闪烁。
+- **根因**：
+  1. 插入线本来是卡片内的装饰 `Border`，一变成可见就改变了指针下的命中目标，触发一串
+     `DragLeave` / `DragEnter`；
+  2. `DragLeave` 是**冒泡**事件，卡片内任意子元素（文字、chip）之间的离开都会冒到窗口级处理器，
+     那里一收引导，下一帧 `DragOver` 又把它点亮 —— 形成自激循环。
+- **解决**：
+  1. 纯装饰层一律 `IsHitTestVisible="False"`（插入线、追加引导槽）；
+  2. 不要在窗口级 `DragLeave` 上收引导，改为「拖拽真正结束」时收：`await DragDrop.DoDragDropAsync(...)`
+     返回后调用 `ClearDropTarget()`；
+  3. 确实需要「离开画布即收」时，用 `e.Source == sender` 把子元素冒泡过滤掉：
+
+```csharp
+private void OnCanvasDragLeave(object? sender, RoutedEventArgs e)
+{
+    // 只认「指针真的离开画布」这一种：卡片、文字、插入线之间的 DragLeave 会一路冒泡上来
+    if (!ReferenceEquals(e.Source, sender)) return;
+
+    ClearGuide();
+}
+```
+
+- **验证**：指针压在同一目标上停留 5 s 不再闪；拖到空白区显示追加槽、离开窗口后引导在拖拽结束时收起。
+
 ## 复用步骤清单
 
 1. 新平台窗口需要拖放时，先确认 Avalonia 版本对应的数据 API（12.x 用 `DataTransfer`）。
@@ -89,3 +118,4 @@ public Task<int> ImportDroppedFilesAsync(IReadOnlyList<string> paths, Cancellati
 3. 隐藏逻辑必须覆盖三条路径：正常离开（DragLeave）、放下（Drop）、拖拽取消/窗口失焦（Deactivated 兜底）。
 4. 任何增删集合或改变筛选的操作，都要在同一条链路里重算「计数 + 全选态」。
 5. 构建前清理残留进程，避免 MSB3027 误判为代码问题。
+6. 拖拽期的引导/插入线必须是「不参与布局、不参与命中测试」的覆盖层，收引导的时机取「拖拽结束」而不是冒泡上来的 `DragLeave`。
