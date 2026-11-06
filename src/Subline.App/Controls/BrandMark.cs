@@ -13,7 +13,7 @@ namespace Subline.Controls;
 /// <summary>
 /// 标题栏品牌标（应用图标）。
 /// 位图按「当前屏幕缩放 × 20 逻辑像素」挑一张 1:1 的图，避免把大图直接缩小导致发糊；
-/// 缩放变化时重新挑，图片来自 <c>.res/logo.png</c> 生成的 <c>Assets/brand-*.png</c> 阶梯。
+/// 缩放变化时重新挑，图片来自 <c>.res/logo.深色科技.no-bg.svg</c> 生成的 <c>Assets/brand-*.png</c> 阶梯。
 /// </summary>
 public sealed class BrandMark : Image
 {

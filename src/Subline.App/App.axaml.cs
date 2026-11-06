@@ -28,8 +28,8 @@ public partial class App : Application
     public static bool IsExiting { get; private set; }
 
     /// <summary>
-    /// 应用图标（源图 `.res/logo.png`，构建产物 `Assets/app.png`）。
-    /// 窗口统一用它；托盘另用 `Assets/app.ico`，交给系统按 DPI 选合适的帧。
+    /// 窗口 / 任务栏图标（源图 `.res/logo.深色科技.no-bg.svg`，构建产物 `Assets/app.png`）。
+    /// 带底色的版本只用于 exe（`Assets/app.ico`），托盘用无底色的 `Assets/tray.ico`。
     /// </summary>
     public static WindowIcon? AppIcon { get; private set; }
 
@@ -173,7 +173,8 @@ public partial class App : Application
 
             _tray = new TrayIcon
             {
-                Icon = LoadIcon("avares://Subline/Assets/app.ico"),
+                // 托盘用无底色版：通知区域多为深色，带底色的方块会与任务栏糊在一起。
+                Icon = LoadIcon("avares://Subline/Assets/tray.ico"),
                 ToolTipText = localizer.Get("Tray.Tooltip"),
                 Menu = menu,
                 IsVisible = true
