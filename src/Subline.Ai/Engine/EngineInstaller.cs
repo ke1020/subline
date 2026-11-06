@@ -1,49 +1,53 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using Downloader;
+using Subline.Ai.Downloads;
 using Subline.Core;
 
 namespace Subline.Ai.Engine;
 
-public enum CrispAsrInstallStage
+public enum EngineInstallStage
 {
     Downloading,
     Extracting,
     Completed,
 }
 
-public sealed record CrispAsrInstallProgress(CrispAsrInstallStage Stage, long Received, long Total);
+public sealed record EngineInstallProgress(EngineInstallStage Stage, long Received, long Total);
 
 /// <summary>
-/// 把清单里的构建安装到 <c>tools/crispasr/&lt;rid&gt;/&lt;variant&gt;/</c>：
+/// 把清单里的构建安装到 <c>tools/&lt;engine&gt;/&lt;rid&gt;/&lt;variant&gt;/</c>：
 /// 下载（带进度与 sha256 校验）→ staging 解压 → 原子移动 → 补执行位。失败不留半成品。
 /// </summary>
-public sealed class CrispAsrInstaller
+public sealed class EngineInstaller
 {
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(200);
 
-    private readonly CrispAsrManifest _manifest;
+    private readonly EngineSpec _spec;
+    private readonly EngineManifest _manifest;
     private readonly NetworkOptions _network;
     private readonly string _baseDirectory;
 
-    public CrispAsrInstaller(CrispAsrManifest manifest, NetworkOptions network, string? baseDirectory = null)
+    public EngineInstaller(EngineSpec spec, EngineManifest manifest, NetworkOptions network,
+        string? baseDirectory = null)
     {
+        _spec = spec;
         _manifest = manifest;
         _network = network;
         _baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
     }
 
-    /// <summary>引擎安装根：老位置（安装目录）存在就沿用，否则落到用户数据目录（安装目录常常只读）。</summary>
-    public string ToolsRoot => AppPaths.ResolveWritableRoot(
-        Path.Combine(_baseDirectory, "tools", "crispasr"), "tools", "crispasr");
+    /// <summary>引擎安装根：与 <see cref="EngineLocator"/> 共用 <see cref="EngineSpec.ResolveToolsRoot"/>。</summary>
+    public string ToolsRoot => _spec.ResolveToolsRoot(_baseDirectory);
 
-    public string GetTargetDirectory(CrispAsrAsset asset)
-        => Path.Combine(ToolsRoot, CrispAsrPlatform.Rid, asset.Variant);
+    public string GetTargetDirectory(EngineAsset asset)
+        => Path.Combine(ToolsRoot, _spec.Rid, asset.Variant);
 
-    public bool IsInstalled(CrispAsrAsset asset)
-        => File.Exists(Path.Combine(GetTargetDirectory(asset), CrispAsrPlatform.ExecutableName));
+    public bool IsInstalled(EngineAsset asset)
+        => File.Exists(Path.Combine(GetTargetDirectory(asset), _spec.ExecutableName));
 
-    public async Task<CrispAsrRuntime> InstallAsync(CrispAsrAsset asset, IProgress<CrispAsrInstallProgress>? progress,
+    public async Task<EngineRuntime> InstallAsync(EngineAsset asset, IProgress<EngineInstallProgress>? progress,
         CancellationToken cancellationToken)
     {
         var downloads = Path.Combine(ToolsRoot, ".downloads");
@@ -63,67 +67,72 @@ public sealed class CrispAsrInstaller
         }
     }
 
-    public async Task DownloadAsync(CrispAsrAsset asset, string archivePath,
-        IProgress<CrispAsrInstallProgress>? progress, CancellationToken cancellationToken)
+    public async Task DownloadAsync(EngineAsset asset, string archivePath,
+        IProgress<EngineInstallProgress>? progress, CancellationToken cancellationToken)
     {
         var url = _manifest.ResolveUrl(asset)
                   ?? throw new InvalidOperationException("未配置引擎下载源，无法自动安装");
 
-        using var handler = ProxyFactory.CreateHandler(_network);
-        using var client = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        using var response = await client
-            .GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        response.EnsureSuccessStatusCode();
+        // 引擎包（几十 ~ 几百 MB）以前是单连接 80 KB 缓冲手写拷贝，跑不满带宽；
+        // 现在与模型下载共用分片并行 + 断点续传配置，只是校验放在下载完成后做。
+        var config = DownloadTuning.Create(asset.SizeBytes, _network);
+        using var service = new DownloadService(config);
 
-        var total = asset.SizeBytes > 0
-            ? asset.SizeBytes
-            : response.Content.Headers.ContentLength ?? 0;
-
-        var partial = archivePath + ".part";
-        var lastReport = Stopwatch.StartNew();
-        long received = 0;
-
-        using var hasher = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-
-        await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false))
-        await using (var target = new FileStream(partial, FileMode.Create, FileAccess.Write, FileShare.None,
-                         81920, useAsync: true))
+        Exception? failure = null;
+        service.DownloadFileCompleted += (_, args) =>
         {
-            var buffer = new byte[81920];
-            int read;
-            while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+            if (args.Error is not null)
             {
-                hasher.AppendData(buffer, 0, read);
-                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                received += read;
-
-                if (lastReport.Elapsed >= ProgressInterval)
-                {
-                    lastReport.Restart();
-                    progress?.Report(new CrispAsrInstallProgress(CrispAsrInstallStage.Downloading, received, total));
-                }
+                failure = args.Error;
             }
-        }
+        };
 
-        progress?.Report(new CrispAsrInstallProgress(CrispAsrInstallStage.Downloading, received, total));
+        var lastReport = Stopwatch.StartNew();
+        var total = asset.SizeBytes;
+        service.DownloadProgressChanged += (_, args) =>
+        {
+            if (lastReport.Elapsed < ProgressInterval)
+            {
+                return;
+            }
+
+            lastReport.Restart();
+            var expected = args.TotalBytesToReceive > 0 ? args.TotalBytesToReceive : total;
+            progress?.Report(new EngineInstallProgress(EngineInstallStage.Downloading,
+                args.ReceivedBytesSize, expected));
+        };
+
+        await service.DownloadFileTaskAsync(url, archivePath, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (failure is not null)
+        {
+            throw failure;
+        }
 
         if (!string.IsNullOrWhiteSpace(asset.Sha256))
         {
-            var actual = Convert.ToHexString(hasher.GetHashAndReset()).ToLowerInvariant();
+            string actual;
+            await using (var stream = File.OpenRead(archivePath))
+            {
+                actual = Convert.ToHexString(await SHA256.HashDataAsync(stream, cancellationToken)
+                    .ConfigureAwait(false)).ToLowerInvariant();
+            }
+
             if (!string.Equals(actual, asset.Sha256.Trim().ToLowerInvariant(), StringComparison.Ordinal))
             {
-                TryDeleteFile(partial);
+                TryDeleteFile(archivePath);
                 throw new InvalidDataException(
                     $"引擎包校验失败：期望 {asset.Sha256}，实际 {actual}");
             }
         }
 
-        File.Move(partial, archivePath, overwrite: true);
+        progress?.Report(new EngineInstallProgress(EngineInstallStage.Downloading,
+            asset.SizeBytes, asset.SizeBytes));
     }
 
-    public async Task<CrispAsrRuntime> InstallFromArchiveAsync(CrispAsrAsset asset, string archivePath,
-        IProgress<CrispAsrInstallProgress>? progress, CancellationToken cancellationToken)
+    public async Task<EngineRuntime> InstallFromArchiveAsync(EngineAsset asset, string archivePath,
+        IProgress<EngineInstallProgress>? progress, CancellationToken cancellationToken)
     {
         if (!File.Exists(archivePath))
         {
@@ -131,11 +140,10 @@ public sealed class CrispAsrInstaller
         }
 
         var staging = Path.Combine(ToolsRoot, ".downloads", "staging", Guid.NewGuid().ToString("N"));
-        var completed = false;
 
         try
         {
-            progress?.Report(new CrispAsrInstallProgress(CrispAsrInstallStage.Extracting, 0, 0));
+            progress?.Report(new EngineInstallProgress(EngineInstallStage.Extracting, 0, 0));
             Directory.CreateDirectory(staging);
             await ExtractAsync(asset, archivePath, staging, cancellationToken).ConfigureAwait(false);
 
@@ -148,29 +156,97 @@ public sealed class CrispAsrInstaller
 
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             Directory.Move(source, target);
-            completed = true;
 
-            var executable = Path.Combine(target, CrispAsrPlatform.ExecutableName);
-            if (!File.Exists(executable))
+            var executable = HoistExecutable(target);
+            if (executable is null)
             {
                 throw new InvalidDataException(
-                    $"引擎包内未找到 {CrispAsrPlatform.ExecutableName}：{target}");
+                    $"引擎包内未找到 {_spec.ExecutableName}：{target}");
             }
 
-            CrispAsrLocator.EnsureExecutable(executable);
-            progress?.Report(new CrispAsrInstallProgress(CrispAsrInstallStage.Completed, 0, 0));
+            EngineLocator.EnsureExecutable(executable);
+            progress?.Report(new EngineInstallProgress(EngineInstallStage.Completed, 0, 0));
 
-            return new CrispAsrRuntime(executable, target, asset.Variant, _manifest.Version, FromPath: false);
+            return new EngineRuntime(_spec, executable, target, asset.Variant, _manifest.Version, FromPath: false);
         }
         finally
         {
             // 成功后内容已移到目标目录，staging 只剩空壳；失败时整棵删掉。
             TryDeleteDirectory(staging);
-            _ = completed;
         }
     }
 
-    private static async Task ExtractAsync(CrispAsrAsset asset, string archivePath, string destination,
+    /// <summary>
+    /// 定位安装目录里的可执行文件。发布包结构不统一（crispasr 放在根目录，audio.cpp 可能多一层
+    /// <c>bin/</c>），找不到时把所在子目录的内容整体上提到根，保证「装好即可执行」。
+    /// </summary>
+    private string? HoistExecutable(string target)
+    {
+        var direct = Path.Combine(target, _spec.ExecutableName);
+        if (File.Exists(direct))
+        {
+            return direct;
+        }
+
+        string? found;
+        try
+        {
+            found = Directory
+                .EnumerateFiles(target, _spec.ExecutableName, SearchOption.AllDirectories)
+                .FirstOrDefault();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+
+        if (found is null)
+        {
+            return null;
+        }
+
+        var sourceDirectory = Path.GetDirectoryName(found);
+        if (string.IsNullOrEmpty(sourceDirectory) || PathsEqual(sourceDirectory, target))
+        {
+            return found;
+        }
+
+        try
+        {
+            foreach (var file in Directory.EnumerateFiles(sourceDirectory))
+            {
+                File.Move(file, Path.Combine(target, Path.GetFileName(file)), overwrite: true);
+            }
+
+            foreach (var directory in Directory.EnumerateDirectories(sourceDirectory))
+            {
+                var destination = Path.Combine(target, Path.GetFileName(directory));
+                if (Directory.Exists(destination))
+                {
+                    Directory.Delete(destination, recursive: true);
+                }
+
+                Directory.Move(directory, destination);
+            }
+
+            Directory.Delete(sourceDirectory);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // 上提失败也让后续「可执行文件是否位于根目录」的判定给出明确错误。
+        }
+
+        var hoisted = Path.Combine(target, _spec.ExecutableName);
+        return File.Exists(hoisted) ? hoisted : null;
+    }
+
+    private static bool PathsEqual(string left, string right)
+        => string.Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    private async Task ExtractAsync(EngineAsset asset, string archivePath, string destination,
         CancellationToken cancellationToken)
     {
         if (string.Equals(asset.Archive, "tar.gz", StringComparison.OrdinalIgnoreCase)
@@ -183,10 +259,10 @@ public sealed class CrispAsrInstaller
         ZipFile.ExtractToDirectory(archivePath, destination, overwriteFiles: true);
 
         // zip 不带 POSIX 权限位：统一补执行位（Windows 上为空操作）。
-        foreach (var file in Directory.EnumerateFiles(destination, CrispAsrPlatform.ExecutableName,
+        foreach (var file in Directory.EnumerateFiles(destination, _spec.ExecutableName,
                      SearchOption.AllDirectories))
         {
-            CrispAsrLocator.EnsureExecutable(file);
+            EngineLocator.EnsureExecutable(file);
         }
     }
 

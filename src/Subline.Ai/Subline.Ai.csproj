@@ -15,6 +15,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Models\models.json" />
     <EmbeddedResource Include="Engine\engines.crispasr.json" />
+    <EmbeddedResource Include="Engine\engines.audiocpp.json" />
   </ItemGroup>
 
   <ItemGroup>

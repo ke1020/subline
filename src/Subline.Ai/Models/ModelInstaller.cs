@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using Downloader;
+using Subline.Ai.Downloads;
 using Subline.Core;
 
 namespace Subline.Ai.Models;
@@ -348,7 +349,12 @@ public sealed class ModelInstaller : IModelInstaller
     {
         var errors = new List<string>();
 
-        foreach (var url in urls)
+        // 先探一次各源的头，按实际延迟排序：国内直连 HuggingFace 常常先卡几秒超时才落到镜像。
+        var ordered = await MirrorSelector
+            .OrderAsync(urls, _network, cancellationToken)
+            .ConfigureAwait(false);
+
+        foreach (var url in ordered)
         {
             try
             {
@@ -375,23 +381,9 @@ public sealed class ModelInstaller : IModelInstaller
     private async Task DownloadFromAsync(string url, long expectedSize, string archivePath,
         IProgress<ModelInstallProgress>? progress, CancellationToken cancellationToken)
     {
-        var config = new DownloadConfiguration
-        {
-            ChunkCount = 4,
-            ParallelDownload = true,
-            ParallelCount = 2,
-            MaxTryAgainOnFailure = 3,
-            EnableAutoResumeDownload = true,
-            DownloadFileExtension = PartialSuffix,
-            FileExistPolicy = FileExistPolicy.IgnoreDownload,
-            CheckDiskSizeBeforeDownload = true,
-            MaximumMemoryBufferBytes = 64L * 1024 * 1024,
-            RequestConfiguration = new RequestConfiguration
-            {
-                UserAgent = "Subline/1.0",
-                Proxy = ProxyFactory.Create(_network)
-            }
-        };
+        // 分片数 / 并发数按体积分档（1.6 GB 的模型 16 片 × 6 并发），块大小 1 MB，
+        // 见 DownloadTuning；之前固定 4 片 × 2 并发，单线程带宽跑不满。
+        var config = DownloadTuning.Create(expectedSize, _network);
 
         using var service = new DownloadService(config);
 

@@ -41,6 +41,10 @@
                                 Margin="0,0,8,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding ModeText}" />
                         </Border>
+                        <Border Classes="model-chip" IsVisible="{Binding ShowEngineChip}"
+                                Margin="0,0,8,0" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding EngineText}" />
+                        </Border>
                         <TextBlock Text="{Binding LanguagesText}" Margin="0,0,10,0"
                                    FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
                         <TextBlock Text="{Binding SizeText}" Margin="0,0,10,0"
@@ -90,6 +94,54 @@
                           VerticalScrollBarVisibility="Auto">
                 <Panel Margin="18,14,18,16">
                     <StackPanel Spacing="12" IsVisible="{Binding IsLocalTabActive}">
+                        <!-- 引擎缺失卡片：安装入口统一在这里，装好即消失（不再占用首选项） -->
+                        <ItemsControl ItemsSource="{Binding EngineCards}" IsVisible="{Binding HasMissingEngines}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:EngineInstallCardViewModel">
+                                    <Border Classes="card" Margin="0,0,0,8" Padding="12"
+                                            IsVisible="{Binding IsMissing}"
+                                            BorderBrush="{DynamicResource AmberBorderBrush}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                            <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,6,0,0"
+                                                     Fill="{DynamicResource AmberBrush}" />
+                                            <StackPanel Grid.Column="1" Spacing="5">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" />
+                                                    <Border Classes="model-chip" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding PurposeText}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding InfoText}" Classes="dim2" TextWrapping="Wrap"
+                                                           FontSize="{DynamicResource FontSizeCaption}" />
+                                                <ProgressBar IsVisible="{Binding ShowProgress}"
+                                                             Value="{Binding Progress}" Maximum="100" Height="3"
+                                                             Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <Button Classes="btn sm"
+                                                        Content="{DynamicResource L.Pref.Tts.Download}"
+                                                        Command="{Binding InstallCommand}"
+                                                        IsVisible="{Binding CanDownload}" />
+                                                <Button Classes="btn sm"
+                                                        Content="{DynamicResource L.Pref.Tts.OpenFolder}"
+                                                        Command="{Binding OpenFolderCommand}"
+                                                        IsVisible="{Binding ShowManual}" />
+                                                <Button Classes="btn sm"
+                                                        Content="{DynamicResource L.Pref.Tts.Rescan}"
+                                                        Command="{Binding RescanCommand}"
+                                                        IsVisible="{Binding ShowManual}" />
+                                                <Button Classes="btn sm"
+                                                        Content="{DynamicResource L.Pref.Tts.Cancel}"
+                                                        Command="{Binding CancelCommand}"
+                                                        IsVisible="{Binding IsBusy}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
                         <TextBlock Text="{Binding LocalHint}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                                    TextWrapping="Wrap" />
 

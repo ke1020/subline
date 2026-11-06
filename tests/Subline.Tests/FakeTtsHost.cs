@@ -61,7 +61,7 @@ internal sealed class FakeTtsHost : ICrispAsrTtsHost
 
     public Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
         string? referenceText, bool useGpu, IDebugTrace? trace, CancellationToken cancellationToken,
-        string? ffmpegPath = null)
+        string? ffmpegPath = null, string? language = null)
     {
         _session ??= new TtsSession("http://127.0.0.1:1", "fake-session");
         return Task.FromResult(_session);

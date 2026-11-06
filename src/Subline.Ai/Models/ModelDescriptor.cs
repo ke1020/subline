@@ -1,3 +1,5 @@
+using Subline.Ai.Engine;
+
 namespace Subline.Ai.Models;
 
 public enum ModelArchiveKind
@@ -49,8 +51,12 @@ public sealed record ModelDescriptor(
     IReadOnlyList<string>? RequiredFiles = null,
     IReadOnlyList<ModelFileRef>? ExtraFiles = null,
     string? Subdirectory = null,
-    string? Backend = null)
+    string? Backend = null,
+    string? Engine = null)
 {
+    /// <summary>运行该模型所需的引擎 id（<see cref="EngineSpecs"/>）；识别模型同样适用，默认 crispasr。</summary>
+    public string EngineId => EngineSpecs.Resolve(Engine).Id;
+
     public IReadOnlyList<string> RequiredFilePatterns => RequiredFiles ?? Array.Empty<string>();
 
     /// <summary>该模型需要落盘的全部文件（主文件在前，附加文件在后）。</summary>

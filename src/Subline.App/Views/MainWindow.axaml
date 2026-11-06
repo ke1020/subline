@@ -1939,18 +1939,7 @@
 
                                 <!-- ===== 引擎 ===== -->
                                 <StackPanel Spacing="10" IsVisible="{Binding IsEnginesTabActive}">
-                                    <!-- 引擎未安装 / 变体不适配提示（原本置顶在通用页，现收进引擎页） -->
-                                    <Border Classes="pref-card" IsVisible="{Binding ShowTtsEngineBanner}">
-                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                            <TextBlock Classes="pref-desc" Text="{Binding TtsEngineBannerText}"
-                                                       VerticalAlignment="Center" />
-                                            <!-- 有下载源→下载引擎；无下载源→打开目标目录（T9）。
-                                                 不绑 IsEnabled：无下载源时按钮仍需可点（打开目录），命令内部自己分流。 -->
-                                            <Button Grid.Column="1" Classes="btn sm"
-                                                    Content="{Binding TtsEngineBannerActionText}"
-                                                    Command="{Binding TtsEngineBannerActionCommand}" />
-                                        </Grid>
-                                    </Border>
+                                    <!-- 引擎安装已统一移到「模型管理 → 本地模型」顶部，这里只保留只读状态 -->
 
                                     <!-- 配音引擎 -->
                                     <Border Classes="pref-card">
@@ -1989,6 +1978,23 @@
                                                         </DataTemplate>
                                                     </ComboBox.ItemTemplate>
                                                 </ComboBox>
+                                            </StackPanel>
+
+                                            <!-- audio.cpp（Ming 系列）：显式指定配音语言 -->
+                                            <StackPanel Spacing="4" IsVisible="{Binding ShowTtsLanguage}">
+                                                <TextBlock Classes="pref-label"
+                                                           Text="{DynamicResource L.Pref.Tts.Language}" />
+                                                <ComboBox Classes="param" ItemsSource="{Binding TtsLanguageOptions}"
+                                                          SelectedItem="{Binding SelectedTtsLanguageOption, Mode=TwoWay}"
+                                                          AutomationProperties.Name="TtsLanguage">
+                                                    <ComboBox.ItemTemplate>
+                                                        <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                            <TextBlock Text="{Binding Display}" />
+                                                        </DataTemplate>
+                                                    </ComboBox.ItemTemplate>
+                                                </ComboBox>
+                                                <TextBlock Classes="pref-desc"
+                                                           Text="{DynamicResource L.Pref.Tts.LanguageNote}" />
                                             </StackPanel>
 
                                             <!-- CustomVoice：内置固定音色，不走参考音频/参考文本 -->
@@ -2262,28 +2268,8 @@
                                                Text="{Binding TtsServiceStatusText}"
                                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 </Grid>
-                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                    <Button Classes="btn sm"
-                                            Content="{DynamicResource L.Pref.Tts.Download}"
-                                            Command="{Binding InstallTtsEngineCommand}"
-                                            IsVisible="{Binding ShowTtsEngineDownload}"
-                                            IsEnabled="{Binding CanInstallTtsEngine}" />
-                                    <!-- T9：没有下载源时不置灰，给出「放到哪里 + 扫一次」的可操作路径 -->
-                                    <Button Classes="btn sm"
-                                            Content="{DynamicResource L.Pref.Tts.OpenFolder}"
-                                            Command="{Binding OpenTtsEngineFolderCommand}"
-                                            IsVisible="{Binding ShowTtsEngineManual}" />
-                                    <Button Classes="btn sm"
-                                            Content="{DynamicResource L.Pref.Tts.Rescan}"
-                                            Command="{Binding RescanTtsEngineCommand}"
-                                            IsVisible="{Binding ShowTtsEngineManual}" />
-                                    <Button Classes="btn sm"
-                                            Content="{DynamicResource L.Pref.Tts.Cancel}"
-                                            Command="{Binding CancelTtsEngineInstallCommand}"
-                                            IsVisible="{Binding IsTtsEngineInstallBusy}" />
-                                    <!-- 启动 / 停止已移到主窗口状态栏的配音服务状态旁（图标 + 提示），
-                                         这里只保留运行态与引擎安装相关的操作 -->
-                                </StackPanel>
+                                <!-- 启动 / 停止已移到主窗口状态栏的配音服务状态旁（图标 + 提示）；
+                                     引擎安装入口在「模型管理 → 本地模型」顶部，这里只剩运行态 -->
                             </StackPanel>
                             <TextBlock Classes="pref-desc" VerticalAlignment="Center"
                                        IsVisible="{Binding ShowsSettingsSavedText}"

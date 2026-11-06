@@ -4,19 +4,22 @@ using System.Text.RegularExpressions;
 
 namespace Subline.Ai.Engine;
 
-/// <summary>已定位到的 crispasr 运行环境。</summary>
-public sealed record CrispAsrRuntime(
+/// <summary>已定位到的引擎运行环境。</summary>
+public sealed record EngineRuntime(
+    EngineSpec Spec,
     string ExecutablePath,
     string Directory,
     string Variant,
     string? Version,
     bool FromPath)
 {
-    public string DisplayName => Version is null ? "crispasr" : $"crispasr {Version}";
+    public string EngineId => Spec.Id;
+
+    public string DisplayName => Version is null ? Spec.DisplayName : $"{Spec.DisplayName} {Version}";
 }
 
-/// <summary>同一 RID 下多个构建之间的优先顺序；由用户在识别设备里的选择决定。</summary>
-public enum CrispAsrVariantPreference
+/// <summary>同一 RID 下多个构建之间的优先顺序；由用户在设备选项里的选择决定。</summary>
+public enum EngineVariantPreference
 {
     /// <summary>交给硬件探测结果决定（集显机器上会选 CPU 构建）。</summary>
     Auto,
@@ -29,36 +32,50 @@ public enum CrispAsrVariantPreference
 }
 
 /// <summary>
-/// 按「首选项显式路径 → tools/crispasr/&lt;rid&gt;/&lt;variant&gt; → tools/crispasr/&lt;rid&gt; →
-/// tools/crispasr → PATH」定位 crispasr；POSIX 下顺带补齐执行位。
+/// 按「首选项显式路径 → tools/&lt;engine&gt;/&lt;rid&gt;/&lt;variant&gt; → tools/&lt;engine&gt;/&lt;rid&gt; →
+/// tools/&lt;engine&gt; → PATH」定位引擎；POSIX 下顺带补齐执行位。
 /// </summary>
-public sealed partial class CrispAsrLocator
+public sealed partial class EngineLocator
 {
+    private readonly EngineSpec _spec;
     private readonly string _baseDirectory;
+    private readonly string _toolsRoot;
+    private readonly IReadOnlyList<string> _searchRoots;
     private readonly ConcurrentDictionary<string, (long Length, long Ticks, string? Version)> _versionCache = new();
     private readonly TimeSpan _versionTimeout;
 
-    public CrispAsrLocator(string? baseDirectory = null, TimeSpan? versionTimeout = null)
+    public EngineLocator(EngineSpec spec, string? baseDirectory = null, TimeSpan? versionTimeout = null)
     {
+        _spec = spec;
         _baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
         _versionTimeout = versionTimeout ?? TimeSpan.FromSeconds(8);
+
+        // 安装写哪里、这里就查哪里；同时兼容老位置（安装目录 tools/<id>）。
+        _toolsRoot = spec.ResolveToolsRoot(_baseDirectory);
+        var legacy = Path.Combine(_baseDirectory, "tools", spec.ToolsDirectory);
+        _searchRoots = PathsEqual(_toolsRoot, legacy) ? [_toolsRoot] : [_toolsRoot, legacy];
     }
 
-    /// <summary>当前平台期望的 RID 目录名。</summary>
-    public static string Rid => CrispAsrPlatform.Rid;
+    public EngineSpec Spec => _spec;
 
-    /// <summary>快速定位（不探测版本），用于启动服务与配音任务。</summary>
+    /// <summary>实际用于安装与查找的引擎根目录（与 <see cref="EngineInstaller.ToolsRoot"/> 一致）。</summary>
+    public string ToolsRoot => _toolsRoot;
+
+    /// <summary>当前平台期望的 RID 目录名。</summary>
+    public static string Rid => EnginePlatform.Rid;
+
+    /// <summary>快速定位（不探测版本），用于启动服务与任务。</summary>
     /// <param name="managedOnly">
-    /// 只在 <c>tools/crispasr</c> 下查找：忽略显式路径与 PATH。配音引擎固定使用该目录中的构建。
+    /// 只在 <c>tools/&lt;engine&gt;</c> 下查找：忽略显式路径与 PATH。配音引擎固定使用该目录中的构建。
     /// </param>
-    public CrispAsrRuntime? Resolve(string? configuredPath,
-        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto,
+    public EngineRuntime? Resolve(string? configuredPath,
+        EngineVariantPreference preference = EngineVariantPreference.Auto,
         bool managedOnly = false)
         => ResolveCandidates(configuredPath, preference, managedOnly).FirstOrDefault();
 
     /// <summary>定位并解析版本号；探测失败不影响定位结果，只把 Version 置空。</summary>
-    public async Task<CrispAsrRuntime?> ResolveAsync(string? configuredPath, CancellationToken cancellationToken,
-        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto, bool managedOnly = false)
+    public async Task<EngineRuntime?> ResolveAsync(string? configuredPath, CancellationToken cancellationToken,
+        EngineVariantPreference preference = EngineVariantPreference.Auto, bool managedOnly = false)
     {
         var runtime = Resolve(configuredPath, preference, managedOnly);
         return runtime is null
@@ -66,14 +83,14 @@ public sealed partial class CrispAsrLocator
             : runtime with { Version = await GetVersionAsync(runtime.ExecutablePath, cancellationToken).ConfigureAwait(false) };
     }
 
-    /// <summary>目标位置：tools/crispasr/&lt;rid&gt;/&lt;variant&gt;/crispasr[.exe]。</summary>
+    /// <summary>目标位置：tools/&lt;engine&gt;/&lt;rid&gt;/&lt;variant&gt;/&lt;exe&gt;（与安装器落盘目录一致）。</summary>
     public string GetInstallDirectory(string variant)
-        => Path.Combine(_baseDirectory, "tools", "crispasr", CrispAsrPlatform.Rid, variant);
+        => Path.Combine(_toolsRoot, _spec.Rid, variant);
 
     /// <summary>按优先级返回所有候选（含候选但不可执行的路径不会出现）。</summary>
-    /// <param name="managedOnly">只在 <c>tools/crispasr</c> 下查找，忽略显式路径与 PATH。</param>
-    public IEnumerable<CrispAsrRuntime> ResolveCandidates(string? configuredPath,
-        CrispAsrVariantPreference preference = CrispAsrVariantPreference.Auto,
+    /// <param name="managedOnly">只在 <c>tools/&lt;engine&gt;</c> 下查找，忽略显式路径与 PATH。</param>
+    public IEnumerable<EngineRuntime> ResolveCandidates(string? configuredPath,
+        EngineVariantPreference preference = EngineVariantPreference.Auto,
         bool managedOnly = false)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -87,29 +104,31 @@ public sealed partial class CrispAsrLocator
             }
         }
 
-        var toolsRoot = Path.Combine(_baseDirectory, "tools", "crispasr");
-        var ridRoot = Path.Combine(toolsRoot, CrispAsrPlatform.Rid);
-
-        foreach (var variantDirectory in EnumerateVariantDirectories(ridRoot, preference))
+        foreach (var toolsRoot in _searchRoots)
         {
-            var candidate = Path.Combine(variantDirectory, CrispAsrPlatform.ExecutableName);
-            var runtime = Describe(candidate, fromPath: false);
-            if (runtime is not null && seen.Add(runtime.ExecutablePath))
+            var ridRoot = Path.Combine(toolsRoot, _spec.Rid);
+
+            foreach (var variantDirectory in EnumerateVariantDirectories(ridRoot, preference))
             {
-                yield return runtime;
+                var candidate = Path.Combine(variantDirectory, _spec.ExecutableName);
+                var runtime = Describe(candidate, fromPath: false);
+                if (runtime is not null && seen.Add(runtime.ExecutablePath))
+                {
+                    yield return runtime;
+                }
             }
-        }
 
-        var directRid = Describe(Path.Combine(ridRoot, CrispAsrPlatform.ExecutableName), fromPath: false);
-        if (directRid is not null && seen.Add(directRid.ExecutablePath))
-        {
-            yield return directRid;
-        }
+            var directRid = Describe(Path.Combine(ridRoot, _spec.ExecutableName), fromPath: false);
+            if (directRid is not null && seen.Add(directRid.ExecutablePath))
+            {
+                yield return directRid;
+            }
 
-        var directTools = Describe(Path.Combine(toolsRoot, CrispAsrPlatform.ExecutableName), fromPath: false);
-        if (directTools is not null && seen.Add(directTools.ExecutablePath))
-        {
-            yield return directTools;
+            var directTools = Describe(Path.Combine(toolsRoot, _spec.ExecutableName), fromPath: false);
+            if (directTools is not null && seen.Add(directTools.ExecutablePath))
+            {
+                yield return directTools;
+            }
         }
 
         if (managedOnly)
@@ -122,7 +141,7 @@ public sealed partial class CrispAsrLocator
             string candidate;
             try
             {
-                candidate = Path.Combine(searchDirectory, CrispAsrPlatform.ExecutableName);
+                candidate = Path.Combine(searchDirectory, _spec.ExecutableName);
             }
             catch (ArgumentException)
             {
@@ -162,7 +181,7 @@ public sealed partial class CrispAsrLocator
         }
     }
 
-    private CrispAsrRuntime? Describe(string path, bool fromPath)
+    private EngineRuntime? Describe(string path, bool fromPath)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
         {
@@ -176,7 +195,7 @@ public sealed partial class CrispAsrLocator
         }
 
         var directory = Path.GetDirectoryName(fullPath) ?? string.Empty;
-        return new CrispAsrRuntime(fullPath, directory, InferVariant(directory, fromPath), Version: null, fromPath);
+        return new EngineRuntime(_spec, fullPath, directory, InferVariant(directory, fromPath), Version: null, fromPath);
     }
 
     private string InferVariant(string directory, bool fromPath)
@@ -186,17 +205,17 @@ public sealed partial class CrispAsrLocator
             return "path";
         }
 
-        var toolsRoot = Path.Combine(_baseDirectory, "tools", "crispasr");
-        var ridRoot = Path.Combine(toolsRoot, CrispAsrPlatform.Rid);
-
-        if (PathsEqual(directory, ridRoot))
+        foreach (var toolsRoot in _searchRoots)
         {
-            return "default";
-        }
+            if (PathsEqual(directory, Path.Combine(toolsRoot, _spec.Rid)))
+            {
+                return "default";
+            }
 
-        if (PathsEqual(directory, toolsRoot))
-        {
-            return "tools";
+            if (PathsEqual(directory, toolsRoot))
+            {
+                return "tools";
+            }
         }
 
         return new DirectoryInfo(directory).Name;
@@ -208,7 +227,7 @@ public sealed partial class CrispAsrLocator
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
             OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
 
-    private IEnumerable<string> EnumerateVariantDirectories(string ridRoot, CrispAsrVariantPreference preference)
+    private IEnumerable<string> EnumerateVariantDirectories(string ridRoot, EngineVariantPreference preference)
     {
         string[] directories;
         try
@@ -225,9 +244,10 @@ public sealed partial class CrispAsrLocator
             yield break;
         }
 
-        // 已安装多个变体时排序：用户在识别设备里指定了 CPU/GPU 就按选择走，
-        // 未指定时按本机硬件能力（集显机器上同时装了 vulkan 与 cpu，应优先 cpu）。
-        var hardware = CrispAsrHardwareProbe.TryGetCached();
+        // 已安装多个变体时排序：用户指定了 CPU/GPU 就按选择走，
+        // 未指定时 crispasr 按本机硬件能力（集显机器上同时装了 vulkan 与 cpu，应优先 cpu），
+        // 其它引擎按各自发布包约定的变体顺序。
+        var hardware = _spec.Id == EngineSpecs.CrispAsrId ? CrispAsrHardwareProbe.TryGetCached() : null;
         foreach (var directory in directories
                      .OrderBy(path => SortKey(Path.GetFileName(path), hardware, preference))
                      .ThenBy(path => Path.GetFileName(path), StringComparer.OrdinalIgnoreCase))
@@ -236,26 +256,26 @@ public sealed partial class CrispAsrLocator
         }
     }
 
-    private static int SortKey(string variant, CrispAsrHardware? hardware, CrispAsrVariantPreference preference)
+    private int SortKey(string variant, CrispAsrHardware? hardware, EngineVariantPreference preference)
     {
-        if (preference == CrispAsrVariantPreference.Cpu)
+        if (preference == EngineVariantPreference.Cpu)
         {
-            return IsCpuVariant(variant) ? 0 : 10;
+            return _spec.IsCpuVariant(variant) ? 0 : 10;
         }
 
-        if (preference == CrispAsrVariantPreference.Gpu)
+        if (preference == EngineVariantPreference.Gpu)
         {
             var name = variant.ToLowerInvariant();
             return name.StartsWith("cuda", StringComparison.Ordinal) ? 0
                 : name is "hip" or "rocm" ? 1
                 : name.StartsWith("vulkan", StringComparison.Ordinal) ? 2
                 : name == "metal" ? 3
-                : IsCpuVariant(variant) ? 8
+                : _spec.IsCpuVariant(variant) ? 8
                 : 5;
         }
 
         return hardware is null
-            ? CrispAsrPlatform.VariantRank(variant)
+            ? _spec.VariantRank(variant)
             : CrispAsrHardwareProbe.ScoreVariant(variant, hardware);
     }
 

@@ -1,8 +1,11 @@
 using System.Collections.ObjectModel;
+using System.Diagnostics;
+
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Subline.Ai;
+using Subline.Ai.Engine;
 using Subline.Ai.Models;
 using Subline.Core;
 using Subline.Localization;
@@ -28,6 +31,8 @@ public sealed partial class ModelsViewModel : ObservableObject
     private readonly ILlmClient _llm;
     private readonly LlmOptions _llmOptions;
     private readonly IModelsDialogService _dialogs;
+    private readonly EngineCatalog _engines;
+    private readonly IShellService _shell;
     private readonly Action<string> _notify;
 
     private int _nextProviderIndex;
@@ -37,7 +42,8 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
         ILlmProfileStore profiles, ISecretStore secrets, IPromptLibraryStore promptLibrary,
-        ILlmClient llm, LlmOptions llmOptions, IModelsDialogService dialogs, Action<string> notify)
+        ILlmClient llm, LlmOptions llmOptions, IModelsDialogService dialogs,
+        EngineCatalog engines, IShellService shell, Action<string> notify)
     {
         _installer = installer;
         _localizer = localizer;
@@ -48,6 +54,8 @@ public sealed partial class ModelsViewModel : ObservableObject
         _llm = llm;
         _llmOptions = llmOptions;
         _dialogs = dialogs;
+        _engines = engines;
+        _shell = shell;
         _notify = notify;
 
         LocalModels = new ObservableCollection<LocalModelViewModel>(
@@ -61,6 +69,45 @@ public sealed partial class ModelsViewModel : ObservableObject
         ApiProviders = new ObservableCollection<ApiProviderViewModel>();
         ReloadApiProviders();
         LoadPrompts();
+
+        BuildEngineCards();
+        _ = RefreshEngineCardsAsync();
+    }
+
+    /// <summary>
+    /// 本地模型页顶部的引擎安装卡片：只在引擎缺失时显示，装好自动消失。
+    /// 引擎是模型的运行前提，放在这页比藏在首选项里更符合「下模型 → 下引擎 → 直接用」的顺序。
+    /// </summary>
+    public ObservableCollection<EngineInstallCardViewModel> EngineCards { get; } = new();
+
+    public bool HasMissingEngines => EngineCards.Any(card => card.IsMissing);
+
+    private void BuildEngineCards()
+    {
+        foreach (var spec in EngineSpecs.All)
+        {
+            var card = new EngineInstallCardViewModel(spec, _engines, _localizer, _shell, _notify);
+            card.PropertyChanged += (_, args) =>
+            {
+                if (args.PropertyName == nameof(EngineInstallCardViewModel.IsMissing))
+                {
+                    OnPropertyChanged(nameof(HasMissingEngines));
+                }
+            };
+
+            EngineCards.Add(card);
+        }
+    }
+
+    /// <summary>重新扫描本机引擎（切回本地模型页、手动放置二进制后点「重新检测」都会走这里）。</summary>
+    public async Task RefreshEngineCardsAsync(CancellationToken cancellationToken = default)
+    {
+        foreach (var card in EngineCards)
+        {
+            await card.RefreshAsync(cancellationToken).ConfigureAwait(true);
+        }
+
+        OnPropertyChanged(nameof(HasMissingEngines));
     }
 
     /// <summary>本地模型全量清单，顺序由 <see cref="SortLocalModels"/> 维护。</summary>
@@ -86,6 +133,15 @@ public sealed partial class ModelsViewModel : ObservableObject
     private ModelsTab _activeTab = ModelsTab.Local;
 
     public bool IsLocalTabActive => ActiveTab == ModelsTab.Local;
+
+    /// <summary>切回本地模型页时重扫引擎：用户可能在期间手动放了二进制。</summary>
+    partial void OnActiveTabChanged(ModelsTab value)
+    {
+        if (value == ModelsTab.Local)
+        {
+            _ = RefreshEngineCardsAsync();
+        }
+    }
 
     public bool IsApiTabActive => ActiveTab == ModelsTab.Api;
 
@@ -669,6 +725,11 @@ public sealed partial class LocalModelViewModel : ObservableObject
 
     private CancellationTokenSource? _downloadCts;
 
+    /// <summary>速度采样：用 400 ms 窗口内的字节差算瞬时速度，比底层回调自带的速率稳。</summary>
+    private readonly Stopwatch _speedWatch = new();
+    private TimeSpan _speedLastAt;
+    private long _speedLastBytes;
+
     public LocalModelViewModel(ModelDescriptor descriptor, IModelInstaller installer, Localizer localizer,
         IUiDispatcher dispatcher, Action<string> notify, Action onChanged)
     {
@@ -706,6 +767,12 @@ public sealed partial class LocalModelViewModel : ObservableObject
         ? "Models.Kind.Streaming"
         : "Models.Kind.Offline");
 
+    /// <summary>非 crispasr 的模型在卡片上标出所需引擎，避免用户下完模型才发现引擎没装。</summary>
+    public bool ShowEngineChip => !string.Equals(_descriptor.EngineId, EngineSpecs.CrispAsrId,
+        StringComparison.OrdinalIgnoreCase);
+
+    public string EngineText => EngineSpecs.Resolve(_descriptor.Engine).DisplayName;
+
     public string StatusText => State switch
     {
         LocalModelState.Installed => _localizer.Get("Models.State.Installed"),
@@ -736,8 +803,13 @@ public sealed partial class LocalModelViewModel : ObservableObject
 
     public string ProgressText => IsExtracting
         ? _localizer.Get("Models.Progress.Extracting")
-        : _localizer.Format("Models.Progress.Format", ModelsViewModel.FormatSize(ReceivedBytes),
-            ModelsViewModel.FormatSize(TotalBytes));
+        : BytesPerSecond > 0
+            ? _localizer.Format("Models.Progress.FormatSpeed",
+                ModelsViewModel.FormatSize(ReceivedBytes),
+                ModelsViewModel.FormatSize(TotalBytes),
+                ModelsViewModel.FormatSize((long)BytesPerSecond) + "/s")
+            : _localizer.Format("Models.Progress.Format", ModelsViewModel.FormatSize(ReceivedBytes),
+                ModelsViewModel.FormatSize(TotalBytes));
 
     public string PercentText => $"{(int)Math.Round(Progress)}%";
 
@@ -753,11 +825,20 @@ public sealed partial class LocalModelViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(PercentText))]
     private double _progress;
 
+    // 两个字节数都要显式通知 ProgressText：原先只标了 [ObservableProperty]，
+    // 「1.2 GB / 1.6 GB」这行文案停在开始时的「0 B / 0 B」，只有百分比在动。
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressText))]
     private long _receivedBytes;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressText))]
     private long _totalBytes;
+
+    /// <summary>最近一次采样得到的下载速度（字节/秒）；0 表示还没采到样本。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ProgressText))]
+    private double _bytesPerSecond;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ProgressText))]
@@ -791,6 +872,10 @@ public sealed partial class LocalModelViewModel : ObservableObject
         Progress = 0;
         ReceivedBytes = 0;
         TotalBytes = _descriptor.SizeBytes;
+        BytesPerSecond = 0;
+        _speedLastBytes = 0;
+        _speedLastAt = TimeSpan.Zero;
+        _speedWatch.Restart();
         State = LocalModelState.Downloading;
         _notify(_localizer.Format("Models.Toast.DownloadStarted", Name));
 
@@ -800,6 +885,7 @@ public sealed partial class LocalModelViewModel : ObservableObject
             TotalBytes = value.TotalBytes > 0 ? value.TotalBytes : _descriptor.SizeBytes;
             IsExtracting = value.Stage == ModelInstallStage.Extracting;
             Progress = IsExtracting ? 100 : value.Percent;
+            UpdateSpeed(value);
         }));
 
         try
@@ -826,6 +912,8 @@ public sealed partial class LocalModelViewModel : ObservableObject
             _downloadCts.Dispose();
             _downloadCts = null;
             IsExtracting = false;
+            BytesPerSecond = 0;
+            _speedWatch.Reset();
             RaiseStorageChanged();
         }
     }
@@ -870,6 +958,34 @@ public sealed partial class LocalModelViewModel : ObservableObject
         OnPropertyChanged(nameof(ProgressText));
         OnPropertyChanged(nameof(LanguagesText));
         OnPropertyChanged(nameof(Description));
+    }
+
+    /// <summary>按 400 ms 采样窗口更新速度；解压阶段不采（字节数不再前进）。</summary>
+    private void UpdateSpeed(ModelInstallProgress value)
+    {
+        if (value.Stage != ModelInstallStage.Downloading)
+        {
+            return;
+        }
+
+        var at = _speedWatch.Elapsed;
+        if (_speedLastAt == TimeSpan.Zero)
+        {
+            _speedLastAt = at;
+            _speedLastBytes = value.ReceivedBytes;
+            return;
+        }
+
+        var elapsed = at - _speedLastAt;
+        if (elapsed < TimeSpan.FromMilliseconds(400))
+        {
+            return;
+        }
+
+        var delta = value.ReceivedBytes - _speedLastBytes;
+        BytesPerSecond = delta > 0 ? delta / elapsed.TotalSeconds : 0;
+        _speedLastBytes = value.ReceivedBytes;
+        _speedLastAt = at;
     }
 
     private void RaiseStorageChanged() => _onChanged();

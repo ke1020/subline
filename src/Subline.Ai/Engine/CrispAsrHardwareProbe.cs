@@ -69,7 +69,7 @@ public static class CrispAsrHardwareProbe
     }
 
     /// <summary>按硬件能力给候选构建排序；同分时保持清单顺序。</summary>
-    public static IReadOnlyList<CrispAsrAsset> Rank(IEnumerable<CrispAsrAsset> assets, CrispAsrHardware hardware)
+    public static IReadOnlyList<EngineAsset> Rank(IEnumerable<EngineAsset> assets, CrispAsrHardware hardware)
         => assets
             .Select((asset, index) => (asset, index, score: ScoreVariant(asset.Variant, hardware)))
             .OrderBy(item => item.score)

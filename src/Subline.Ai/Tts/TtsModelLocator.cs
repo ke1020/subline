@@ -1,3 +1,4 @@
+using Subline.Ai.Engine;
 using Subline.Ai.Models;
 
 namespace Subline.Ai.Tts;
@@ -38,6 +39,17 @@ public static class TtsModelLocator
 
     /// <summary>未配置音色时使用的内置音色。</summary>
     public const string DefaultSpeaker = "ryan";
+
+    /// <summary>
+    /// 参考音色是否可选：audio.cpp 的 <c>tts</c> 任务没有参考音频也能用默认音色合成，
+    /// 因此 UI 不该把它当成必填项。crispasr 的克隆模型仍然必填。
+    /// </summary>
+    public static bool UsesOptionalReferenceVoice(string? engine)
+        => string.Equals(EngineSpecs.Resolve(engine).Id, EngineSpecs.AudioCppId, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>该引擎是否支持显式语言选项（audio.cpp 的 Ming 系列按语言切换前端处理）。</summary>
+    public static bool SupportsLanguageOption(string? engine)
+        => string.Equals(EngineSpecs.Resolve(engine).Id, EngineSpecs.AudioCppId, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>列出清单里已安装的配音模型；未安装的条目不出现在配音下拉中。</summary>
     public static IReadOnlyList<TtsModelInfo> ScanInstalled(IModelInstaller installer)
@@ -111,7 +123,8 @@ public static class TtsModelLocator
             ? InferBackend(descriptor.FileName, codecPath is not null)
             : descriptor.Backend.Trim();
 
-        return new TtsModelInfo(descriptor.Id, descriptor.Name, backend, directory, mainPath, codecPath);
+        return new TtsModelInfo(descriptor.Id, descriptor.Name, backend, directory, mainPath, codecPath,
+            descriptor.EngineId);
     }
 
     private static bool IsCodecFile(string fileName)

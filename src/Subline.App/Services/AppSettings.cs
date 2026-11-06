@@ -34,6 +34,12 @@ public sealed class AppSettings
     /// <summary>配音引擎推理设备：<c>cpu</c> 或 <c>gpu</c>（默认，交给引擎选择 GPU 设备）。</summary>
     public string? TtsDevice { get; set; }
 
+    /// <summary>
+    /// 配音语言（<c>zh</c> / <c>en</c> / <c>ja</c> …）；留空表示由引擎按文本自行判断。
+    /// 目前只有 audio.cpp 的 Ming 系列模型使用，crispasr 忽略。
+    /// </summary>
+    public string? TtsLanguage { get; set; }
+
     /// <summary>全局输出目录根；留空表示应用根目录下的 <c>output</c>。</summary>
     public string? OutputDirectory { get; set; }
 

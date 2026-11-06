@@ -4,12 +4,14 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Subline.Ai.Engine;
 using Subline.Core.Diagnostics;
 
 namespace Subline.Ai.Tts;
 
-/// <summary>一个已就绪的 crispasr TTS server 会话。</summary>
-public sealed record TtsSession(string BaseUrl, string Key);
+/// <summary>一个已就绪的 TTS server 会话。</summary>
+/// <param name="Engine">提供该会话的引擎 id；合成时据此把请求路由到对应宿主。</param>
+public sealed record TtsSession(string BaseUrl, string Key, string Engine = EngineSpecs.CrispAsrId);
 
 /// <summary>常驻 TTS 服务的运行状态快照，供 UI 展示。</summary>
 public sealed record TtsServiceStatus(
@@ -23,7 +25,9 @@ public sealed record TtsServiceStatus(
     DateTimeOffset StartedAt,
     bool UseGpu = true,
     bool Crashed = false,
-    int? ExitCode = null)
+    int? ExitCode = null,
+    string? Engine = null,
+    string? Language = null)
 {
     public static TtsServiceStatus Stopped { get; } =
         new(false, null, null, null, null, null, null, DateTimeOffset.MinValue);
@@ -40,10 +44,11 @@ public interface ICrispAsrTtsHost : IDisposable
     /// <paramref name="referenceText"/> 仅 qwen3-tts 这类需要音色克隆文本的后端使用。
     /// <paramref name="useGpu"/> 为 false 时加 <c>--no-gpu</c> 强制走 CPU。
     /// <paramref name="ffmpegPath"/> 用于把参考音频转成引擎要求的 24 kHz，缺失且音频不匹配时报错。
+    /// <paramref name="language"/> 仅 audio.cpp 这类需要显式语言选项的引擎使用；crispasr 忽略。
     /// </summary>
     Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
         string? referenceText, bool useGpu, IDebugTrace? trace, CancellationToken cancellationToken,
-        string? ffmpegPath = null);
+        string? ffmpegPath = null, string? language = null);
 
     Task SynthesizeAsync(TtsSession session, string text, string outputPath, IDebugTrace? trace,
         CancellationToken cancellationToken);
@@ -109,7 +114,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
 
     public async Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
         string? referenceText, bool useGpu, IDebugTrace? trace, CancellationToken cancellationToken,
-        string? ffmpegPath = null)
+        string? ffmpegPath = null, string? language = null)
     {
         if (string.IsNullOrWhiteSpace(executablePath) || !File.Exists(executablePath))
         {
@@ -274,12 +279,13 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
             trace?.Write($"server 就绪：{baseUrl}（{stopwatch.Elapsed.TotalSeconds:0.0}s）");
 
             _process = process;
-            _session = new TtsSession(baseUrl, key);
+            _session = new TtsSession(baseUrl, key, EngineSpecs.CrispAsrId);
             process.Exited += (_, _) => HandleProcessExit(process);
             WritePidFile(process.Id, executablePath);
             SetStatus(new TtsServiceStatus(true, baseUrl, model.DisplayName,
                 Path.GetFileName(model.ModelPath), model.ModelPath, voicePath,
-                needsReferenceText ? refText : null, DateTimeOffset.Now, useGpu));
+                needsReferenceText ? refText : null, DateTimeOffset.Now, useGpu,
+                Engine: EngineSpecs.CrispAsrId));
             return _session;
         }
         finally

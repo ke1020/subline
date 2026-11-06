@@ -383,6 +383,30 @@
         "https://huggingface.co/cstr/voxcpm2-GGUF/resolve/main/voxcpm2-q8_0.gguf?download=true",
         "https://hf-mirror.com/cstr/voxcpm2-GGUF/resolve/main/voxcpm2-q8_0.gguf?download=true"
       ]
+    },
+    {
+      "id": "ming-3.0-tts-0.5b-q8_0",
+      "name": "Ming 3.0 TTS 0.5B Q8_0",
+      "kind": "tts",
+      "engine": "audiocpp",
+      "backend": "ming3_tts",
+      "subdirectory": "tts",
+      "priority": "P1",
+      "languages": ["zh", "en", "ja", "ko", "de", "fr", "es"],
+      "isStreaming": false,
+      "quantization": "q8_0",
+      "sizeBytes": 1742280896,
+      "fileName": "ming-3.0-tts-0.5b-q8_0.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "Ming 3.0 TTS 0.5B Q8_0：单个 GGUF 内含 Qwen 主干、flow-matching 头、音频 VAE、CAMPPlus 说话人编码器与 tokenizer，不需要额外 codec。中英日韩德法西七语、44.1 kHz mono，支持默认音色、参考音频零样本克隆与自然语言音色设计。需搭配 audio.cpp 引擎（应用内下载）；Q8_0 是上游推荐档位，体积约为 BF16 的 58%。",
+        "en": "Ming 3.0 TTS 0.5B Q8_0: one GGUF carries the Qwen backbone, flow-matching head, audio VAE, CAMPPlus speaker encoder and tokenizer, so no separate codec is needed. Seven languages (zh/en/ja/ko/de/fr/es) at 44.1 kHz mono, with a default voice, zero-shot cloning from a reference clip, and natural-language voice design. Requires the audio.cpp engine (in-app download); Q8_0 is the upstream recommendation at about 58% of BF16.",
+        "ja": "Ming 3.0 TTS 0.5B Q8_0。Qwen バックボーン、flow-matching ヘッド、音声 VAE、CAMPPlus 話者エンコーダ、tokenizer を 1 つの GGUF に収録し、追加 codec は不要です。中英日韓独仏西の 7 言語、44.1 kHz モノラル。既定音色、参照音声によるゼロショットクローン、自然言語による音色デザインに対応します。audio.cpp エンジン（アプリ内でダウンロード）が必要で、Q8_0 は上流推奨の量子化（BF16 の約 58%）。"
+      },
+      "downloadUrls": [
+        "https://hf-mirror.com/audio-cpp/Ming-3.0-TTS-0.5B-GGUF/resolve/main/ming-3.0-tts-0.5b-q8_0.gguf?download=true",
+        "https://huggingface.co/audio-cpp/Ming-3.0-TTS-0.5B-GGUF/resolve/main/ming-3.0-tts-0.5b-q8_0.gguf?download=true"
+      ]
     }
   ]
 }

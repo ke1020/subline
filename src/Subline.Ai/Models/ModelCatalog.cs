@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json;
+using Subline.Ai.Engine;
 
 namespace Subline.Ai.Models;
 
@@ -127,10 +128,25 @@ public static class ModelCatalog
                 requiredFiles,
                 extraFiles,
                 string.IsNullOrWhiteSpace(entry.Subdirectory) ? null : entry.Subdirectory.Trim(),
-                string.IsNullOrWhiteSpace(entry.Backend) ? null : entry.Backend.Trim()));
+                string.IsNullOrWhiteSpace(entry.Backend) ? null : entry.Backend.Trim(),
+                NormalizeEngine(entry.Engine, entry.Id)));
         }
 
         return models;
+    }
+
+    /// <summary>校验 engine 字段；写了但应用不认识时直接报错，避免模型装好了却没人能跑。</summary>
+    private static string NormalizeEngine(string? engine, string id)
+    {
+        if (string.IsNullOrWhiteSpace(engine))
+        {
+            return EngineSpecs.CrispAsrId;
+        }
+
+        var spec = EngineSpecs.Find(engine)
+            ?? throw new InvalidOperationException($"模型 {id} 的 engine 未知：{engine}");
+
+        return spec.Id;
     }
 
     private sealed class ModelFile
@@ -163,8 +179,11 @@ public static class ModelCatalog
         /// <summary>相对模型根目录的下载子目录；为空表示直接放在根目录下的 <c>&lt;id&gt;/</c>。</summary>
         public string? Subdirectory { get; set; }
 
-        /// <summary>引擎后端 id；配音模型用它决定 <c>--backend</c>，识别模型不需要。</summary>
+        /// <summary>引擎后端 id；配音模型用它决定 <c>--backend</c> / <c>--family</c>，识别模型不需要。</summary>
         public string? Backend { get; set; }
+
+        /// <summary>运行该模型需要的引擎 id；省略时按 crispasr。</summary>
+        public string? Engine { get; set; }
 
         public List<string> RequiredFiles { get; set; } = new();
 

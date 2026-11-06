@@ -53,9 +53,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly ISubtitleCorrectionService _subtitleCorrection;
     private readonly ITtsService _tts;
     private readonly ICrispAsrTtsHost _ttsHost;
-    private readonly CrispAsrLocator _crispAsr = new();
-    private readonly CrispAsrManifest _crispAsrManifest;
-    private readonly CrispAsrInstaller _crispAsrInstaller;
+    private readonly EngineCatalog _engines;
+    /// <summary>crispasr 的定位器：识别链路与「用 crispasr 的配音模型」共用。</summary>
+    private readonly EngineLocator _crispAsr;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
     private readonly ILlmClient _llmClient;
@@ -98,14 +98,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _syncingTtsModel;
     private bool _syncingTtsDevice;
     private bool _syncingTtsSpeaker;
+    private bool _syncingTtsLanguage;
     private bool _syncingAsrDevice;
     private IReadOnlyList<CrispAsrDeviceInfo>? _asrDevices;
     private bool _ttsServiceBusy;
-    private bool _ttsEngineInstallBusy;
-    private CrispAsrAsset? _ttsInstallCandidate;
-    private CancellationTokenSource? _ttsInstallCts;
-    private CrispAsrRuntime? _ttsActiveRuntime;
-    private bool _ttsEngineInstalled;
+    private EngineRuntime? _ttsActiveRuntime;
+    /// <summary>当前配音模型所属的引擎；切模型时重算，决定下载哪个引擎、用哪套参数。</summary>
+    private EngineSpec _ttsEngineSpec = EngineSpecs.CrispAsr;
     private bool _disposed;
 
     [ObservableProperty]
@@ -303,7 +302,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
         ISubtitleCorrectionService subtitleCorrection, ITtsService ttsService, ICrispAsrTtsHost ttsHost,
-        CrispAsrManifest crispAsrManifest, CrispAsrInstaller crispAsrInstaller,
+        EngineCatalog engines,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
@@ -331,8 +330,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _subtitleCorrection = subtitleCorrection;
         _tts = ttsService;
         _ttsHost = ttsHost;
-        _crispAsrManifest = crispAsrManifest;
-        _crispAsrInstaller = crispAsrInstaller;
+        _engines = engines;
+        _crispAsr = engines.Locator(EngineSpecs.CrispAsr);
         _punctuationOptions = punctuationOptions;
         _punctuationRestorer = punctuationRestorer;
         _llmClient = llmClient;
@@ -394,7 +393,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Localize, SelectPreferencesTab));
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
-            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions, modelsDialogs, ShowToast);
+            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions, modelsDialogs,
+            _engines, _shell, ShowToast);
 
         // 模型页的三个侧栏入口要跟随标签页高亮。
         Models.PropertyChanged += OnModelsPropertyChanged;
@@ -408,6 +408,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncTtsModelOptions();
         SyncTtsDeviceOptions();
         SyncTtsSpeakerOptions();
+        SyncTtsLanguageOptions();
         SyncAsrDeviceOptions();
         BuildSubtitleStyleOptions();
         ApplySubtitleStyle(_settings.Current.SubtitleStyle ?? new SubtitleStyle());
@@ -2375,40 +2376,39 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private TtsInferenceDevice TtsDevice => TtsInferenceDevice.FromSetting(_settings.Current.TtsDevice);
 
     /// <summary>按设备设置挑选构建：CPU 优先 cpu 构建，GPU 优先 cuda/rocm/vulkan/metal 构建。</summary>
-    private CrispAsrVariantPreference TtsVariantPreference => TtsDevice.UseGpu
-        ? CrispAsrVariantPreference.Gpu
-        : CrispAsrVariantPreference.Cpu;
+    private EngineVariantPreference TtsVariantPreference => TtsDevice.UseGpu
+        ? EngineVariantPreference.Gpu
+        : EngineVariantPreference.Cpu;
 
-    /// <summary>刷新首选项里的引擎信息（版本 · 变体 · 目录），未安装时给出可下载的候选。</summary>
+    /// <summary>
+    /// 刷新首选项里的引擎信息（版本 · 变体 · 目录）。安装入口统一在「模型管理 → 本地模型」顶部，
+    /// 这里只做只读展示；未安装时指向那一页，不再提供按钮。
+    /// </summary>
     private async Task RefreshTtsEngineInfoAsync(CancellationToken cancellationToken)
     {
         try
         {
-            var runtime = await _crispAsr
+            var spec = ResolveTtsEngineSpec();
+            var runtime = await _engines.Locator(spec)
                 .ResolveAsync(null, cancellationToken, TtsVariantPreference, managedOnly: true)
                 .ConfigureAwait(true);
 
-            _ttsInstallCandidate = await ResolveInstallCandidateAsync(cancellationToken).ConfigureAwait(true);
-            _ttsEngineInstalled = runtime is not null;
-
             if (runtime is not null)
             {
-                var version = runtime.Version ?? Localize("Pref.Tts.EngineUnknownVersion");
-                TtsEngineInfoText = TtsDevice.UseGpu && CrispAsrLocator.IsCpuVariant(runtime.Variant)
+                var version = runtime.Version is null
+                    ? $"{spec.DisplayName} · {Localize("Pref.Tts.EngineUnknownVersion")}"
+                    : $"{spec.DisplayName} {runtime.Version}";
+                TtsEngineInfoText = TtsDevice.UseGpu && spec.IsCpuVariant(runtime.Variant)
                     ? Localize("Pref.Tts.EngineCpuFallback", version, runtime.Variant, runtime.Directory)
                     : Localize("Pref.Tts.EngineInfo", version, runtime.Variant, runtime.Directory);
-                NotifyTtsEngineState();
                 return;
             }
 
-            TtsEngineInfoText = _ttsInstallCandidate is null
-                ? Localize("Pref.Tts.EngineMissing")
-                : _crispAsrManifest.CanDownload
-                    ? Localize("Pref.Tts.EngineDownloadable", _ttsInstallCandidate.SizeBytes > 0
-                        ? FormatSize(_ttsInstallCandidate.SizeBytes)
-                        : _ttsInstallCandidate.Variant)
-                    : Localize("Pref.Tts.EngineNoSource", TtsEngineInstallDirectory);
-            NotifyTtsEngineState();
+            var manifest = _engines.Manifest(spec);
+            TtsEngineInfoText = manifest.CanDownload && manifest.ForCurrentPlatform().Count > 0
+                ? Localize("Pref.Tts.EngineMissingGoModels", spec.DisplayName)
+                : Localize("Pref.Tts.EngineNoSource", _engines.Locator(spec)
+                    .GetInstallDirectory(spec.VariantPreference.FirstOrDefault() ?? "cpu"));
         }
         catch (OperationCanceledException)
         {
@@ -2417,220 +2417,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             // 引擎探测失败不影响首选项其余部分；界面保留上一次的信息。
         }
-    }
-
-    /// <summary>
-    /// 按当前平台、设备设置（CPU / GPU）与硬件能力，从清单里挑一个可下载的构建。
-    /// 设备由用户手动选择，因此只在该类构建里挑；该类缺失时退回全部构建，避免无入口。
-    /// </summary>
-    private async Task<CrispAsrAsset?> ResolveInstallCandidateAsync(CancellationToken cancellationToken)
-    {
-        var assets = _crispAsrManifest.ForCurrentPlatform();
-        if (assets.Count == 0)
-        {
-            return null;
-        }
-
-        // 同类构建缺失时（如 macOS 只有 arm64 / x86_64）退回全部，避免出现「没有下载入口」。
-        IReadOnlyList<CrispAsrAsset> pool = assets;
-        if (TtsDevice.UseGpu)
-        {
-            var gpu = assets.Where(asset => CrispAsrLocator.IsGpuVariant(asset.Variant)).ToList();
-            if (gpu.Count > 0)
-            {
-                pool = gpu;
-            }
-        }
-        else
-        {
-            // CPU 优先精确的 cpu 构建；cpu-legacy 只在没有 cpu 时使用。
-            var cpu = assets
-                .Where(asset => string.Equals(asset.Variant, "cpu", StringComparison.OrdinalIgnoreCase))
-                .ToList();
-            if (cpu.Count == 0)
-            {
-                cpu = assets.Where(asset => CrispAsrLocator.IsCpuVariant(asset.Variant)).ToList();
-            }
-
-            if (cpu.Count > 0)
-            {
-                pool = cpu;
-            }
-        }
-
-        var hardware = await CrispAsrHardwareProbe.DetectAsync(cancellationToken).ConfigureAwait(true);
-        return CrispAsrHardwareProbe.Rank(pool, hardware).FirstOrDefault();
-    }
-
-    /// <summary>
-    /// 当前平台在清单里有可下载的构建（控制「下载引擎」按钮是否出现）。
-    /// 只查清单、不等硬件探测：探测要跑 nvidia-smi / vulkaninfo（最长 4 秒），
-    /// 若把它算进可见性，首选项打开时按钮会先消失一段时间，看起来像「没有下载入口」。
-    /// </summary>
-    public bool HasTtsEngineDownload
-        => _crispAsrManifest.CanDownload && _crispAsrManifest.ForCurrentPlatform().Count > 0;
-
-    /// <summary>推荐变体已选出且没有正在进行的安装时才允许点击。</summary>
-    public bool CanInstallTtsEngine
-        => HasTtsEngineDownload && _ttsInstallCandidate is not null && !_ttsEngineInstallBusy;
-
-    /// <summary>
-    /// 引擎未安装且当前没有安装任务在跑。
-    /// 这里刻意不再要求「有可下载的构建」：没有下载源时用户更需要「放到哪里、放完怎么继续」的指引，
-    /// 而不是一个说不清原因的置灰按钮。
-    /// </summary>
-    public bool IsTtsEngineMissing
-        => !_ttsEngineInstalled && !_ttsEngineInstallBusy;
-
-    /// <summary>顶部提示条是否需要显示（引擎未安装）。</summary>
-    public bool ShowTtsEngineBanner => IsTtsEngineMissing;
-
-    /// <summary>底部状态行显示「下载引擎」：只在确实有下载源时出现，避免点了没反应。</summary>
-    public bool ShowTtsEngineDownload => IsTtsEngineMissing && HasTtsEngineDownload;
-
-    /// <summary>无下载源时的手动放置入口（打开目录 + 重新检测）。</summary>
-    public bool ShowTtsEngineManual => IsTtsEngineMissing && !HasTtsEngineDownload;
-
-    /// <summary>
-    /// 引擎应落盘的目录（<c>tools/crispasr/&lt;rid&gt;/&lt;variant&gt;/</c>）。
-    /// 路径是固定的，这里只用于提示文案与「打开目录」；没有安装清单时按设备设置猜一个变体目录。
-    /// </summary>
-    public string TtsEngineInstallDirectory
-        => _crispAsr.GetInstallDirectory(_ttsInstallCandidate?.Variant
-            ?? (TtsDevice.UseGpu ? "cuda" : "cpu"));
-
-    public string TtsEngineBannerText => HasTtsEngineDownload
-        ? Localize("Pref.Tts.EngineBanner")
-        : Localize("Pref.Tts.EngineBannerManual", TtsEngineInstallDirectory);
-
-    public string TtsEngineBannerActionText => HasTtsEngineDownload
-        ? Localize("Pref.Tts.Download")
-        : Localize("Pref.Tts.OpenFolder");
-
-    public bool IsTtsEngineInstallBusy => _ttsEngineInstallBusy;
-
-    /// <summary>提示条右侧按钮：有下载源时下载，否则打开目标目录，用户拖入二进制后再「重新检测」。</summary>
-    [RelayCommand]
-    private async Task TtsEngineBannerActionAsync(CancellationToken cancellationToken)
-    {
-        if (ShowTtsEngineDownload)
-        {
-            await InstallTtsEngineAsync(cancellationToken).ConfigureAwait(true);
-            return;
-        }
-
-        OpenTtsEngineFolder();
-    }
-
-    /// <summary>打开引擎落盘目录（不存在先创建），省去用户自己拼 rid / 变体路径。</summary>
-    [RelayCommand]
-    private void OpenTtsEngineFolder()
-    {
-        var path = TtsEngineInstallDirectory;
-        try
-        {
-            Directory.CreateDirectory(path);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            // 建目录失败也让后面的打开动作给出统一提示，不在这里单独报错。
-        }
-
-        if (!_shell.OpenFolder(path))
-        {
-            ShowToast(Localize("Toast.OpenFolderFailed", path));
-        }
-    }
-
-    /// <summary>手动放置二进制后重新扫描，不必重启应用。</summary>
-    [RelayCommand]
-    private async Task RescanTtsEngineAsync(CancellationToken cancellationToken)
-    {
-        await RefreshTtsEngineInfoAsync(cancellationToken).ConfigureAwait(true);
-        ShowToast(_ttsEngineInstalled
-            ? TtsEngineInfoText
-            : Localize("Toast.TtsEngineStillMissing", TtsEngineInstallDirectory));
-    }
-
-    [RelayCommand]
-    private void CancelTtsEngineInstall() => _ttsInstallCts?.Cancel();
-
-    /// <summary>下载并安装当前平台推荐的引擎构建，落盘到 tools/crispasr/&lt;rid&gt;/&lt;variant&gt;/。</summary>
-    [RelayCommand]
-    private async Task InstallTtsEngineAsync(CancellationToken cancellationToken)
-    {
-        if (_ttsEngineInstallBusy)
-        {
-            return;
-        }
-
-        var asset = _ttsInstallCandidate
-                    ?? await ResolveInstallCandidateAsync(cancellationToken).ConfigureAwait(true);
-        if (asset is null)
-        {
-            ShowToast(Localize("Pref.Tts.EngineMissing"));
-            return;
-        }
-
-        if (!_crispAsrManifest.CanDownload)
-        {
-            ShowToast(Localize("Toast.TtsEngineNoSource"));
-            return;
-        }
-
-        _ttsEngineInstallBusy = true;
-        NotifyTtsEngineState();
-
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _ttsInstallCts = linked;
-
-        var progress = new Progress<CrispAsrInstallProgress>(value =>
-        {
-            TtsEngineInfoText = value.Stage switch
-            {
-                CrispAsrInstallStage.Downloading => Localize("Pref.Tts.EngineDownloading",
-                    value.Total > 0 ? value.Received * 100d / value.Total : 0d),
-                CrispAsrInstallStage.Extracting => Localize("Pref.Tts.EngineExtracting"),
-                _ => TtsEngineInfoText,
-            };
-        });
-
-        try
-        {
-            var runtime = await _crispAsrInstaller
-                .InstallAsync(asset, progress, linked.Token)
-                .ConfigureAwait(true);
-            ShowToast(Localize("Toast.TtsEngineInstalled", $"{runtime.DisplayName} · {runtime.Variant}"));
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            ShowToast(Localize("Toast.TtsEngineDownloadFailed", ex.Message));
-        }
-        finally
-        {
-            _ttsInstallCts = null;
-            _ttsEngineInstallBusy = false;
-            await RefreshTtsEngineInfoAsync(CancellationToken.None).ConfigureAwait(true);
-            await RefreshAsrDevicesAsync(CancellationToken.None).ConfigureAwait(true);
-        }
-    }
-
-    private void NotifyTtsEngineState()
-    {
-        OnPropertyChanged(nameof(HasTtsEngineDownload));
-        OnPropertyChanged(nameof(CanInstallTtsEngine));
-        OnPropertyChanged(nameof(IsTtsEngineInstallBusy));
-        OnPropertyChanged(nameof(IsTtsEngineMissing));
-        OnPropertyChanged(nameof(ShowTtsEngineBanner));
-        OnPropertyChanged(nameof(ShowTtsEngineDownload));
-        OnPropertyChanged(nameof(ShowTtsEngineManual));
-        OnPropertyChanged(nameof(TtsEngineInstallDirectory));
-        OnPropertyChanged(nameof(TtsEngineBannerText));
-        OnPropertyChanged(nameof(TtsEngineBannerActionText));
-        NotifyTtsService();
     }
 
     [RelayCommand]
@@ -3474,8 +3260,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 return false;
             }
 
+            // audio.cpp 的默认音色任务不需要参考音频；crispasr 的克隆模型仍然必填。
+            var optionalVoice = TtsModelLocator.UsesOptionalReferenceVoice(model.Engine);
             var voice = ResolveTtsVoice();
-            if (voice is null)
+            if (voice is null && !optionalVoice)
             {
                 return false;
             }
@@ -3491,14 +3279,27 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 return false;
             }
 
+            var languageMatches = string.Equals(status.Language, ConfiguredTtsLanguage,
+                StringComparison.OrdinalIgnoreCase);
+
             return status.UseGpu == TtsDevice.UseGpu
+                   && string.Equals(status.Engine ?? EngineSpecs.CrispAsrId, model.Engine,
+                       StringComparison.OrdinalIgnoreCase)
                    && string.Equals(status.ModelPath, model.ModelPath, StringComparison.OrdinalIgnoreCase)
                    && string.Equals(status.VoicePath, voice, StringComparison.OrdinalIgnoreCase)
+                   && languageMatches
                    && (!needsReferenceText
                        || string.Equals(status.ReferenceText ?? string.Empty, configuredReferenceText ?? string.Empty,
                            StringComparison.Ordinal));
         }
     }
+
+    /// <summary>下发给引擎的显式语言（空串表示不指定，交给引擎默认）。</summary>
+    private string? ConfiguredTtsLanguage
+        => TtsModelLocator.SupportsLanguageOption(ResolveTtsModel()?.Engine)
+           && !string.IsNullOrWhiteSpace(_settings.Current.TtsLanguage)
+            ? _settings.Current.TtsLanguage.Trim()
+            : null;
 
     /// <summary>状态栏单键启停：忙时禁用，其余情况总能点（运行中 = 停止 / 重启）。</summary>
     public bool CanToggleTtsService => !_ttsServiceBusy;
@@ -3624,24 +3425,30 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        // 引擎固定取自应用目录 tools/crispasr，按选择的 CPU / GPU 设备挑构建。
-        var candidates = _crispAsr
+        // 引擎取自应用目录 tools/<engine>，按模型的 engine 字段与选择的 CPU / GPU 设备挑构建。
+        var model = ResolveTtsModel()
+            ?? throw new InvalidOperationException(Localize("Toast.TtsModelMissing"));
+
+        var spec = EngineSpecs.Resolve(model.Engine);
+        var candidates = _engines.Locator(spec)
             .ResolveCandidates(null, TtsVariantPreference, managedOnly: true)
             .ToList();
         if (candidates.Count == 0)
         {
-            throw new InvalidOperationException(Localize("Toast.TtsExeMissing"));
+            throw new InvalidOperationException(Localize("Toast.TtsExeMissingNamed", spec.DisplayName));
         }
 
-        var model = ResolveTtsModel()
-            ?? throw new InvalidOperationException(Localize("Toast.TtsModelMissing"));
-        var voice = ResolveTtsVoice()
-            ?? throw new InvalidOperationException(Localize("Toast.TtsVoiceMissing"));
+        // audio.cpp 的 tts 任务可以不带参考音频（用模型自带音色）；crispasr 克隆模型必须带。
+        var voice = ResolveTtsVoice();
+        if (voice is null && !TtsModelLocator.UsesOptionalReferenceVoice(spec.Id))
+        {
+            throw new InvalidOperationException(Localize("Toast.TtsVoiceMissing"));
+        }
 
         // qwen3-tts 这类音色克隆后端缺参考文本会直接拒绝启动，先给出可操作的提示。
         var referenceText = ResolveTtsReferenceText();
         if (TtsModelLocator.RequiresReferenceText(model.Backend)
-            && voice.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)
+            && voice?.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) == true
             && referenceText is null)
         {
             throw new InvalidOperationException(Localize("Toast.TtsReferenceTextMissing"));
@@ -3658,8 +3465,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             try
             {
                 var session = await _ttsHost
-                    .EnsureAsync(candidate.ExecutablePath, model, voice, referenceText, TtsDevice.UseGpu,
-                        trace, cancellationToken, toolchain?.FfmpegPath)
+                    .EnsureAsync(candidate.ExecutablePath, model, voice ?? string.Empty, referenceText,
+                        TtsDevice.UseGpu, trace, cancellationToken, toolchain?.FfmpegPath,
+                        ConfiguredTtsLanguage)
                     .ConfigureAwait(true);
 
                 // /backends 报的是模型后端名与当前激活项（indextts / whisper / …），
@@ -3969,7 +3777,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         try
         {
             // 用 GPU 偏好解析：装了 GPU 构建时它才枚举得出显卡。
-            var executable = _crispAsr.Resolve(null, CrispAsrVariantPreference.Gpu)?.ExecutablePath;
+            var executable = _crispAsr.Resolve(null, EngineVariantPreference.Gpu)?.ExecutablePath;
 
             if (executable is null)
             {
@@ -4072,6 +3880,67 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private TtsModelInfo? ResolveTtsModel()
         => TtsModelLocator.FindInstalled(_modelInstaller, _settings.Current.TtsModelId);
 
+    /// <summary>当前配音模型需要的引擎；模型未配置时按 crispasr（也是历史默认）。</summary>
+    private EngineSpec ResolveTtsEngineSpec()
+    {
+        _ttsEngineSpec = EngineSpecs.Resolve(ResolveTtsModel()?.Engine);
+        return _ttsEngineSpec;
+    }
+
+    /// <summary>配音语言候选：空值为「自动」，其余与 Ming 3.0 支持的语言一一对应。</summary>
+    public ObservableCollection<ParamOptionViewModel> TtsLanguageOptions { get; } = new();
+
+    /// <summary>是否显示「配音语言」下拉（audio.cpp 的 Ming 系列）。</summary>
+    public bool ShowTtsLanguage => TtsModelLocator.SupportsLanguageOption(ResolveTtsModel()?.Engine);
+
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedTtsLanguageOption;
+
+    private void SyncTtsLanguageOptions()
+    {
+        var current = NormalizeReferenceText(_settings.Current.TtsLanguage) ?? string.Empty;
+
+        if (TtsLanguageOptions.Count == 0)
+        {
+            TtsLanguageOptions.Add(new ParamOptionViewModel(string.Empty, Localize("Pref.Tts.LanguageAuto")));
+            foreach (var (code, label) in new[]
+                     {
+                         ("zh", "中文"), ("en", "English"), ("ja", "日本語"), ("ko", "한국어"),
+                         ("de", "Deutsch"), ("fr", "Français"), ("es", "Español")
+                     })
+            {
+                TtsLanguageOptions.Add(new ParamOptionViewModel(code, label));
+            }
+        }
+
+        var target = TtsLanguageOptions.FirstOrDefault(option =>
+                         string.Equals(option.Value, current, StringComparison.OrdinalIgnoreCase))
+                     ?? TtsLanguageOptions[0];
+
+        _syncingTtsLanguage = true;
+        SelectedTtsLanguageOption = target;
+        _syncingTtsLanguage = false;
+    }
+
+    partial void OnSelectedTtsLanguageOptionChanged(ParamOptionViewModel? value)
+    {
+        if (_syncingTtsLanguage || value is null)
+        {
+            return;
+        }
+
+        var language = string.IsNullOrWhiteSpace(value.Value) ? null : value.Value;
+        if (string.Equals(_settings.Current.TtsLanguage, language, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _settings.Current.TtsLanguage = language;
+        _settings.Save();
+        NotifySettingsSaved();
+        NotifyTtsService();
+    }
+
     /// <summary>当前配音模型是否走内置音色（CustomVoice 系列：<c>--voice</c> 传音色名）。</summary>
     public bool IsTtsSpeakerMode => ResolveTtsModel() is { } model
                                     && TtsModelLocator.UsesBuiltInSpeaker(model.Backend);
@@ -4120,6 +3989,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ToggleTtsServiceCommand.NotifyCanExecuteChanged();
         OnPropertyChanged(nameof(IsTtsSpeakerMode));
         OnPropertyChanged(nameof(IsTtsReferenceVoiceMode));
+        OnPropertyChanged(nameof(ShowTtsLanguage));
+        OnPropertyChanged(nameof(ConfiguredTtsLanguage));
     }
 
     [RelayCommand]
@@ -4645,10 +4516,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         // 设备选择不仅影响 --no-gpu/-dev，还要决定用哪个构建（cpu / vulkan / cuda …）。
         var device = AsrInferenceDevice.FromSetting(_settings.Current.AsrDevice);
         var preference = device.ForceCpu
-            ? CrispAsrVariantPreference.Cpu
+            ? EngineVariantPreference.Cpu
             : device.GpuIndex is not null
-                ? CrispAsrVariantPreference.Gpu
-                : CrispAsrVariantPreference.Auto;
+                ? EngineVariantPreference.Gpu
+                : EngineVariantPreference.Auto;
 
         var runtime = _crispAsr.Resolve(null, preference);
         var enginePath = runtime?.ExecutablePath;
@@ -4659,7 +4530,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         trace?.Write($"引擎构建：{runtime.Variant} · {enginePath}");
 
-        if (device.GpuIndex is not null && CrispAsrLocator.IsCpuVariant(runtime.Variant))
+        if (device.GpuIndex is not null && EngineLocator.IsCpuVariant(runtime.Variant))
         {
             // 只装了 CPU 构建时用不了 GPU：提示一次，任务继续。
             var warning = Localize("TaskLog.AsrGpuUnavailable");
@@ -4830,7 +4701,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 : $"可执行文件：{runtime.ExecutablePath}");
             trace.Write(runtime is null
                 ? "变体：未知"
-                : $"变体：{runtime.Variant}（版本 {runtime.Version ?? _crispAsrManifest.Version}）");
+                : $"变体：{runtime.Variant}（版本 {runtime.Version ?? _engines.Manifest(EngineSpecs.CrispAsr).Version}）");
             trace.Write($"模型：{model.ModelPath}");
             trace.Write(TtsModelLocator.UsesBuiltInSpeaker(model.Backend)
                 ? $"内置音色：{voicePath}"
@@ -6488,6 +6359,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncTtsModelOptions();
         SyncTtsDeviceOptions();
         SyncTtsSpeakerOptions();
+        SyncTtsLanguageOptions();
         SyncAsrDeviceOptions();
         ApplySubtitleStyle(current.SubtitleStyle ?? new SubtitleStyle());
 

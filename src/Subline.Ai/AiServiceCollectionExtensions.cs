@@ -41,10 +41,12 @@ public static class AiServiceCollectionExtensions
             provider.GetRequiredService<NetworkOptions>(), provider.GetRequiredService<ModelOptions>()));
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
         services.AddSingleton<ISubtitleCorrectionService, SubtitleCorrectionService>();
-        services.AddSingleton<ICrispAsrTtsHost, CrispAsrTtsHost>();
-        services.AddSingleton(_ => CrispAsrManifest.LoadDefault());
-        services.AddSingleton(provider => new CrispAsrInstaller(
-            provider.GetRequiredService<CrispAsrManifest>(), provider.GetRequiredService<NetworkOptions>()));
+        // 引擎注册表：crispasr（识别 + 多数配音）与 audio.cpp（Ming 3.0 TTS 等），
+        // 清单/安装器/定位器全部按 EngineSpec 参数化，新增引擎不需要改 DI。
+        services.AddSingleton(provider => new EngineCatalog(provider.GetRequiredService<NetworkOptions>()));
+        services.AddSingleton<CrispAsrTtsHost>();
+        services.AddSingleton<AudioCppTtsHost>();
+        services.AddSingleton<ICrispAsrTtsHost, TtsHostRouter>();
         services.AddSingleton<ITtsService, TtsSynthesisService>();
         services.AddHttpClient<ILlmClient, HttpLlmClient>(client =>
             {
@@ -54,6 +56,7 @@ public static class AiServiceCollectionExtensions
 
         // TTS server 是本地进程，合成可能持续数分钟，超时交给 CancellationToken 控制。
         services.AddHttpClient(nameof(CrispAsrTtsHost), client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient(nameof(AudioCppTtsHost), client => client.Timeout = Timeout.InfiniteTimeSpan);
 
         return services;
     }

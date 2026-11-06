@@ -1,16 +1,22 @@
+using Subline.Ai.Engine;
 using Subline.Core;
 using Subline.Core.Diagnostics;
 
 namespace Subline.Ai.Tts;
 
 /// <summary>一个可用的本地 TTS 模型（由模型目录扫描得到）。</summary>
+/// <param name="Backend">
+/// 引擎内的模型后端 / 模型族 id（crispasr 的 <c>--backend</c>、audio.cpp 的 <c>--family</c>）。
+/// </param>
+/// <param name="Engine">运行该模型的引擎 id（<see cref="EngineSpecs"/>）；默认 crispasr。</param>
 public sealed record TtsModelInfo(
     string Id,
     string DisplayName,
     string Backend,
     string Directory,
     string ModelPath,
-    string? CodecPath);
+    string? CodecPath,
+    string Engine = EngineSpecs.CrispAsrId);
 
 /// <summary>
 /// <c>GET /backends</c> 的解析结果。

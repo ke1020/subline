@@ -1,11 +1,10 @@
 using System.Reflection;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Subline.Ai.Engine;
 
-/// <summary>某个平台上可下载的一个 crispasr 构建。</summary>
-public sealed record CrispAsrAsset(
+/// <summary>某个平台上可下载的一个引擎构建。</summary>
+public sealed record EngineAsset(
     string Variant,
     string FileName,
     string Archive,
@@ -14,13 +13,10 @@ public sealed record CrispAsrAsset(
 
 /// <summary>
 /// 引擎清单：版本、下载源模板（<c>{version}</c> / <c>{file}</c>）与各 RID 的可用构建。
-/// 默认清单以嵌入资源随程序发布；应用目录下的 <c>engines.crispasr.json</c> 可覆盖。
+/// 默认清单以嵌入资源随程序发布；应用目录下的 <c>engines.&lt;id&gt;.json</c> 可覆盖。
 /// </summary>
-public sealed class CrispAsrManifest
+public sealed class EngineManifest
 {
-    private const string ResourceName = "Subline.Ai.Engine.engines.crispasr.json";
-    private const string OverrideFileName = "engines.crispasr.json";
-
     private static readonly JsonSerializerOptions SerializerOptions = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -28,16 +24,19 @@ public sealed class CrispAsrManifest
         AllowTrailingCommas = true,
     };
 
-    private readonly Dictionary<string, IReadOnlyList<CrispAsrAsset>> _assets;
+    private readonly Dictionary<string, IReadOnlyList<EngineAsset>> _assets;
 
-    private CrispAsrManifest(string version, string baseUrl,
-        Dictionary<string, IReadOnlyList<CrispAsrAsset>> assets, string? source)
+    private EngineManifest(EngineSpec spec, string version, string baseUrl,
+        Dictionary<string, IReadOnlyList<EngineAsset>> assets, string? source)
     {
+        Spec = spec;
         Version = version;
         BaseUrl = baseUrl;
         _assets = assets;
         Source = source;
     }
+
+    public EngineSpec Spec { get; }
 
     public string Version { get; }
 
@@ -49,13 +48,13 @@ public sealed class CrispAsrManifest
 
     public bool CanDownload => !string.IsNullOrWhiteSpace(BaseUrl);
 
-    public IReadOnlyList<CrispAsrAsset> ForPlatform(string rid)
+    public IReadOnlyList<EngineAsset> ForPlatform(string rid)
         => _assets.TryGetValue(rid, out var list) ? list : [];
 
-    public IReadOnlyList<CrispAsrAsset> ForCurrentPlatform() => ForPlatform(CrispAsrPlatform.Rid);
+    public IReadOnlyList<EngineAsset> ForCurrentPlatform() => ForPlatform(Spec.Rid);
 
     /// <summary>拼出下载地址；未配置下载源时返回 null。</summary>
-    public string? ResolveUrl(CrispAsrAsset asset)
+    public string? ResolveUrl(EngineAsset asset)
     {
         if (!CanDownload)
         {
@@ -68,15 +67,15 @@ public sealed class CrispAsrManifest
     }
 
     /// <summary>优先读取应用目录下的覆盖清单，其次读取嵌入的默认清单。</summary>
-    public static CrispAsrManifest LoadDefault(string? baseDirectory = null)
+    public static EngineManifest LoadDefault(EngineSpec spec, string? baseDirectory = null)
     {
         var root = baseDirectory ?? AppContext.BaseDirectory;
-        var overridePath = Path.Combine(root, OverrideFileName);
+        var overridePath = Path.Combine(root, spec.OverrideFileName);
         if (File.Exists(overridePath))
         {
             try
             {
-                return LoadFromFile(overridePath);
+                return LoadFromFile(spec, overridePath);
             }
             catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
             {
@@ -84,26 +83,31 @@ public sealed class CrispAsrManifest
             }
         }
 
-        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName)
-            ?? throw new InvalidOperationException($"缺少嵌入清单 {ResourceName}");
+        using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(spec.ManifestResource)
+            ?? throw new InvalidOperationException($"缺少嵌入清单 {spec.ManifestResource}");
         using var reader = new StreamReader(stream);
-        return Parse(reader.ReadToEnd(), "embedded");
+        return Parse(spec, reader.ReadToEnd(), "embedded");
     }
 
-    public static CrispAsrManifest LoadFromFile(string path)
-        => Parse(File.ReadAllText(path), path);
+    public static EngineManifest LoadFromFile(EngineSpec spec, string path)
+        => Parse(spec, File.ReadAllText(path), path);
 
-    private static CrispAsrManifest Parse(string json, string source)
+    /// <summary>清单缺失或损坏时的兜底：没有下载源，只能手动放置二进制。</summary>
+    public static EngineManifest Empty(EngineSpec spec)
+        => new(spec, "unknown", string.Empty,
+            new Dictionary<string, IReadOnlyList<EngineAsset>>(StringComparer.OrdinalIgnoreCase), "empty");
+
+    private static EngineManifest Parse(EngineSpec spec, string json, string source)
     {
         var document = JsonSerializer.Deserialize<ManifestDocument>(json, SerializerOptions)
             ?? throw new JsonException($"无法解析引擎清单：{source}");
 
-        var assets = new Dictionary<string, IReadOnlyList<CrispAsrAsset>>(StringComparer.OrdinalIgnoreCase);
+        var assets = new Dictionary<string, IReadOnlyList<EngineAsset>>(StringComparer.OrdinalIgnoreCase);
         foreach (var (rid, list) in document.Assets ?? [])
         {
             assets[rid] = (list ?? [])
                 .Where(item => !string.IsNullOrWhiteSpace(item.File))
-                .Select(item => new CrispAsrAsset(
+                .Select(item => new EngineAsset(
                     string.IsNullOrWhiteSpace(item.Variant) ? "default" : item.Variant,
                     item.File!,
                     string.IsNullOrWhiteSpace(item.Archive) ? GuessArchive(item.File!) : item.Archive!,
@@ -112,7 +116,8 @@ public sealed class CrispAsrManifest
                 .ToList();
         }
 
-        return new CrispAsrManifest(
+        return new EngineManifest(
+            spec,
             string.IsNullOrWhiteSpace(document.Version) ? "unknown" : document.Version,
             document.BaseUrl ?? string.Empty,
             assets,

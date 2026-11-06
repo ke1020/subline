@@ -1,0 +1,20 @@
+{
+  "version": "0.9.4",
+  "baseUrl": "https://github.com/0xShug0/audio.cpp/releases/download/v{version}/{file}",
+  "assets": {
+    "win-x64": [
+      { "variant": "vulkan", "file": "audio-v0.9.4-bin-windows-x64-vulkan-portable.zip", "archive": "zip", "sha256": "295ca309160e59ec3ce3cff0e07edb6709e28d43b4c0a5ad76760938ae6a4e5c", "size": 83953489 },
+      { "variant": "cpu", "file": "audio-v0.9.4-bin-windows-x64-cpu-portable.zip", "archive": "zip", "sha256": "9c11a03b7ea21979792fde05f2f355ea1fc0da26ccd8f675dd61c628250ae76f", "size": 32190461 }
+    ],
+    "linux-x64": [
+      { "variant": "vulkan", "file": "audio-v0.9.4-bin-ubuntu-x64-vulkan-portable.tar.gz", "archive": "tar.gz", "sha256": "82808683beb5da2987abbdca5ba3b93622eb93568eda8d92acf1f7314a26dbab", "size": 87776393 },
+      { "variant": "cpu", "file": "audio-v0.9.4-bin-ubuntu-x64-cpu-portable.tar.gz", "archive": "tar.gz", "sha256": "02756c556d78ccca8040cab6fbc6c7bf57d4f6ed70fe534e8a9e846bab464687", "size": 70154506 }
+    ],
+    "osx-arm64": [
+      { "variant": "metal", "file": "audio-v0.9.4-bin-macos-arm64-metal.tar.gz", "archive": "tar.gz", "sha256": "5722c4f33e56114345965c0dee472a9239218f7499ace6393bba6a951a41b86a", "size": 36947118 }
+    ],
+    "osx-x64": [
+      { "variant": "metal", "file": "audio-v0.9.4-bin-macos-x64-metal.tar.gz", "archive": "tar.gz", "sha256": "be2a35aa004cc3d63978c77723ee3f2805129eedf726172c45145ef114664451", "size": 39330776 }
+    ]
+  }
+}
