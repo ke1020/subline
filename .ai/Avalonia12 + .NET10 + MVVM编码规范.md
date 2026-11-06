@@ -617,6 +617,9 @@ services.AddSingleton<MainWindow>();
 
 - `WindowDecorations="BorderOnly"` **MUST NOT** 使用：它保留系统窗口边框，在深色界面顶部/左侧会出现一条浅灰边，`DWMWA_BORDER_COLOR` 也改不掉。
 - 无系统边框后边缘拖拽 resize **MUST** 由 code-behind 自补（`None` 模式不会退化成可拖拽）：窗口最外圈 6px 的 `PointerPressed` 隧道拦截 → `BeginResizeDrag(edge, e)`，`PointerMoved` 按所在边设置 `Cursor`（`SizeWestEast` / `SizeNorthSouth` / 四角箭头），最大化时两项都跳过。少了这段，用户就只能靠最大化/还原改变窗口大小。
+- 共享实现（硬约束）：**所有** `Window` 子类（主窗口与子窗口一视同仁）**MUST** 继承 `Views/ChromeWindow`，由基类统一提供三件套、圆角/描边、标题栏拖动与双击最大化、最小化/最大化/关闭、6px 边缘 resize 与光标反馈。窗口 **MUST NOT** 再各自复制这些代码，子窗口 **MUST NOT** 在 XAML 重复声明三件套属性（由基类构造设置）。新增窗口若未继承基类，架构测试 `ArchitectureTests.AllWindowsDeriveFromChromeWindow` **MUST** 失败并阻止合并。
+- 子窗口 XAML **MUST** 以 `RootFrame`（`Background=BgApp`、`CornerRadius={DynamicResource RadiusWindow}`、`ClipToBounds="True"`）+ 叠层 `RootBorder`（`StrokeStrong`、`IsHitTestVisible=False`）包住 `Panel`，标题栏高度与主窗口一致（40px）、关闭按钮用 `Classes="icon close"`；否则四角圆角会被实心背景盖住、描边不可见。
+- 子窗口若不需要最大化，**SHOULD** 设 `CanResize` 默认值并给 `MinWidth`/`MinHeight`，**MUST NOT** 通过 `CanResize="False"` 绕开边缘 resize（规范要求无边框窗口也可缩放）。
 - Avalonia 12 已移除 `ExtendClientAreaChromeHints`，**MUST NOT** 照抄旧版 `NoChrome` 写法（编译期直接报 AVLN2000）。
 - 布局 **MUST** 与原型一致：根 `Grid` 首行 40px（原型 `.app` 的 `grid-template-rows: 40px`）且跨满两列；内部三段式 `Auto,*,Auto` —— 左品牌区（Logo + 中文名 + 英文副标）、中间留白、右侧引擎徽章 + 窗口按钮；背景 `BgPanel`、下边框 1px `StrokeDefault`、左右内边距 12。品牌区 Logo **MUST** 用 `{x:Static svc:AppIcon.Logo}`（§8.5.2），**MUST NOT** 再引入一份 `DrawingImage` / `PathIcon` 副本。
 - 拖动与双击最大化 **MUST** 由标题栏自身的 `PointerPressed` 处理（`BeginMoveDrag` / 切换 `WindowState`），**MUST NOT** 依赖系统标题栏残留区域；标题栏内的按钮等可交互元素 **MUST** 自己吞掉事件，避免点击被当成拖动。

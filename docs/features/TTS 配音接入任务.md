@@ -22,6 +22,9 @@
 
 > 模型来源：已从「用户手工放入 `models/` + 目录扫描」改为**安装式调用**——配音模型与识别模型一样登记在
 > `models.json`（`kind=tts`），在「模型管理」中下载到 `models/tts/<id>/`，安装完成后才出现在配音模型下拉里。
+>
+> 引擎：早期只有 crispasr（识别 + 配音共用）。T11 起改为「模型声明引擎」，audio.cpp 作为第二套配音引擎接入，
+> 用于只有 audio.cpp 实现的 Ming 3.0 TTS；两条链路的对外契约（`ITtsService` / `ITtsHost`）保持不变。
 
 ## 2. 已实测事实（crispasr 0.8.43, CPU 版, 2026-10-24）
 
@@ -65,7 +68,8 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 5. **安装式模型**：配音模型登记在 `models.json`（`kind=tts`，含 `backend`、主权重与可选 codec 文件），由「模型管理」下载到 `models/tts/<id>/`；`TtsModelLocator` 只解析清单中**已安装**的条目，不再扫描 `models/` 下的任意目录，避免"能选但跑不起来"的半成品目录。
 6. **可执行文件外置但位置固定**：`crispasr` 一律取应用目录 `tools/crispasr/<rid>/<variant>/`，不提供自定义路径，也不查 PATH；同一 RID 下的构建按首选项中手动选择的 CPU / GPU 设备挑选。
    - 为什么不做自定义路径：引擎不是单个 exe，同目录下还有按 GPU 后端编译的 ggml 运行库；允许指针指向任意目录，最典型的失败是「选了却缺依赖、启动即崩」，比固定路径更难支持。`--version` 探测只用于展示版本号，不作为可用性门槛。
-   - 未安装时（对应未完成清单 T9）：首选项「引擎」页的提示条写明**应放置的具体目录**（`CrispAsrLocator.GetInstallDirectory(variant)` 计算，随平台 / 设备变化），并提供「打开目录」与「重新检测」；没有下载源时不再把「下载引擎」置灰了事，用户拖入二进制后点「重新检测」即可，不必重启应用。
+   - 未安装时（对应未完成清单 T9）：提示条写明**应放置的具体目录**（`EngineLocator.GetInstallDirectory(variant)` 计算，随平台 / 设备变化），并提供「打开目录」与「重新检测」；没有下载源时不再把「下载引擎」置灰了事，用户拖入二进制后点「重新检测」即可，不必重启应用。
+  > 2026-11-06 起入口调整：引擎安装（下载 / 打开目录 / 重新检测 / 取消）统一收到「模型管理 → 本地模型」顶部的缺失引擎卡片（`EngineInstallCardViewModel`），首选项只保留只读状态，详见界面体验清单 U44。
 
 ## 4. 任务分解与验收
 
@@ -126,6 +130,8 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 
 ### T8 引擎安装与未安装引导（对应未完成清单 T9，已完成）
 
+> 入口已于 2026-11-06 调整：安装 UI 从首选项移到「模型管理 → 本地模型」顶部（缺失才显示，装好即消失），首选项「引擎」页只剩状态与配置。见界面体验清单 U44。
+
 - [x] `IsTtsEngineMissing` 只判断「未安装且无安装任务在跑」，不再要求存在可下载构建——没有下载源时也能看到提示条。
 - [x] 无下载源时提示条文案改为「应放置的目录 + 放完点重新检测」（`Pref.Tts.EngineBannerManual`，参数为实际目录）；按钮从「下载引擎」切换为「打开目录」。
 - [x] 底部状态行拆成两个入口：`ShowTtsEngineDownload`（有下载源才出现「下载引擎」）/ `ShowTtsEngineManual`（「打开目录」+「重新检测」）；「重新检测」走 `RefreshTtsEngineInfoAsync`，不必重启应用。
@@ -161,11 +167,31 @@ crispasr --backend indextts -m <models>\IndexTTS1.5\indextts-gpt-q8_0.gguf
 dotnet test tests/Subline.Tests/Subline.Tests.csproj -c Release
 ```
 
+### T11 多引擎与 Ming 3.0 TTS（已完成）
+
+背景：`audio-cpp/Ming-3.0-TTS-0.5B-GGUF` 只能在 audio.cpp 上跑（crispasr 到 0.8.49 无 `soprano` / `ming3_tts` 后端），原有「单引擎 = crispasr」假设必须解开。
+
+- [x] **引擎抽象**：`EngineSpec`（id / 显示名 / tools 子目录 / 可执行文件名 / 清单资源 / 变体优先级）+ `EngineCatalog`（按引擎提供清单、安装器、定位器）；`CrispAsrManifest/Installer/Locator` 泛化为 `EngineManifest/Installer/Locator`，按 spec 参数化，crispasr 行为不变。
+- [x] **audio.cpp 清单**：新增 `engines.audiocpp.json`（v0.9.4，win-x64 vulkan/cpu、linux-x64 vulkan/cpu、osx-arm64/x64 metal，逐条 sha256 + 体积，下载源 `github.com/0xShug0/audio.cpp/releases/download/v{version}/{file}`）；只收录便携构建，CUDA 变体需要额外 cudart 包，暂不随应用安装。
+- [x] **模型清单**：`models.json` 增加 `engine` 字段（缺省 crispasr，未知值直接报错），新增 `ming-3.0-tts-0.5b-q8_0`（`engine=audiocpp`、`backend=ming3_tts`、1.62 GB 单文件）。
+- [x] **宿主**：新增 `AudioCppTtsHost`（写 server 配置 → 起 `audiocpp_server` → `/health` 就绪 → 逐句 `POST /v1/audio/speech`）+ `TtsHostRouter`（按 `TtsModelInfo.Engine` / `TtsSession.Engine` 分派，切换引擎先停旧服务）。
+- [x] **配音参数**：`EnsureAsync` 增加 `language`；`AppSettings.TtsLanguage` + 首选项「配音语言」下拉（仅 audio.cpp 模型可见）；Ming 的参考音频改为可选（空 = 默认音色 / `task=tts`，有 = 克隆 / `task=clon`）。
+- [x] **输出格式**：audio.cpp 返回的 WAV 若非 16-bit mono，用 ffmpeg 归一化；44.1 kHz 原始采样率保留，混流与时长对齐按片段实际格式处理。
+- [x] **文案**：三语新增 `Pref.Tts.Language*`、`Pref.Tts.EngineMissingNamed`、`Toast.TtsExeMissingNamed`，并把「固定 tools/crispasr」类文案改为按引擎生成。
+- [x] **测试**：`tests/Subline.Tests/TtsEngineIntegrationTests.cs`（模型条目 / engine 解析 / 清单完整性 / 变体排序 / 可选音色与语言能力 / 安装根一致性 / 合成便携包可被定位）；`dotnet test` 122 项通过。
+- [x] **修复（2026-11-06）**：引擎安装根统一为 `EngineSpec.ResolveToolsRoot`，定位器额外兜底搜索安装目录；此前 audio.cpp 在安装目录没有 `tools/audiocpp` 时被装到用户数据目录，定位器只查安装目录，表现为「下载完成后没有安装步骤、始终显示未安装」。安装失败原因同时写进卡片文案，不再只靠 toast。
+
+未做（明确留口）：
+
+- 语音设计（`task=vdes` + `instruct`）、Ming 的模板结构化控制（ip 模板 / 方言 / 情感）与 bf16 档位未接；当前只暴露「默认音色 + 语言 + 参考音频克隆」。
+- audio.cpp 的实际合成未做运行态验证（本机无法下载 1.7 GB 模型与引擎包）；`/health`、配置字段、请求体依据上游 `docs/models/ming3_tts.md`、`app/server/README.md` 与官方 `server-config-examples` 编写。
+- 引擎名沿用了 `CrispAsr*` → `Engine*` 的泛化命名，`ICrispAsrTtsHost` 接口名保留（改动面过大，记为后续重命名）。
+
 ## 5. 产物与命名
 
 | 产物 | 说明 |
 |---|---|
-| `{stem}.dub.wav` | 配音音频，24 kHz mono |
+| `{stem}.dub.wav` | 配音音频，mono 16-bit，采样率跟随引擎（crispasr 24 kHz / Ming 44.1 kHz） |
 | `{stem}.dub.srt` | 音频驱动 / 混合模式回写时间轴后的字幕 |
 | `{stem}.debug.log` | 调试模式下的完整执行日志 |
 | `{out}/.tts/` | 逐句中间产物；任务结束（成功 / 取消 / 异常）一律清理，不留空目录 |

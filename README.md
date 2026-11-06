@@ -3,7 +3,7 @@
 本地离线的批量字幕工具：把视频 / 音频 / 字幕拖进来，一次配置好参数，依次完成**语音转写、LLM 校对翻译、AI 配音、字幕烧录、转码与音视频合并**，全程串行排队，结果按任务落到独立目录。
 
 - **版本**：1.0.0（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
-- **技术栈**：.NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr
+- **技术栈**：.NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
 - **形态**：Windows 桌面应用（托盘常驻）+ 命令行工具 `subline`；macOS / Linux 可构建运行，部分能力降级（见 [平台支持](#11-平台支持)）
 
 > 本 README 描述的是当前代码行为，与实现冲突时以代码为准；未完成的功能点集中记录在 [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md)。
@@ -53,7 +53,8 @@
 |---|---|---|
 | .NET SDK | **10.0.100**（`global.json` 固定，`rollForward: latestFeature`） | 构建与运行必需 |
 | ffmpeg / ffprobe | 任意较新版本 | **必须外部提供**，不随应用打包；查找顺序见 [8.1](#81-ffmpeg-定位) |
-| crispasr 引擎 | 由应用下载或手动放置 | 转写与配音共用同一引擎二进制 |
+| crispasr 引擎 | 由应用下载或手动放置 | 转写通用引擎，也覆盖多数配音模型 |
+| audio.cpp 引擎 | 由应用下载或手动放置 | 仅配音，目前用于 Ming 3.0 TTS；按模型的 `engine` 字段按需安装 |
 | ASR / TTS 模型 | 应用内下载 | 见 [模型页](#31-主窗口) 与 [9. 数据与配置位置](#9-数据与配置位置) |
 | 字体 | 系统可用的中文字体 | 文字水印找不到字体时会以 `WatermarkFontUnavailable` 失败 |
 | 音频后端 | Windows（WASAPI） | macOS / Linux 无音频播放能力，只做批处理 |
@@ -66,14 +67,14 @@ dotnet run --project src/Subline.App     # 启动桌面端
 dotnet test  Subline.sln                 # 运行单元测试
 ```
 
-启动后首次需要完成三件事：**放好 ffmpeg** → **装好 crispasr 引擎** → **下载至少一个 ASR 模型**。三者状态都会在首选项「引擎」页与主窗口状态栏给出提示，缺什么点什么即可。
+启动后首次需要完成三件事：**放好 ffmpeg** → **装好 crispasr 引擎** → **下载至少一个 ASR 模型**。三者状态都会在首选项「引擎」页与主窗口状态栏给出提示，缺什么点什么即可。若要用 Ming 3.0 配音，再按提示补装 audio.cpp 引擎（同样在引擎页一键下载）。
 
 ### 2.3 引擎与模型的两种获取方式
 
 | 方式 | 操作 |
 |---|---|
-| 应用内下载（推荐） | 首选项 → 引擎 → 「下载引擎」；模型页 → 本地模型 → 选择模型下载（HuggingFace / hf-mirror 双源，可断点续传） |
-| 手动放置 | 引擎放到 `tools/crispasr/<rid>/<variant>/crispasr[.exe]`（或 `<用户数据>/tools/crispasr/...`），模型放到模型根目录下的 `<id>/`，然后在引擎页点「重新检测」 |
+| 应用内下载（推荐） | 模型页 → 本地模型 → 顶部「引擎未安装」卡片（缺哪个装哪个，装完卡片自动消失）→ 选择模型下载（HuggingFace / hf-mirror 双源，先探延迟自动选快的，再按体积分片并行、断点续传）。引擎安装入口只在这里，首选项 → 引擎 只显示引擎状态 |
+| 手动放置 | 引擎放到 `tools/<引擎>/<rid>/<variant>/`（crispasr 放 `crispasr[.exe]`，audio.cpp 放 `audiocpp_server[.exe]` 及其同目录运行库；或放到 `<用户数据>/tools/...`），模型放到模型根目录下的 `<id>/`，然后在「模型管理 → 本地模型」顶部的引擎卡片里点「重新检测」 |
 
 发布包里引擎通常已内置到 `tools/crispasr/<rid>/`（见 [发布脚本](#123-发布)）。
 
@@ -205,33 +206,40 @@ dotnet test  Subline.sln                 # 运行单元测试
 
 ## 7. 配音（TTS）
 
-配音由 crispasr 的 TTS 后端以**常驻 HTTP 服务**提供，而不是每次起进程：
+配音以**常驻 HTTP 服务**提供，而不是每次起进程。用哪个引擎由配音模型的 `engine` 字段决定：
 
 ```
+# crispasr（IndexTTS / VoxCPM2 / Qwen3-TTS，一个二进制支持上百种架构）
 crispasr --backend <indextts|voxcpm2-tts|qwen3-tts> -m <model.gguf> --voice <音色>
          --server --host 127.0.0.1 --port <随机空闲端口> --threads max(4, CPU/2)
          --i-have-rights --no-spoken-disclaimer --accept-marking-responsibility --no-punctuation
+
+# audio.cpp（Ming 3.0 TTS，模型 + 语言写在 server 配置里，逐句 POST /v1/audio/speech）
+audiocpp_server --config %LocalAppData%\Subline\tts\audiocpp-server.json --log --log-file <日志>
 ```
 
 - **端口**：监听环路，端口由 `TcpListener(:0)` 现取，基址 `http://127.0.0.1:{port}`；就绪超时 300 s
 - **会话复用**：可执行文件 / 模型 / 音色 / 参考文本 / 设备任一变化都会触发宿主内部热重启，任务不需要手动"重启服务"
-- **启动入口**：状态栏配音服务状态旁的图标按钮（启动 / 重新启动 / 停止，悬停显示动作）；首选项「引擎」页只保留状态与引擎安装操作
-- **残留清理**：PID 记录在 `%LocalAppData%\Subline\tts\service.pid`（内容 `pid|exePath`）
+- **启动入口**：状态栏配音服务状态旁的图标按钮（启动 / 重新启动 / 停止，悬停显示动作）；首选项「引擎」页只保留配置与只读状态，引擎安装统一在「模型管理 → 本地模型」顶部
+- **引擎切换**：换到另一个引擎的模型时，旧引擎的服务会先停掉再起新的，两个引擎不会同时常驻
+- **残留清理**：PID 记录在 `%LocalAppData%\Subline\tts\service.pid`（crispasr）/ `audiocpp.pid`（audio.cpp），内容 `pid|exePath`
 - **对齐策略**：`Hybrid`（推荐）/ `Subtitle`（按字幕时间轴压缩或拉伸）/ `Audio`（按音频实际时长回写时间轴）；语速 50%–150%；缺少 ffmpeg 时 `Subtitle` 会降级为 `Audio` 并在日志与提示中说明
 
 ### 7.1 模型与音色
 
-| 模型 ID | 后端 | 体积 |
+| 模型 ID | 引擎 / 后端 | 体积 |
 |---|---|---|
-| `qwen3-tts-0.6b-base-q8` | `qwen3-tts` | 986 MB（+ 12Hz tokenizer 358 MB） |
-| `qwen3-tts-0.6b-customvoice-q8` | `qwen3-tts` | 968 MB（+ tokenizer） |
-| `qwen3-tts-1.7b-base-q8` | `qwen3-tts` | 2.07 GB（+ tokenizer） |
-| `qwen3-tts-1.7b-customvoice-q8` | `qwen3-tts` | 2.04 GB（+ tokenizer） |
-| `indextts-1.5-gpt-q8_0` | `indextts` | 642 MB（+ bigvgan 268 MB） |
-| `voxcpm2-q8_0` | `voxcpm2-tts` | 2.83 GB |
+| `qwen3-tts-0.6b-base-q8` | crispasr · `qwen3-tts` | 986 MB（+ 12Hz tokenizer 358 MB） |
+| `qwen3-tts-0.6b-customvoice-q8` | crispasr · `qwen3-tts` | 968 MB（+ tokenizer） |
+| `qwen3-tts-1.7b-base-q8` | crispasr · `qwen3-tts` | 2.07 GB（+ tokenizer） |
+| `qwen3-tts-1.7b-customvoice-q8` | crispasr · `qwen3-tts` | 2.04 GB（+ tokenizer） |
+| `indextts-1.5-gpt-q8_0` | crispasr · `indextts` | 642 MB（+ bigvgan 268 MB） |
+| `voxcpm2-q8_0` | crispasr · `voxcpm2-tts` | 2.83 GB |
+| `ming-3.0-tts-0.5b-q8_0` | audio.cpp · `ming3_tts` | 1.62 GB（单文件，无 codec） |
 
 - **CustomVoice 内置 9 个音色**：`aiden` `dylan` `eric` `ono_anna` `ryan` `serena` `sohee` `uncle_fu` `vivian`（默认 `ryan`），无需参考音频
-- **非 CustomVoice 后端**：必须提供**参考音频 + 其逐字转写文本**（`--ref-text`），且参考音频必须 **24 kHz**，否则服务拒绝启动
+- **非 CustomVoice 的 crispasr 后端**：必须提供**参考音频 + 其逐字转写文本**（`--ref-text`），且参考音频必须 **24 kHz**，否则服务拒绝启动
+- **Ming 3.0（audio.cpp）**：中英日韩德法西七语、44.1 kHz mono、单 GGUF 自包含；默认音色可直接合成（参考音频可留空，填了就走零样本克隆），首选项可固定「配音语言」，短句/数字建议固定，避免自动判定出错
 - 模型目录固定为 `<模型根>/tts/<id>`，只列清单里 `kind=tts` 且已安装的模型
 
 ---
@@ -283,7 +291,7 @@ ffprobe 取显式配置值，或与 ffmpeg 同目录。用 `subline probe` 可�
 | macOS | `~/Library/Application Support/Subline` |
 | Linux | `~/.config/Subline` |
 
-兼容老部署：若**安装目录**下已存在同名目录（`models` / `output` / `tools/crispasr`），继续沿用，不强制搬迁。
+兼容老部署：若**安装目录**下已存在同名目录（`models` / `output` / `tools/crispasr` / `tools/audiocpp`），继续沿用，不强制搬迁。
 
 | 内容 | 位置 |
 |---|---|
@@ -291,11 +299,12 @@ ffprobe 取显式配置值，或与 ffmpeg 同目录。用 `subline probe` 可�
 | 密钥 | Windows：`<用户数据>/secrets.json`（DPAPI 加密）<br>macOS / Linux：`secrets.json` + 同目录 `secrets.key`（AES-256-GCM，密钥 32 字节、Unix `0600`、密文前缀 `v1:`） |
 | 模型 | 默认 `<应用目录>/models`（存在则沿用），否则 `<用户数据>/models`；下载暂存 `<模型根>/.downloads` |
 | 模型清单覆盖 | `<用户数据>/models.json` |
-| 引擎 | 默认 `<应用目录>/tools/crispasr`（存在则沿用），否则 `<用户数据>/tools/crispasr` |
+| 引擎 | 默认 `<应用目录>/tools/<引擎>`（存在则沿用），否则 `<用户数据>/tools/<引擎>`；引擎目录为 `crispasr` 与 `audiocpp` |
 | 输出 | 默认 `<应用目录>/output`（存在则沿用），否则 `<用户数据>/output`；可在首选项「通用」改 |
 | 提示词库 | `<用户数据>/prompts.json`（默认模板见 `.res/prompts.default.json`） |
 | 调试日志 | 开启「调试模式」后每任务写 `{任务输出目录}/{名}.debug.log`；字幕纠错另存 `.llm.txt` |
-| 配音服务 PID | `%LocalAppData%\Subline\tts\service.pid` |
+| 配音服务 PID | `%LocalAppData%\Subline\tts\service.pid`（crispasr）/ `audiocpp.pid`（audio.cpp） |
+| audio.cpp server 配置 | `%LocalAppData%\Subline\tts\audiocpp-server.json`（每次启动按当前模型重写，同目录留 `.log`） |
 
 > 非 Windows 的密钥是「同目录密钥文件 + GCM 密文」，目录被整体拷走时保护力有限（未接入 Keychain / libsecret），这属于已知取舍，见 `docs/features/多分辨率多平台修复清单.md` 的 TASK-007。
 
@@ -339,6 +348,7 @@ CLI 只复用 `Core` / `Media` / `Ai` 三个程序集，不依赖 Avalonia，适
 | GPU 探测 | `nvidia-smi` / `rocm-smi` / WMI | `system_profiler` | `nvidia-smi` / `rocm-smi` |
 | 默认字幕字体 | Microsoft YaHei | PingFang SC | Noto Sans CJK SC |
 | crispasr 变体 | cuda13 / cuda126 / cuda / vulkan / cpu / cpu-legacy | arm64 / x86_64 | hip / cuda13 / cuda / vulkan / avx512 / cpu / cpu-legacy |
+| audio.cpp 变体 | vulkan / cpu | metal | vulkan / cpu |
 
 路径比较按平台语义：Linux 大小写敏感，Windows / macOS 不敏感（`PathComparison`）。常见发行包命名同时兼顾 `win` / `mos` / `linux` 与 `x64` / `arm64`（`ReleaseAssetPicker`）。
 
@@ -402,7 +412,9 @@ bash docs/crispasr-implementation-order/scripts/publish.sh -r win-x64,linux-x64
 | 编辑器无变速 | 速度下拉对音频恒为禁用（T2） |
 | 音频播放仅 Windows | NAudio 走 WASAPI，其它平台批处理可用、试听不可用 |
 | 托盘仅 Windows | macOS / Linux 关闭窗口即退出 |
-| 参考音频必须 24 kHz | 非 CustomVoice 的 TTS 后端硬性要求，否则服务拒绝启动 |
+| 参考音频必须 24 kHz | crispasr 的非 CustomVoice 配音后端硬性要求，否则服务拒绝启动（Ming 3.0 不受此限） |
+| Ming 3.0 仅英文等七语 | 中英日韩德法西，无中文方言/情感模板入口；单内置音色，音色差异靠参考音频或语言选项 |
+| audio.cpp 无 CUDA 构建 | 应用只收录 vulkan / metal / cpu 便携包：CUDA 版还需额外的 cudart 包（数百 MB），暂不随应用安装 |
 | 「保留 BGM」未实现 | 需人声分离，已明确不做简单 `amix`；参数已从界面移除 |
 | 密钥保护边界 | 非 Windows 为同目录密钥文件，目录整体复制等同泄露 |
 | 仅英文识别 | `parakeet-tdt-0.6b-v2` 固定 en；多语请选 qwen3-asr / sensevoice / cohere |
