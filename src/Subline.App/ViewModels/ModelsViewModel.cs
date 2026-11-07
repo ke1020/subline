@@ -30,7 +30,6 @@ public sealed partial class ModelsViewModel : ObservableObject
     private readonly IPromptLibraryStore _promptLibrary;
     private readonly ILlmClient _llm;
     private readonly LlmOptions _llmOptions;
-    private readonly IModelsDialogService _dialogs;
     private readonly EngineCatalog _engines;
     private readonly IShellService _shell;
     private readonly Action<string> _notify;
@@ -42,7 +41,7 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
         ILlmProfileStore profiles, ISecretStore secrets, IPromptLibraryStore promptLibrary,
-        ILlmClient llm, LlmOptions llmOptions, IModelsDialogService dialogs,
+        ILlmClient llm, LlmOptions llmOptions,
         EngineCatalog engines, IShellService shell, Action<string> notify)
     {
         _installer = installer;
@@ -53,7 +52,6 @@ public sealed partial class ModelsViewModel : ObservableObject
         _promptLibrary = promptLibrary;
         _llm = llm;
         _llmOptions = llmOptions;
-        _dialogs = dialogs;
         _engines = engines;
         _shell = shell;
         _notify = notify;
@@ -92,6 +90,7 @@ public sealed partial class ModelsViewModel : ObservableObject
                 if (args.PropertyName == nameof(EngineInstallCardViewModel.IsMissing))
                 {
                     OnPropertyChanged(nameof(HasMissingEngines));
+                    OnPropertyChanged(nameof(EngineGroupHeader));
                 }
             };
 
@@ -108,6 +107,7 @@ public sealed partial class ModelsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasMissingEngines));
+        OnPropertyChanged(nameof(EngineGroupHeader));
     }
 
     /// <summary>本地模型全量清单，顺序由 <see cref="SortLocalModels"/> 维护。</summary>
@@ -116,20 +116,35 @@ public sealed partial class ModelsViewModel : ObservableObject
     /// <summary>类型筛选芯片：首项为「全部」，其余只列清单里实际存在的类型。</summary>
     public ObservableCollection<LocalModelFilterViewModel> LocalFilters { get; } = new();
 
-    /// <summary>已安装分组（受当前筛选影响）。</summary>
-    public ObservableCollection<LocalModelViewModel> InstalledLocalModels { get; } = new();
+    /// <summary>分类分组：引擎单列一组，模型按转写 / 配音 / 其它分三组（都受当前筛选影响）。</summary>
+    public ObservableCollection<LocalModelViewModel> TranscriptionModels { get; } = new();
 
-    /// <summary>未安装分组（受当前筛选影响）。</summary>
-    public ObservableCollection<LocalModelViewModel> AvailableLocalModels { get; } = new();
+    public ObservableCollection<LocalModelViewModel> VoiceModels { get; } = new();
+
+    public ObservableCollection<LocalModelViewModel> OtherModels { get; } = new();
 
     public ObservableCollection<ApiProviderViewModel> ApiProviders { get; }
 
     public ObservableCollection<PromptTemplateViewModel> Prompts { get; } = new();
 
+    /// <summary>左列表的选中项，右侧表单只编辑这一项；增删 / 重载时由下方方法维护。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedApiProvider))]
+    private ApiProviderViewModel? _selectedApiProvider;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedPrompt))]
+    private PromptTemplateViewModel? _selectedPrompt;
+
+    public bool HasSelectedApiProvider => SelectedApiProvider is not null;
+
+    public bool HasSelectedPrompt => SelectedPrompt is not null;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLocalTabActive))]
     [NotifyPropertyChangedFor(nameof(IsApiTabActive))]
     [NotifyPropertyChangedFor(nameof(IsPromptTabActive))]
+    [NotifyPropertyChangedFor(nameof(PageTitle))]
     private ModelsTab _activeTab = ModelsTab.Local;
 
     public bool IsLocalTabActive => ActiveTab == ModelsTab.Local;
@@ -146,6 +161,14 @@ public sealed partial class ModelsViewModel : ObservableObject
     public bool IsApiTabActive => ActiveTab == ModelsTab.Api;
 
     public bool IsPromptTabActive => ActiveTab == ModelsTab.Prompts;
+
+    /// <summary>页内主标题跟随当前一级入口；窗口标题栏固定显示「模型管理」，不随标签页变化。</summary>
+    public string PageTitle => ActiveTab switch
+    {
+        ModelsTab.Api => ApiTabText,
+        ModelsTab.Prompts => PromptTabText,
+        _ => LocalTabText
+    };
 
     public string Title => _localizer.Get("Models.Title");
 
@@ -178,16 +201,15 @@ public sealed partial class ModelsViewModel : ObservableObject
             _ => ModelsTab.Local
         };
 
+    /// <summary>新增提示词：左列表就地建条默认项并选中，右侧表单编辑后失焦自动保存（不再弹窗）。</summary>
     [RelayCommand]
-    private async Task AddPromptAsync()
+    private void AddPrompt()
     {
-        var prompt = await _dialogs.AddPromptAsync().ConfigureAwait(true);
-        if (prompt is null)
-        {
-            return;
-        }
-
-        Prompts.Add(new PromptTemplateViewModel(this, prompt, _localizer));
+        var prompt = new PromptTemplate($"prompt-{Guid.NewGuid():N}",
+            _localizer.Get("Models.Prompts.NewName"), PromptCategory.Proofread, string.Empty);
+        var created = new PromptTemplateViewModel(this, prompt, _localizer);
+        Prompts.Add(created);
+        SelectedPrompt = created;
         SavePromptLibrary();
     }
 
@@ -195,6 +217,11 @@ public sealed partial class ModelsViewModel : ObservableObject
     {
         if (Prompts.Remove(prompt))
         {
+            if (ReferenceEquals(SelectedPrompt, prompt))
+            {
+                SelectedPrompt = Prompts.FirstOrDefault();
+            }
+
             SavePromptLibrary();
         }
     }
@@ -225,34 +252,25 @@ public sealed partial class ModelsViewModel : ObservableObject
         {
             Prompts.Add(new PromptTemplateViewModel(this, prompt, _localizer));
         }
+
+        SelectedPrompt = Prompts.FirstOrDefault();
     }
 
+    /// <summary>新增平台：左列表就地建条默认项并选中，名称 / 地址 / 模型 / 密钥都在右侧表单里编辑与保存。</summary>
     [RelayCommand]
-    private async Task AddProviderAsync()
+    private void AddProvider()
     {
-        var draft = await _dialogs.AddProviderAsync().ConfigureAwait(true);
-        if (draft is null)
+        var profile = new LlmProviderProfile
         {
-            return;
-        }
+            Id = NextProviderId(),
+            Name = _localizer.Get("Models.Api.Custom"),
+            Endpoint = "https://api.openai.com/v1",
+            Model = "gpt-4o-mini"
+        };
 
-        draft.Profile.Id = NextProviderId();
-
-        if (!string.IsNullOrWhiteSpace(draft.ApiKey))
-        {
-            try
-            {
-                _secrets.SetSecret(LlmSecrets.For(draft.Profile.Id), draft.ApiKey);
-            }
-            catch (Exception ex)
-            {
-                _notify(_localizer.Format("Models.Api.KeySaveFailed", ex.Message));
-                return;
-            }
-        }
-
-        var card = new ApiProviderViewModel(draft.Profile, this, _localizer);
+        var card = new ApiProviderViewModel(profile, this, _localizer);
         ApiProviders.Insert(0, card);
+        SelectedApiProvider = card;
         PersistProviders(_profiles.Active?.Id);
         _notify(_localizer.Format("Models.Api.Added", card.Name));
     }
@@ -355,6 +373,11 @@ public sealed partial class ModelsViewModel : ObservableObject
 
         var wasActive = card.IsActive;
         ApiProviders.Remove(card);
+        if (ReferenceEquals(SelectedApiProvider, card))
+        {
+            SelectedApiProvider = ApiProviders.FirstOrDefault();
+        }
+
         var activeId = wasActive ? ApiProviders[0].Id : _profiles.Active?.Id;
         PersistProviders(activeId);
         _notify(_localizer.Format("Models.Api.Deleted", card.Name));
@@ -373,6 +396,8 @@ public sealed partial class ModelsViewModel : ObservableObject
         {
             card.IsActive = string.Equals(card.Id, activeId, StringComparison.Ordinal);
         }
+
+        SelectedApiProvider = ApiProviders.FirstOrDefault(card => card.IsActive) ?? ApiProviders.FirstOrDefault();
     }
 
     private void PersistProviders(string? activeId)
@@ -471,30 +496,48 @@ public sealed partial class ModelsViewModel : ObservableObject
         _ => "Models.Kind.Asr"
     };
 
-    public string InstalledGroupHeader =>
-        _localizer.Format("Models.Local.Group.Installed", InstalledLocalModels.Count);
+    /// <summary>引擎分组只统计缺失的引擎（已安装的引擎不占一张卡片）。</summary>
+    public string EngineGroupHeader =>
+        _localizer.Format("Models.Local.Group.Engine", EngineCards.Count(card => card.IsMissing));
 
-    public string AvailableGroupHeader =>
-        _localizer.Format("Models.Local.Group.Available", AvailableLocalModels.Count);
+    public string TranscriptionGroupHeader =>
+        _localizer.Format("Models.Local.Group.Transcription", TranscriptionModels.Count);
 
-    public bool HasInstalledGroup => InstalledLocalModels.Count > 0;
+    public string VoiceGroupHeader =>
+        _localizer.Format("Models.Local.Group.Voice", VoiceModels.Count);
 
-    public bool HasAvailableGroup => AvailableLocalModels.Count > 0;
+    public string OtherGroupHeader =>
+        _localizer.Format("Models.Local.Group.Other", OtherModels.Count);
 
-    /// <summary>按类型筛选并重建两个分组：已安装在上，未安装在下。</summary>
+    public bool HasTranscriptionGroup => TranscriptionModels.Count > 0;
+
+    public bool HasVoiceGroup => VoiceModels.Count > 0;
+
+    public bool HasOtherGroup => OtherModels.Count > 0;
+
+    /// <summary>按类型筛选后重建分类分组；组内沿用全量清单顺序（已安装优先）。</summary>
     private void ApplyLocalFilter()
     {
-        IEnumerable<LocalModelViewModel> filtered = _localKindFilter is null
+        var filtered = (_localKindFilter is null
             ? LocalModels
-            : LocalModels.Where(model => model.Descriptor.Kind == _localKindFilter.Value);
+            : LocalModels.Where(model => model.Descriptor.Kind == _localKindFilter.Value)).ToList();
 
-        SyncGroup(InstalledLocalModels, filtered.Where(model => model.IsInstalled).ToList());
-        SyncGroup(AvailableLocalModels, filtered.Where(model => !model.IsInstalled).ToList());
+        SyncGroup(TranscriptionModels, filtered.Where(model => model.Descriptor.Kind == ModelKind.Asr).ToList());
+        SyncGroup(VoiceModels, filtered.Where(model => model.Descriptor.Kind == ModelKind.Tts).ToList());
+        SyncGroup(OtherModels, filtered
+            .Where(model => model.Descriptor.Kind is not (ModelKind.Asr or ModelKind.Tts)).ToList());
 
-        OnPropertyChanged(nameof(InstalledGroupHeader));
-        OnPropertyChanged(nameof(AvailableGroupHeader));
-        OnPropertyChanged(nameof(HasInstalledGroup));
-        OnPropertyChanged(nameof(HasAvailableGroup));
+        NotifyLocalGroups();
+    }
+
+    private void NotifyLocalGroups()
+    {
+        OnPropertyChanged(nameof(TranscriptionGroupHeader));
+        OnPropertyChanged(nameof(VoiceGroupHeader));
+        OnPropertyChanged(nameof(OtherGroupHeader));
+        OnPropertyChanged(nameof(HasTranscriptionGroup));
+        OnPropertyChanged(nameof(HasVoiceGroup));
+        OnPropertyChanged(nameof(HasOtherGroup));
     }
 
     /// <summary>就地增删/移动，避免整表重建导致卡片闪烁、丢焦点与重建绑定。</summary>
@@ -539,14 +582,15 @@ public sealed partial class ModelsViewModel : ObservableObject
         OnPropertyChanged(nameof(LocalTabText));
         OnPropertyChanged(nameof(ApiTabText));
         OnPropertyChanged(nameof(PromptTabText));
+        OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(PromptHint));
         OnPropertyChanged(nameof(AddPromptText));
         OnPropertyChanged(nameof(ReloadPromptText));
         OnPropertyChanged(nameof(LocalHint));
         OnPropertyChanged(nameof(ApiHint));
         OnPropertyChanged(nameof(AddText));
-        OnPropertyChanged(nameof(InstalledGroupHeader));
-        OnPropertyChanged(nameof(AvailableGroupHeader));
+        OnPropertyChanged(nameof(EngineGroupHeader));
+        NotifyLocalGroups();
 
         foreach (var filter in LocalFilters)
         {
@@ -629,28 +673,22 @@ public sealed partial class PromptTemplateViewModel : ObservableObject
 
     public string DeleteText => _localizer.Get("Models.Prompts.Delete");
 
+    public string SaveText => _localizer.Get("Models.Prompts.Save");
+
     public string NamePlaceholder => _localizer.Get("Models.Prompts.Name");
 
+    /// <summary>名称为空时兜底；字段改动只留在内存，不再失焦自动落盘。</summary>
     partial void OnNameChanged(string value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
             Name = _localizer.Get("Models.Prompts.NewName");
-            return;
-        }
-
-        _owner.SavePromptLibrary();
-    }
-
-    partial void OnContentChanged(string value) => _owner.SavePromptLibrary();
-
-    partial void OnSelectedCategoryChanged(PromptCategoryOption? value)
-    {
-        if (value is not null)
-        {
-            _owner.SavePromptLibrary();
         }
     }
+
+    /// <summary>显式保存：点「保存」才把当前编辑写进提示词库。</summary>
+    [RelayCommand]
+    private void Save() => _owner.SavePromptLibrary();
 
     [RelayCommand]
     private void Delete() => _owner.DeletePrompt(this);
@@ -663,6 +701,7 @@ public sealed partial class PromptTemplateViewModel : ObservableObject
         CategoryOptions[0].Label = _localizer.Get("Prompt.Category.Proofread");
         CategoryOptions[1].Label = _localizer.Get("Prompt.Category.ProofreadTranslate");
         OnPropertyChanged(nameof(DeleteText));
+        OnPropertyChanged(nameof(SaveText));
         OnPropertyChanged(nameof(NamePlaceholder));
     }
 }
@@ -801,6 +840,11 @@ public sealed partial class LocalModelViewModel : ObservableObject
 
     public bool IsDownloading => State == LocalModelState.Downloading;
 
+    /// <summary>四个互斥状态供按钮挑对应图标，避免用字符串判断动作。</summary>
+    public bool IsNotInstalled => State == LocalModelState.NotInstalled;
+
+    public bool IsFailed => State == LocalModelState.Failed;
+
     public string ProgressText => IsExtracting
         ? _localizer.Get("Models.Progress.Extracting")
         : BytesPerSecond > 0
@@ -819,6 +863,8 @@ public sealed partial class LocalModelViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(StateBrush))]
     [NotifyPropertyChangedFor(nameof(IsInstalled))]
     [NotifyPropertyChangedFor(nameof(IsDownloading))]
+    [NotifyPropertyChangedFor(nameof(IsNotInstalled))]
+    [NotifyPropertyChangedFor(nameof(IsFailed))]
     private LocalModelState _state;
 
     [ObservableProperty]

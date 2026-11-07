@@ -306,7 +306,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
-        ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner, IModelsDialogService modelsDialogs,
+        ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner,
         IUpdateChecker updateChecker, IVideoEncoderProbe encoderProbe)
     {
         _dispatcher = dispatcher;
@@ -393,7 +393,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Localize, SelectPreferencesTab));
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
-            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions, modelsDialogs,
+            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions,
             _engines, _shell, ShowToast);
 
         // 模型页的三个侧栏入口要跟随标签页高亮。

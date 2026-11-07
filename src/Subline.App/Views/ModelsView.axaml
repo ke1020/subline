@@ -71,12 +71,21 @@
                                            FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
                             </StackPanel>
                         </StackPanel>
-                        <!-- 已安装时按钮是「删除」，带垃圾桶图标；安装/取消不带，避免图标与动作不符 -->
+                        <!-- 四种状态各配一个语义图标：下载 → ArrowDownload、取消 → Dismiss、删除 → Delete、重试 → ArrowClockwise -->
                         <Button Grid.Column="1" Classes="btn sm" Command="{Binding ToggleCommand}"
                                 MinWidth="72" VerticalAlignment="Bottom">
                             <StackPanel Orientation="Horizontal" Spacing="4">
+                                <PathIcon Data="{StaticResource Icon.ArrowDownload}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                          IsVisible="{Binding IsNotInstalled}" VerticalAlignment="Center"
+                                          Foreground="{DynamicResource TextBrush}" />
+                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                          IsVisible="{Binding IsDownloading}" VerticalAlignment="Center"
+                                          Foreground="{DynamicResource TextBrush}" />
                                 <PathIcon Data="{StaticResource Icon.Delete}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                          IsVisible="{Binding IsInstalled}"
+                                          IsVisible="{Binding IsInstalled}" VerticalAlignment="Center"
+                                          Foreground="{DynamicResource TextBrush}" />
+                                <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                          IsVisible="{Binding IsFailed}" VerticalAlignment="Center"
                                           Foreground="{DynamicResource TextBrush}" />
                                 <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center" />
                             </StackPanel>
@@ -86,65 +95,66 @@
             </Border>
         </DataTemplate>
     </UserControl.Resources>
-    <Grid>
+    <Grid Margin="18,14,18,16" RowDefinitions="Auto,*" RowSpacing="12">
+
+        <!-- 顶部：与音视频合并同构 —— 主标题 + 当前页说明（Spacing=3），右侧按钮垂直居中对齐。 -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="{Binding PageTitle}"
+                           FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}" />
+                <TextBlock Text="{Binding LocalHint}" IsVisible="{Binding IsLocalTabActive}"
+                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
+                           TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding ApiHint}" IsVisible="{Binding IsApiTabActive}"
+                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
+                           TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding PromptHint}" IsVisible="{Binding IsPromptTabActive}"
+                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
+                           TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                        HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Classes="btn sm primary"
+                        Command="{Binding AddProviderCommand}"
+                        IsVisible="{Binding IsApiTabActive}"
+                        AutomationProperties.Name="AddApiProvider">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                  Foreground="White" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding AddText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="btn sm"
+                        Command="{Binding ReloadPromptsCommand}"
+                        IsVisible="{Binding IsPromptTabActive}"
+                        AutomationProperties.Name="ReloadPrompts">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                  Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ReloadPromptText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="btn sm primary"
+                        Command="{Binding AddPromptCommand}"
+                        IsVisible="{Binding IsPromptTabActive}"
+                        AutomationProperties.Name="AddPrompt">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                  Foreground="White" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding AddPromptText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
 
         <!-- 三个标签页已提升为侧栏一级菜单（模型管理分组），页内不再重复 tab 列表。 -->
-        <Grid>
-            <ScrollViewer HorizontalScrollBarVisibility="Disabled"
-                          VerticalScrollBarVisibility="Auto">
-                <Panel Margin="18,14,18,16">
-                    <StackPanel Spacing="12" IsVisible="{Binding IsLocalTabActive}">
-                        <!-- 引擎缺失卡片：安装入口统一在这里，装好即消失（不再占用首选项） -->
-                        <ItemsControl ItemsSource="{Binding EngineCards}" IsVisible="{Binding HasMissingEngines}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:EngineInstallCardViewModel">
-                                    <Border Classes="card" Margin="0,0,0,8" Padding="12"
-                                            IsVisible="{Binding IsMissing}"
-                                            BorderBrush="{DynamicResource AmberBorderBrush}">
-                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                                            <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,6,0,0"
-                                                     Fill="{DynamicResource AmberBrush}" />
-                                            <StackPanel Grid.Column="1" Spacing="5">
-                                                <StackPanel Orientation="Horizontal" Spacing="8">
-                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" />
-                                                    <Border Classes="model-chip" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding PurposeText}" />
-                                                    </Border>
-                                                </StackPanel>
-                                                <TextBlock Text="{Binding InfoText}" Classes="dim2" TextWrapping="Wrap"
-                                                           FontSize="{DynamicResource FontSizeCaption}" />
-                                                <ProgressBar IsVisible="{Binding ShowProgress}"
-                                                             Value="{Binding Progress}" Maximum="100" Height="3"
-                                                             Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
-                                                        VerticalAlignment="Center">
-                                                <Button Classes="btn sm"
-                                                        Content="{DynamicResource L.Pref.Tts.Download}"
-                                                        Command="{Binding InstallCommand}"
-                                                        IsVisible="{Binding CanDownload}" />
-                                                <Button Classes="btn sm"
-                                                        Content="{DynamicResource L.Pref.Tts.OpenFolder}"
-                                                        Command="{Binding OpenFolderCommand}"
-                                                        IsVisible="{Binding ShowManual}" />
-                                                <Button Classes="btn sm"
-                                                        Content="{DynamicResource L.Pref.Tts.Rescan}"
-                                                        Command="{Binding RescanCommand}"
-                                                        IsVisible="{Binding ShowManual}" />
-                                                <Button Classes="btn sm"
-                                                        Content="{DynamicResource L.Pref.Tts.Cancel}"
-                                                        Command="{Binding CancelCommand}"
-                                                        IsVisible="{Binding IsBusy}" />
-                                            </StackPanel>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-
-                        <TextBlock Text="{Binding LocalHint}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
-                                   TextWrapping="Wrap" />
-
+        <!-- 本地模型是整页长清单；API / 提示词是「左列表 + 右表单」，列表与表单各自滚动。 -->
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding IsLocalTabActive}"
+                      HorizontalScrollBarVisibility="Disabled"
+                      VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="12">
                         <!-- 类型筛选（U30）：芯片可换行，窄窗口下不挤压；「全部」为默认。 -->
                         <ItemsControl ItemsSource="{Binding LocalFilters}" Margin="0,0,-6,0">
                             <ItemsControl.ItemsPanel>
@@ -162,162 +172,385 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <!-- 已安装：每行两张卡片 -->
-                        <StackPanel Spacing="8" IsVisible="{Binding HasInstalledGroup}">
-                            <TextBlock Text="{Binding InstalledGroupHeader}"
-                                       FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
-                                       Foreground="{DynamicResource DimBrush}" />
-                            <ItemsControl ItemsSource="{Binding InstalledLocalModels}"
-                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
-                                          Margin="0,0,-8,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Columns="2" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </StackPanel>
-
-                        <!-- 未安装：与已安装分隔显示 -->
-                        <StackPanel Spacing="8" IsVisible="{Binding HasAvailableGroup}">
-                            <TextBlock Text="{Binding AvailableGroupHeader}"
-                                       FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
-                                       Foreground="{DynamicResource DimBrush}" />
-                            <ItemsControl ItemsSource="{Binding AvailableLocalModels}"
-                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
-                                          Margin="0,0,-8,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Columns="2" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </StackPanel>
-                    </StackPanel>
-
-                    <StackPanel Spacing="10" IsVisible="{Binding IsApiTabActive}">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <TextBlock Text="{Binding ApiHint}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
-                                       TextWrapping="Wrap" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Classes="btn sm" Content="{Binding AddText}"
-                                    Command="{Binding AddProviderCommand}"
-                                    AutomationProperties.Name="AddApiProvider" />
-                        </Grid>
-                        <ItemsControl ItemsSource="{Binding ApiProviders}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ApiProviderViewModel">
-                                    <Border Classes="api-card" Margin="0,0,0,6">
-                                        <StackPanel Spacing="7">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                <StackPanel Orientation="Horizontal" Spacing="7">
-                                                    <TextBox Text="{Binding Name, Mode=TwoWay}" Width="190"
-                                                             ToolTip.Tip="{Binding NameLabel}" />
-                                                    <Border Classes="model-chip" IsVisible="{Binding IsActive}"
+                        <!-- 分类分组一：引擎（只列缺失的引擎，装好即消失） -->
+                        <StackPanel Spacing="8" IsVisible="{Binding HasMissingEngines}">
+                            <TextBlock Text="{Binding EngineGroupHeader}"
+                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+                            <ItemsControl ItemsSource="{Binding EngineCards}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:EngineInstallCardViewModel">
+                                        <Border Classes="card" Margin="0,0,0,8" Padding="12"
+                                                IsVisible="{Binding IsMissing}"
+                                                BorderBrush="{DynamicResource AmberBorderBrush}">
+                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                                                <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,6,0,0"
+                                                         Fill="{DynamicResource AmberBrush}" />
+                                                <StackPanel Grid.Column="1" Spacing="5">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" />
+                                                        <Border Classes="model-chip" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding PurposeText}" />
+                                                        </Border>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding InfoText}" Classes="dim2" TextWrapping="Wrap"
+                                                               FontSize="{DynamicResource FontSizeCaption}" />
+                                                    <ProgressBar IsVisible="{Binding ShowProgress}"
+                                                                 Value="{Binding Progress}" Maximum="100" Height="3"
+                                                                 Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6"
                                                             VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding ActiveText}" />
-                                                    </Border>
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal"
-                                                            Spacing="6" VerticalAlignment="Center">
-                                                    <Ellipse Width="5" Height="5" VerticalAlignment="Center"
-                                                             Fill="{Binding StateBrush}" />
-                                                    <TextBlock Text="{Binding StatusText}" FontSize="{DynamicResource FontSizeCaption}"
-                                                               Classes="dim2" VerticalAlignment="Center" />
+                                                    <Button Classes="btn sm" Command="{Binding InstallCommand}"
+                                                            IsVisible="{Binding CanDownload}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <PathIcon Data="{StaticResource Icon.ArrowDownload}"
+                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                                      Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{DynamicResource L.Pref.Tts.Download}"
+                                                                       VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="btn sm"
+                                                            Content="{DynamicResource L.Pref.Tts.OpenFolder}"
+                                                            Command="{Binding OpenFolderCommand}"
+                                                            IsVisible="{Binding ShowManual}" />
+                                                    <Button Classes="btn sm"
+                                                            Content="{DynamicResource L.Pref.Tts.Rescan}"
+                                                            Command="{Binding RescanCommand}"
+                                                            IsVisible="{Binding ShowManual}" />
+                                                    <Button Classes="btn sm" Command="{Binding CancelCommand}"
+                                                            IsVisible="{Binding IsBusy}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="4">
+                                                            <PathIcon Data="{StaticResource Icon.Dismiss}"
+                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                                      Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{DynamicResource L.Pref.Tts.Cancel}"
+                                                                       VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
                                                 </StackPanel>
                                             </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
 
-                                            <StackPanel Spacing="4">
-                                                <TextBlock Text="{Binding EndpointLabel}"
+                        <!-- 分类分组二：转写（ASR），每行两张卡片 -->
+                        <StackPanel Spacing="8" IsVisible="{Binding HasTranscriptionGroup}">
+                            <TextBlock Text="{Binding TranscriptionGroupHeader}"
+                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+                            <ItemsControl ItemsSource="{Binding TranscriptionModels}"
+                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
+                                          Margin="0,0,-8,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- 分类分组三：配音（TTS） -->
+                        <StackPanel Spacing="8" IsVisible="{Binding HasVoiceGroup}">
+                            <TextBlock Text="{Binding VoiceGroupHeader}"
+                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+                            <ItemsControl ItemsSource="{Binding VoiceModels}"
+                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
+                                          Margin="0,0,-8,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
+
+                        <!-- 分类分组四：其它（标点 / 对齐 / 增强） -->
+                        <StackPanel Spacing="8" IsVisible="{Binding HasOtherGroup}">
+                            <TextBlock Text="{Binding OtherGroupHeader}"
+                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextBrush}" />
+                            <ItemsControl ItemsSource="{Binding OtherModels}"
+                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
+                                          Margin="0,0,-8,0">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <UniformGrid Columns="2" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                            </ItemsControl>
+                        </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- 远程 API：左列表选平台，右侧表单只编辑选中的一个 -->
+        <Grid Grid.Row="1" IsVisible="{Binding IsApiTabActive}">
+            <Grid ColumnDefinitions="280,*" ColumnSpacing="12">
+                <!-- 左列表 card 高度贴合条目数；条目过多时由外层 ScrollViewer 滚动，不再拉满整列 -->
+                <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <Border Classes="card" Padding="10" VerticalAlignment="Top">
+                        <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <TextBlock Text="{DynamicResource L.Models.Api.ListHeader}"
+                                           FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
+                                           Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
+                                <!-- 删除当前选中平台：图标按钮，hover 红底（App.axaml Button.delete-icon） -->
+                                <Button Grid.Column="1" Classes="delete-icon"
+                                        Command="{Binding SelectedApiProvider.DeleteCommand}"
+                                        IsVisible="{Binding HasSelectedApiProvider}"
+                                        ToolTip.Tip="{DynamicResource L.Models.Api.Delete}"
+                                        AutomationProperties.Name="DeleteApiProvider">
+                                    <PathIcon Data="{StaticResource Icon.Delete}"
+                                              Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
+                                </Button>
+                            </Grid>
+                            <ListBox Grid.Row="1" Classes="model-list"
+                                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                     ItemsSource="{Binding ApiProviders}"
+                                     SelectedItem="{Binding SelectedApiProvider, Mode=TwoWay}"
+                                     AutomationProperties.Name="ApiProviderList">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ApiProviderViewModel">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeSubtitle}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                         Fill="{Binding StateBrush}" />
+                                                <TextBlock Text="{Binding StatusText}"
                                                            FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
-                                                <TextBox Text="{Binding Endpoint, Mode=TwoWay}" />
                                             </StackPanel>
-
-                                            <Grid ColumnDefinitions="*,210" ColumnSpacing="8">
-                                                <StackPanel Spacing="4">
-                                                    <TextBlock Text="{Binding ModelLabel}"
-                                                               FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
-                                                    <TextBox Text="{Binding ModelName, Mode=TwoWay}" />
-                                                </StackPanel>
-                                                <StackPanel Grid.Column="1" Spacing="4">
-                                                    <TextBlock Text="{Binding ApiKeyLabel}"
-                                                               FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
-                                                    <TextBox Text="{Binding ApiKeyDraft, Mode=TwoWay}"
-                                                             PasswordChar="●"
-                                                             PlaceholderText="{Binding KeyPlaceholder}" />
-                                                </StackPanel>
-                                            </Grid>
-
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                                <TextBlock Text="{Binding KeyStateText}" FontSize="{DynamicResource FontSizeCaption}"
-                                                           Classes="dim2" VerticalAlignment="Center" />
-                                                <StackPanel Grid.Column="1" Orientation="Horizontal"
-                                                            Spacing="6">
-                                                    <Button Classes="btn sm" Content="{Binding SaveText}"
-                                                            Command="{Binding SaveCommand}" />
-                                                    <Button Classes="btn sm" Content="{Binding TestText}"
-                                                            Command="{Binding TestCommand}"
-                                                            IsEnabled="{Binding !IsTesting}" />
-                                                    <Button Classes="btn sm" Content="{Binding ActivateText}"
-                                                            Command="{Binding ActivateCommand}"
-                                                            IsVisible="{Binding !IsActive}" />
-                                                    <Button Classes="btn sm" Content="{Binding DeleteText}"
-                                                            Command="{Binding DeleteCommand}" />
-                                                </StackPanel>
-                                            </Grid>
                                         </StackPanel>
-                                    </Border>
+                                        <Border Grid.Column="1" Classes="model-chip" IsVisible="{Binding IsActive}"
+                                                VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ActiveText}" />
+                                        </Border>
+                                    </Grid>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-
-                    <StackPanel Spacing="10" IsVisible="{Binding IsPromptTabActive}">
-                        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-                            <TextBlock Text="{Binding PromptHint}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
-                                       TextWrapping="Wrap" VerticalAlignment="Center" />
-                            <Button Grid.Column="1" Classes="btn sm" Content="{Binding ReloadPromptText}"
-                                    Command="{Binding ReloadPromptsCommand}"
-                                    AutomationProperties.Name="ReloadPrompts" />
-                            <Button Grid.Column="2" Classes="btn sm" Content="{Binding AddPromptText}"
-                                    Command="{Binding AddPromptCommand}"
-                                    AutomationProperties.Name="AddPrompt" />
+                            </ListBox.ItemTemplate>
+                            </ListBox>
                         </Grid>
-                        <ItemsControl ItemsSource="{Binding Prompts}">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:PromptTemplateViewModel">
-                                    <Border Classes="api-card" Margin="0,0,0,6">
-                                        <StackPanel Spacing="7">
-                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                <TextBox Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
-                                                         PlaceholderText="{Binding NamePlaceholder}"
-                                                         AutomationProperties.Name="PromptName" />
-                                                <Button Grid.Column="1" Classes="btn sm"
-                                                        Content="{Binding DeleteText}"
-                                                        Command="{Binding DeleteCommand}"
-                                                        AutomationProperties.Name="DeletePrompt" />
+                    </Border>
+                </ScrollViewer>
+
+                <!-- 右侧表单：高度贴合内容，过长时由外层 ScrollViewer 滚动 -->
+                <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <Border Classes="api-card" IsVisible="{Binding HasSelectedApiProvider}"
+                            VerticalAlignment="Top">
+                        <ContentControl Content="{Binding SelectedApiProvider}"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="vm:ApiProviderViewModel">
+                                    <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="12">
+                                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Name}"
+                                                           FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis" />
+                                                <Border Classes="model-chip" IsVisible="{Binding IsActive}"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding ActiveText}" />
+                                                </Border>
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
+                                                        VerticalAlignment="Center">
+                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                         Fill="{Binding StateBrush}" />
+                                                <TextBlock Text="{Binding StatusText}"
+                                                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <StackPanel Grid.Row="1" Spacing="10" Margin="0,0,6,0">
+                                            <Grid ColumnDefinitions="88,*" ColumnSpacing="12">
+                                                <TextBlock Text="{Binding NameLabel}" VerticalAlignment="Center"
+                                                           Classes="dim2" />
+                                                <TextBox Grid.Column="1" Text="{Binding Name, Mode=TwoWay}"
+                                                         AutomationProperties.Name="ApiProviderName" />
                                             </Grid>
-                                            <ComboBox ItemsSource="{Binding CategoryOptions}"
+                                            <Grid ColumnDefinitions="88,*" ColumnSpacing="12">
+                                                <TextBlock Text="{Binding EndpointLabel}" VerticalAlignment="Center"
+                                                           Classes="dim2" />
+                                                <TextBox Grid.Column="1" Text="{Binding Endpoint, Mode=TwoWay}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="88,*" ColumnSpacing="12">
+                                                <TextBlock Text="{Binding ModelLabel}" VerticalAlignment="Center"
+                                                           Classes="dim2" />
+                                                <TextBox Grid.Column="1" Text="{Binding ModelName, Mode=TwoWay}" />
+                                            </Grid>
+                                            <Grid ColumnDefinitions="88,*" ColumnSpacing="12">
+                                                <TextBlock Text="{Binding ApiKeyLabel}" VerticalAlignment="Center"
+                                                           Classes="dim2" />
+                                                <TextBox Grid.Column="1" Text="{Binding ApiKeyDraft, Mode=TwoWay}"
+                                                         PasswordChar="●"
+                                                         PlaceholderText="{Binding KeyPlaceholder}" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding KeyStateText}" Margin="100,0,0,0"
+                                                       FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
+                                                       TextWrapping="Wrap" />
+                                        </StackPanel>
+
+                                        <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6"
+                                                    HorizontalAlignment="Right">
+                                            <Button Classes="btn sm" Command="{Binding TestCommand}"
+                                                    IsEnabled="{Binding !IsTesting}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                              Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding TestText}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="btn sm" Command="{Binding ActivateCommand}"
+                                                    IsVisible="{Binding !IsActive}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <PathIcon Data="{StaticResource Icon.Check}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                              Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding ActivateText}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="btn sm" Command="{Binding SaveCommand}">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <PathIcon Data="{StaticResource Icon.Save}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                              Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding SaveText}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </Grid>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
+                    </Border>
+                </ScrollViewer>
+
+                <Border Grid.Column="1" Classes="seg-empty" IsVisible="{Binding !HasSelectedApiProvider}"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource L.Models.Api.Empty}" TextWrapping="Wrap"
+                               TextAlignment="Center" />
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- 系统提示词：左列表选模板，右侧表单只编辑选中的一个 -->
+        <Grid Grid.Row="1" IsVisible="{Binding IsPromptTabActive}">
+            <Grid ColumnDefinitions="280,*" ColumnSpacing="12">
+                <!-- 左列表 card 高度贴合条目数；条目过多时由外层 ScrollViewer 滚动，不再拉满整列 -->
+                <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <Border Classes="card" Padding="10" VerticalAlignment="Top">
+                        <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
+                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                <TextBlock Text="{DynamicResource L.Models.Prompts.ListHeader}"
+                                           FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
+                                           Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
+                                <!-- 删除当前选中提示词：图标按钮，hover 红底（App.axaml Button.delete-icon） -->
+                                <Button Grid.Column="1" Classes="delete-icon"
+                                        Command="{Binding SelectedPrompt.DeleteCommand}"
+                                        IsVisible="{Binding HasSelectedPrompt}"
+                                        ToolTip.Tip="{DynamicResource L.Models.Prompts.Delete}"
+                                        AutomationProperties.Name="DeletePrompt">
+                                    <PathIcon Data="{StaticResource Icon.Delete}"
+                                              Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
+                                </Button>
+                            </Grid>
+                            <ListBox Grid.Row="1" Classes="model-list"
+                                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                     ItemsSource="{Binding Prompts}"
+                                     SelectedItem="{Binding SelectedPrompt, Mode=TwoWay}"
+                                     AutomationProperties.Name="PromptList">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PromptTemplateViewModel">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeSubtitle}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding SelectedCategory.Label}"
+                                                   FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Grid>
+                    </Border>
+                </ScrollViewer>
+
+                <!-- 右侧表单：高度贴合内容，过长时由外层 ScrollViewer 滚动；改动点「保存」才写入 -->
+                <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <Border Classes="api-card" IsVisible="{Binding HasSelectedPrompt}"
+                            VerticalAlignment="Top">
+                        <ContentControl Content="{Binding SelectedPrompt}"
+                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate x:DataType="vm:PromptTemplateViewModel">
+                                    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="12">
+                                        <TextBlock Grid.Row="0" Text="{Binding Name}"
+                                                   FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis" />
+
+                                        <Grid Grid.Row="1" ColumnDefinitions="88,*" ColumnSpacing="12">
+                                            <TextBlock Text="{DynamicResource L.Models.Prompts.Name}"
+                                                       VerticalAlignment="Center" Classes="dim2" />
+                                            <TextBox Grid.Column="1"
+                                                     Text="{Binding Name, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                     PlaceholderText="{Binding NamePlaceholder}"
+                                                     AutomationProperties.Name="PromptName" />
+                                        </Grid>
+
+                                        <Grid Grid.Row="2" ColumnDefinitions="88,*" ColumnSpacing="12">
+                                            <TextBlock Text="{DynamicResource L.Models.Prompts.Category}"
+                                                       VerticalAlignment="Center" Classes="dim2" />
+                                            <ComboBox Grid.Column="1"
+                                                      ItemsSource="{Binding CategoryOptions}"
                                                       SelectedItem="{Binding SelectedCategory, Mode=TwoWay}"
-                                                      Width="170" HorizontalAlignment="Left">
+                                                      Width="220" HorizontalAlignment="Left">
                                                 <ComboBox.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:PromptCategoryOption">
                                                         <TextBlock Text="{Binding Label}" />
                                                     </DataTemplate>
                                                 </ComboBox.ItemTemplate>
                                             </ComboBox>
-                                            <TextBox Text="{Binding Content, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                        </Grid>
+
+                                        <Grid Grid.Row="3" ColumnDefinitions="88,*" ColumnSpacing="12">
+                                            <TextBlock Text="{DynamicResource L.Models.Prompts.Content}"
+                                                       VerticalAlignment="Top" Margin="0,8,0,0" Classes="dim2" />
+                                            <TextBox Grid.Column="1"
+                                                     Text="{Binding Content, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
                                                      AcceptsReturn="True" TextWrapping="Wrap"
-                                                     MinHeight="90" MaxHeight="190"
+                                                     MinHeight="180"
                                                      ScrollViewer.VerticalScrollBarVisibility="Auto"
                                                      AutomationProperties.Name="PromptContent" />
-                                        </StackPanel>
-                                    </Border>
+                                        </Grid>
+
+                                        <Button Grid.Row="4" Classes="btn sm" Command="{Binding SaveCommand}"
+                                                HorizontalAlignment="Right"
+                                                AutomationProperties.Name="SavePrompt">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.Save}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding SaveText}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
-                </Panel>
-            </ScrollViewer>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
+                    </Border>
+                </ScrollViewer>
+
+                <Border Grid.Column="1" Classes="seg-empty" IsVisible="{Binding !HasSelectedPrompt}"
+                        VerticalAlignment="Center">
+                    <TextBlock Text="{DynamicResource L.Models.Prompts.Empty}" TextWrapping="Wrap"
+                               TextAlignment="Center" />
+                </Border>
+            </Grid>
         </Grid>
     </Grid>
 </UserControl>
