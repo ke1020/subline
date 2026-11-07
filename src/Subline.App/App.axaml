@@ -242,12 +242,107 @@
     <Application.Styles>
         <FluentTheme />
 
+        <!-- 全局按钮基线：所有按钮共用一套形状 / 描边 / 字号 / 交互反馈。
+             下方各历史变体只保留语义差异（主色、透明底、尺寸、危险操作），不再各自定义形状。 -->
+        <Style Selector="Button">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="7" />
+            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <!-- hover 只换底色 / 描边颜色 / 前景，绝不设 BorderThickness：
+             无边框菜单与按钮（side-*、win-btn、ghost、seg、delete-icon）的厚度由控件自身给 0，
+             模板里 ContentPresenter.BorderThickness 走 TemplateBinding，这里一旦写 1 就会凭空多出一圈边框。 -->
+        <Style Selector="Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <Style Selector="Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel4Brush}" />
+        </Style>
+
+        <Style Selector="Button:disabled">
+            <Setter Property="Opacity" Value="0.45" />
+        </Style>
+
+        <Style Selector="Button.primary">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="FontWeight" Value="Medium" />
+        </Style>
+
+        <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#6D9AFF" />
+            <Setter Property="BorderBrush" Value="#6D9AFF" />
+            <Setter Property="TextElement.Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="#4C7FE8" />
+        </Style>
+
+        <Style Selector="Button.ghost">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <Style Selector="Button.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+        </Style>
+
+        <Style Selector="Button.sm">
+            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
+        </Style>
+
         <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Transitions">
                 <Transitions>
                     <BrushTransition Property="Background" Duration="0:0:0.14" />
                 </Transitions>
             </Setter>
+        </Style>
+
+        <!-- 所有按钮与菜单项：只在 hover 时切手型光标，移开后由样式失活自动还原默认光标 -->
+        <Style Selector="Button:pointerover">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="MenuItem:pointerover">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="ListBoxItem:pointerover">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="ComboBoxItem:pointerover">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="TabItem:pointerover">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="CheckBox:pointerover">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="ToggleSwitch:pointerover">
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+
+        <Style Selector="ComboBox:pointerover">
+            <Setter Property="Cursor" Value="Hand" />
         </Style>
 
         <Style Selector="Window">
@@ -306,19 +401,11 @@
 
 
 
+        <!-- 标题栏 / 窗口按钮 / 步骤项：只保留透明底、尺寸与对齐，其余继承全局基线 -->
         <Style Selector="Button.tb-btn">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="CornerRadius" Value="7" />
             <Setter Property="Padding" Value="12,6" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
-        </Style>
-
-        <Style Selector="Button.tb-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Button.win-btn">
@@ -327,32 +414,16 @@
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="Width" Value="38" />
             <Setter Property="Height" Value="30" />
-            <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="0" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-
-        <Style Selector="Button.win-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Button.step">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,8" />
-            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
-        </Style>
-
-        <Style Selector="Button.step:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Button.step.active">
@@ -411,20 +482,14 @@
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
+        <!-- 侧栏菜单项：只保留透明底、左对齐与选中态，形状 / hover 继承全局基线 -->
         <Style Selector="Button.side-item">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Padding" Value="10,8" />
-            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Left" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
-        </Style>
-
-        <Style Selector="Button.side-item:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Button.side-item.active">
@@ -439,110 +504,59 @@
             <Setter Property="Foreground" Value="#CBB4FF" />
         </Style>
 
-        <Style Selector="Button.btn">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="CornerRadius" Value="7" />
-            <Setter Property="Padding" Value="13,7" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
+        <!-- btn / primary / ghost / sm 家族统一走全局基线，不再各写一套形状与 hover -->
+
+        <!-- 左列表右上角的删除按钮：纯图标，hover 时红底 + 红图标 -->
+        <Style Selector="Button.delete-icon">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="26" />
+            <Setter Property="Height" Value="26" />
         </Style>
 
-        <Style Selector="Button.btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+        <Style Selector="Button.delete-icon /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
         </Style>
 
-        <Style Selector="Button.btn.primary">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="Foreground" Value="White" />
-            <Setter Property="FontWeight" Value="Medium" />
-        </Style>
-
-        <Style Selector="Button.btn.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#6D9AFF" />
-            <Setter Property="TextElement.Foreground" Value="White" />
-        </Style>
-
-        <Style Selector="Button.btn.ghost">
-            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
-        </Style>
-
-        <Style Selector="Button.btn.ghost:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-        </Style>
-
-        <Style Selector="Button.btn.sm">
-            <Setter Property="Padding" Value="9,4" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
-            <Setter Property="CornerRadius" Value="6" />
-        </Style>
-
-        <Style Selector="Button.mini-btn">
-            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style Selector="Button.delete-icon PathIcon">
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="CornerRadius" Value="5" />
+        </Style>
+
+        <Style Selector="Button.delete-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource RedSoftBrush}" />
+        </Style>
+
+        <Style Selector="Button.delete-icon:pointerover PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource RedBrush}" />
+        </Style>
+
+        <!-- 方形图标按钮：只保留尺寸与字号，其余继承全局基线 -->
+        <Style Selector="Button.mini-btn">
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="Width" Value="22" />
             <Setter Property="Height" Value="22" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-        </Style>
-
-        <Style Selector="Button.mini-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
         </Style>
 
         <Style Selector="Button.ctrl-btn">
-            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Width" Value="24" />
             <Setter Property="Height" Value="24" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
         </Style>
 
-        <Style Selector="Button.ctrl-btn.primary">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="Foreground" Value="White" />
-        </Style>
-
-        <Style Selector="Button.ctrl-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
-        </Style>
-
-        <Style Selector="Button.ctrl-btn.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#6D9AFF" />
-            <Setter Property="TextElement.Foreground" Value="White" />
-        </Style>
-
+        <!-- 分段控件：透明底 + 选中态，其余继承全局基线 -->
         <Style Selector="Button.seg">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="8,6" />
             <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-        </Style>
-
-        <Style Selector="Button.seg:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Button.seg.active">
@@ -747,7 +761,17 @@
             <Setter Property="MinHeight" Value="32" />
         </Style>
 
+        <!-- 悬停：只把常态边框轻轻提亮（比聚焦的强调蓝更淡），厚度显式锁 1px；
+             写在聚焦样式之前，两个伪类同时命中时由聚焦样式覆盖。 -->
+        <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}" />
+        </Style>
+
+        <!-- 聚焦态的厚度由 Fluent 主题直接设在模板部件上（默认 2），必须在同一部件选择器里压回 1px，
+             否则只写控件级 BorderThickness 不生效，聚焦时边框会变粗并带出内容位移。 -->
         <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderThickness" Value="1" />
             <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
         </Style>
 
@@ -761,6 +785,18 @@
             <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <Setter Property="MinHeight" Value="32" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+
+        <!-- Select / ComboBox：Fluent 把 hover 的底色与描边直接设在模板部件 Border#Background 上，
+             所以在同一部件上覆盖，保持和 TextBox 一致的淡色边框 + 同档背景；
+             厚度沿用 ComboBox 基线（1px），hover/focus 里不再写 BorderThickness。 -->
+        <Style Selector="ComboBox:pointerover /template/ Border#Background">
+            <Setter Property="Background" Value="{DynamicResource Panel4Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}" />
+        </Style>
+
+        <Style Selector="ComboBox:focus /template/ Border#Background">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
         </Style>
 
         <Style Selector="Slider">
@@ -824,20 +860,13 @@
         <Style Selector="Button.side-btn">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="10,8" />
+            <Setter Property="Padding" Value="10,10" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <!-- U5：侧栏不参与 Tab 序（否则到文件列表要按十余次 Tab）；
                  键盘通路改由 Ctrl+1..6（分类 / 合并 / 模型）提供。 -->
             <Setter Property="IsTabStop" Value="False" />
-        </Style>
-
-        <Style Selector="Button.side-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Button.side-btn.active /template/ ContentPresenter#PART_ContentPresenter">
@@ -872,19 +901,11 @@
         <Style Selector="Button.side-icon">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="0" />
             <Setter Property="Width" Value="40" />
-            <Setter Property="Height" Value="32" />
+            <Setter Property="Height" Value="36" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Center" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-        </Style>
-
-        <Style Selector="Button.side-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Button.side-icon.active /template/ ContentPresenter#PART_ContentPresenter">
@@ -915,34 +936,17 @@
         <Style Selector="Button.side-action">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Padding" Value="10,9" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
-        </Style>
-
-        <Style Selector="Button.side-action:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Button.lang-row">
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="12,9" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
-        </Style>
-
-        <Style Selector="Button.lang-row:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
         <Style Selector="Button.lang-row.active /template/ ContentPresenter#PART_ContentPresenter">
@@ -1436,18 +1440,12 @@
             <Setter Property="Padding" Value="3,2" />
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="MinHeight" Value="0" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Cursor" Value="Hand" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="Transitions">
                 <Transitions>
                     <BrushTransition Property="Background" Duration="0:0:0.14" />
                 </Transitions>
             </Setter>
-        </Style>
-
-        <Style Selector="Button.sec-arrow:pointerover">
-            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
         </Style>
 
         <Style Selector="Button.sec-arrow PathIcon">

@@ -51,14 +51,39 @@
 
     <Grid RowDefinitions="Auto,*,Auto" Margin="16,14" RowSpacing="12">
 
-        <!-- 标题在窗口标题栏里，正文只留一句说明 -->
-        <TextBlock Grid.Row="0" Text="{DynamicResource L.Merge.Subtitle}" FontSize="{DynamicResource FontSizeBody}"
-                   Classes="dim2" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
+        <!-- 顶部：主标题 + 副标题，右侧操作按钮与两行标题垂直居中对齐 -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="{DynamicResource L.Merge.Title}"
+                           FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextBrush}" />
+                <TextBlock Text="{DynamicResource L.Merge.Subtitle}" FontSize="{DynamicResource FontSizeBody}"
+                           Classes="dim2" TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
+            </StackPanel>
 
-        <!-- 左：素材 → 字幕 → 输出；右：水印预览（随窗口高度伸缩） -->
-        <Grid Grid.Row="1" ColumnDefinitions="*,360" ColumnSpacing="14">
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                        HorizontalAlignment="Right" VerticalAlignment="Center">
+                <Button Classes="btn sm" Command="{Binding CloseCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.DismissCircle}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                  VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Merge.Cancel}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="btn sm primary" Command="{Binding EnqueueCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.AddCircle}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                  VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Merge.Enqueue}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
 
-            <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto"
+        <!-- 左：水印预览（固定宽）；右：素材 → 字幕 → 输出 -->
+        <Grid Grid.Row="1" ColumnDefinitions="360,*" ColumnSpacing="14">
+
+            <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="12">
 
@@ -207,8 +232,8 @@
                 </StackPanel>
             </ScrollViewer>
 
-            <!-- 水印预览：高度随内容走，不随右栏剩余空间拉伸 -->
-            <Border Grid.Column="1" Classes="card" VerticalAlignment="Top">
+            <!-- 水印预览：高度随内容走，不随左栏剩余空间拉伸 -->
+            <Border Grid.Column="0" Classes="card" VerticalAlignment="Top">
                 <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="10">
                     <TextBlock Grid.Row="0" Text="{DynamicResource L.Merge.Preview}" Classes="card-title"
                                Margin="0" />
@@ -260,26 +285,9 @@
             </Border>
         </Grid>
 
-        <!-- 底部：状态 + 操作 -->
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-            <TextBlock Text="{Binding Status}" VerticalAlignment="Center" FontSize="{DynamicResource FontSizeBody}"
-                       Foreground="{DynamicResource DimBrush}" TextWrapping="Wrap" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button Classes="btn sm" Command="{Binding CloseCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <PathIcon Data="{StaticResource Icon.DismissCircle}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                  VerticalAlignment="Center" />
-                        <TextBlock Text="{DynamicResource L.Merge.Cancel}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-                <Button Classes="btn sm primary" Command="{Binding EnqueueCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <PathIcon Data="{StaticResource Icon.AddCircle}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
-                                  VerticalAlignment="Center" />
-                        <TextBlock Text="{DynamicResource L.Merge.Enqueue}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
-            </StackPanel>
-        </Grid>
+        <!-- 底部：状态 -->
+        <TextBlock Grid.Row="2" Text="{Binding Status}" VerticalAlignment="Center"
+                   FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource DimBrush}"
+                   TextWrapping="Wrap" />
     </Grid>
 </UserControl>

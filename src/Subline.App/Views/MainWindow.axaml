@@ -177,7 +177,7 @@
 
         <!-- ==================== 标题栏 ==================== -->
         <Border Grid.Row="0" Classes="titlebar" PointerPressed="TitleBar_PointerPressed">
-            <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto,Auto" Margin="14,0,6,0">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" Margin="14,0,6,0">
                 <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <!-- 品牌标按屏幕缩放挑 1:1 位图（见 Controls/BrandMark），不在运行时缩放 -->
                     <controls:BrandMark Width="20" Height="20" VerticalAlignment="Center" />
@@ -186,18 +186,12 @@
                                VerticalAlignment="Center" />
                 </StackPanel>
 
-                <Border Grid.Column="1" Width="1" Height="18" Background="{DynamicResource BorderBrush}" Margin="10,0" />
+                <!-- 主副标题已移到各页面正文，标题栏只保留品牌标与右侧操作区 -->
 
-                <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="1">
-                    <TextBlock Text="{Binding ProjectTitle}" FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="Medium" />
-                    <TextBlock Text="{Binding ProjectSummary}" FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
-                               TextTrimming="CharacterEllipsis" />
-                </StackPanel>
-
-                <TextBlock Grid.Column="4" Text="{Binding QueueStatusText}" FontSize="{DynamicResource FontSizeBody}" Classes="dim2"
+                <TextBlock Grid.Column="2" Text="{Binding QueueStatusText}" FontSize="{DynamicResource FontSizeBody}" Classes="dim2"
                            VerticalAlignment="Center" Margin="0,0,10,0" />
 
-                <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <!-- U15：AccessText 解析 _ 标记并向窗口注册访问键，Alt+A 直接触发命令 -->
                     <Button Classes="tb-btn"
                             Command="{Binding AddFilesCommand}" VerticalAlignment="Center">
@@ -209,7 +203,7 @@
                 </StackPanel>
 
                 <!-- macOS 上改用系统装饰（原生红绿灯），这组自绘按钮会在代码里隐藏 -->
-                <StackPanel x:Name="WindowButtons" Grid.Column="6" Orientation="Horizontal" Spacing="2"
+                <StackPanel x:Name="WindowButtons" Grid.Column="4" Orientation="Horizontal" Spacing="2"
                             VerticalAlignment="Center" Margin="8,0,0,0">
                     <Button Classes="win-btn" Click="Minimize_Click"
                             AutomationProperties.Name="MinimizeWindow"
@@ -234,8 +228,9 @@
              GridLength 没有 animator，绑定切换只能瞬跳；折叠/展开与文件页切换时按 220ms 插值写入。 -->
         <Grid Grid.Row="1" Name="BodyGrid">
             <Grid.ColumnDefinitions>
-                <!-- 这里的数值只是首次布局前的兜底，真正的宽/上下限由 UpdateLayoutColumns 设置 -->
-                <ColumnDefinition Width="178" MinWidth="120" MaxWidth="360" />
+                <!-- 这里的数值只是首次布局前的兜底，真正的宽/上下限由 UpdateLayoutColumns 设置；
+                     与 MainViewModel.DefaultSidebarWidth 保持一致 -->
+                <ColumnDefinition Width="200" MinWidth="120" MaxWidth="360" />
                 <!-- 分隔条列本身不占宽：视觉上是相邻面板自带的 1px 边框，命中区靠分隔条负边距向两侧扩到 9px -->
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" MinWidth="320" />
@@ -511,7 +506,7 @@
                             <TextBlock Text="{Binding SelectedCount}" FontSize="{DynamicResource FontSizeBody}" Foreground="{DynamicResource AccentBrush}" />
                             <TextBlock Text="{DynamicResource L.Toolbar.Items}" FontSize="{DynamicResource FontSizeBody}" Classes="dim2" />
                         </StackPanel>
-                        <Button Grid.Column="3" Classes="btn sm ghost"
+                        <Button Grid.Column="3" Classes="btn sm"
                                 Command="{Binding ClearFilesCommand}" VerticalAlignment="Center"
                                 AutomationProperties.Name="ClearList">
                             <StackPanel Orientation="Horizontal" Spacing="5">
@@ -520,7 +515,7 @@
                                 <TextBlock Text="{DynamicResource L.Toolbar.ClearList}" VerticalAlignment="Center" />
                             </StackPanel>
                         </Button>
-                        <Button Grid.Column="4" Classes="btn sm ghost"
+                        <Button Grid.Column="4" Classes="btn sm"
                                 Command="{Binding RemoveSelectedCommand}" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <PathIcon Data="{StaticResource Icon.SubtractCircle}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
@@ -1066,7 +1061,7 @@
                                 </Button>
                                 <Border Width="1" Height="16" Background="{DynamicResource BorderBrush}"
                                         VerticalAlignment="Center" />
-                                <Button Classes="btn sm ghost" Command="{Binding CloseQueueCommand}"
+                                <Button Classes="btn sm" Command="{Binding CloseQueueCommand}"
                                         VerticalAlignment="Center">
                                     <StackPanel Orientation="Horizontal" Spacing="5">
                                         <PathIcon Data="{StaticResource Icon.ArrowDown}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
@@ -2277,14 +2272,14 @@
                             <!-- U18：底栏收口「备份 / 重置 / 帮助」三个入口，省得用户去翻文档 -->
                             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                                         VerticalAlignment="Center">
-                                <Button Classes="btn sm ghost"
+                                <Button Classes="btn sm"
                                         Content="{DynamicResource L.Shortcuts.Title}"
                                         Command="{Binding ToggleShortcutsCommand}"
                                         ToolTip.Tip="{DynamicResource L.Shortcuts.Hint}" />
-                                <Button Classes="btn sm ghost"
+                                <Button Classes="btn sm"
                                         Content="{DynamicResource L.Pref.Footer.OpenFolder}"
                                         Command="{Binding OpenSettingsFolderCommand}" />
-                                <Button Classes="btn sm ghost"
+                                <Button Classes="btn sm"
                                         Content="{DynamicResource L.Pref.Reset.Button}"
                                         Command="{Binding RequestResetSettingsCommand}" />
                                 <Button Classes="btn sm primary"

@@ -798,7 +798,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private const double CollapsedSidebarWidth = 56;
     private const double CollapsedInspectorWidth = 44;
-    private const double DefaultSidebarWidth = 178;
+    private const double DefaultSidebarWidth = 200;
     private const double DefaultInspectorWidth = 342;
 
     /// <summary>窄于此宽度进入紧凑布局：自动收起检查器，状态栏转两行。</summary>
