@@ -1,0 +1,26 @@
+{
+  "version": "b12182",
+  "baseUrl": "https://github.com/ggml-org/llama.cpp/releases/download/{version}/{file}",
+  "assets": {
+    "win-x64": [
+      { "variant": "cpu", "file": "llama-b12182-bin-win-cpu-x64.zip", "archive": "zip", "sha256": "e068c483e2ea97bf09121ec0bbe085bd43470bb67d9062c7c66162164aea5834", "size": 24749504 },
+      { "variant": "vulkan", "file": "llama-b12182-bin-win-vulkan-x64.zip", "archive": "zip", "sha256": "f75238d0cbd2a9e1ff66074ae368246f5bf91c8f6cd8c1f78b3bc6f6f3a1aa8f", "size": 37709766 }
+    ],
+    "win-arm64": [
+      { "variant": "cpu", "file": "llama-b12182-bin-win-cpu-arm64.zip", "archive": "zip", "sha256": "aa9543c2af0f2e78f3bda9149a634f3cd615d1f184393d5ab39d706a2b0fa9d2", "size": 13226153 }
+    ],
+    "linux-x64": [
+      { "variant": "cpu", "file": "llama-b12182-bin-ubuntu-x64.tar.gz", "archive": "tar.gz", "sha256": "c1dbfdb9cbef7ee50b6ab08142d6424184d68b242906837770439ed118c57d99", "size": 23058802 },
+      { "variant": "vulkan", "file": "llama-b12182-bin-ubuntu-vulkan-x64.tar.gz", "archive": "tar.gz", "sha256": "48e5be53921e4213991b6210727941f8a0645c75099d6e1594a126d6d5428fcf", "size": 35871160 }
+    ],
+    "linux-arm64": [
+      { "variant": "cpu", "file": "llama-b12182-bin-ubuntu-arm64.tar.gz", "archive": "tar.gz", "sha256": "57a4c7f59d2e8c790872141f0f9299cd5cc53b20e3ef3fcf2a7f3344eb8f1e72", "size": 18731999 }
+    ],
+    "osx-arm64": [
+      { "variant": "metal", "file": "llama-b12182-bin-macos-arm64.tar.gz", "archive": "tar.gz", "sha256": "71cfee075e0c54852e225dafdc8dc79c32b26e8d45f052369b7d4f78d2ccf1a6", "size": 16698597 }
+    ],
+    "osx-x64": [
+      { "variant": "metal", "file": "llama-b12182-bin-macos-x64.tar.gz", "archive": "tar.gz", "sha256": "8447e61fb17a6b878c958750b181e75fa3295a07b3e5922529e8c259d8e175ac", "size": 12437210 }
+    ]
+  }
+}

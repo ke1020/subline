@@ -120,17 +120,18 @@ public static class ParamSchema
             hintKey: "Param.SpeechEnhanceHint"));
 
     private static readonly ParamSectionDef CorrectTranslateSection = new("translate", "Param.CorrectTranslate",
+        // 提示词只能通过 prompts.json 配置，按处理方式自动取用，参数面板不再暴露选择项。
         Select("translateMode", "Param.TranslateMode",
             (MediaParameterValues.TranslateModeProofread, "Opt.ProofreadOnly"),
-            (MediaParameterValues.TranslateModeProofreadTranslate, "Opt.ProofreadTranslate")),
-        Select("translatePrompt", "Param.TranslatePrompt"),
+            (MediaParameterValues.TranslateModeProofreadTranslate, "Opt.ProofreadTranslate"),
+            (MediaParameterValues.TranslateModeTranslateOnly, "Opt.TranslateOnly")),
         Select("translateTarget", "Param.TargetLanguage",
             ("English", "English"), ("简体中文", "简体中文"), ("繁體中文", "繁體中文"),
             ("日本語", "日本語"), ("한국어", "한국어"),
             ("Español", "Español"), ("Français", "Français"), ("Deutsch", "Deutsch")));
 
     private static readonly ParamSectionDef TtsSection = new("tts", "Param.Tts",
-        // 模型、参考音色与引擎路径属于全局配置，统一在首选项 → 通用 → 配音引擎中维护。
+        // 模型在参数面板里选（写入全局设置），参考音色与引擎路径在首选项 → 引擎中维护。
         new ParamFieldDef("ttsEngineNote", "Param.TtsEngineNote", ParamFieldKind.Note),
         new ParamFieldDef("speed", "Param.Speed", ParamFieldKind.Range, minimum: 50, maximum: 150),
         new ParamFieldDef("alignMode", "Param.AlignMode", ParamFieldKind.Select,

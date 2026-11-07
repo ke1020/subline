@@ -21,76 +21,174 @@
         <conv:PixelsToGridLengthConverter x:Key="PixelsToGridLength" />
 
             <SolidColorBrush x:Key="ClearBrush" Color="#00000000" />
-            <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#171B22" />
-            <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1D222B" />
-            <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#171B22" />
-            <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#1D222B" />
-            <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#34508F" />
-            <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#34508F" />
-            <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#34508F" />
-            <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#171B22" />
-            <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#171B22" />
-            <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#171B22" />
-            <SolidColorBrush x:Key="BgBrush" Color="#0B0D11" />
-            <SolidColorBrush x:Key="PanelBrush" Color="#12151B" />
-            <SolidColorBrush x:Key="Panel2Brush" Color="#171B22" />
-            <SolidColorBrush x:Key="Panel3Brush" Color="#1D222B" />
-            <SolidColorBrush x:Key="Panel4Brush" Color="#252B36" />
-            <SolidColorBrush x:Key="BorderBrush" Color="#242A34" />
-            <SolidColorBrush x:Key="BorderLightBrush" Color="#333B48" />
-            <SolidColorBrush x:Key="TextBrush" Color="#E6E9EF" />
-            <SolidColorBrush x:Key="DimBrush" Color="#8B93A4" />
-            <SolidColorBrush x:Key="Dim2Brush" Color="#5D6577" />
-            <SolidColorBrush x:Key="AccentBrush" Color="#5B8CFF" />
-            <SolidColorBrush x:Key="Accent2Brush" Color="#9D6BFF" />
-            <SolidColorBrush x:Key="AccentDimBrush" Color="#34508F" />
-            <SolidColorBrush x:Key="AccentSoftBrush" Color="#1F5B8CFF" />
-            <SolidColorBrush x:Key="Accent2SoftBrush" Color="#1F9D6BFF" />
-            <SolidColorBrush x:Key="GreenBrush" Color="#3DDC97" />
-            <SolidColorBrush x:Key="AmberBrush" Color="#F5B942" />
-            <SolidColorBrush x:Key="RedBrush" Color="#FF6B6B" />
-            <SolidColorBrush x:Key="GreenSoftBrush" Color="#213DDC97" />
-            <SolidColorBrush x:Key="AmberSoftBrush" Color="#21F5B942" />
-            <SolidColorBrush x:Key="RedSoftBrush" Color="#21FF6B6B" />
-            <SolidColorBrush x:Key="GreenBorderBrush" Color="#403DDC97" />
-            <SolidColorBrush x:Key="AmberBorderBrush" Color="#40F5B942" />
-            <SolidColorBrush x:Key="MonoBrush" Color="#9AA3B2" />
 
-            <!-- U14：遮罩与强调文字色令牌。遮罩此前各处写死 #A606080C / #B306080C，
-                 强调文字写死 #9DBCFF，改一处要翻遍所有 View，这里统一收口。 -->
-            <SolidColorBrush x:Key="OverlayBrush" Color="#A606080C" />
-            <!-- U34：拖拽遮罩要盖住正下方同位置的文字，70% 会透出重影（提示文字与格式清单叠在一起），
-                 因此比普通对话框遮罩更实——留 2% 只是为了让「底下列表还在」这件事有极轻的暗示。 -->
-            <SolidColorBrush x:Key="OverlayStrongBrush" Color="#FA06080C" />
-            <SolidColorBrush x:Key="AccentTextBrush" Color="#9DBCFF" />
+            <!-- 主题令牌：深浅两套同名定义，运行期只切 Application.RequestedThemeVariant（规范 §8.2）。
+                 面层由低到高：Bg（窗口底）→ Panel（面板 / 卡片）→ Panel2（块面 / 输入框）
+                 → Panel3（hover）→ Panel4（按下 / 更深一档）。
+                 Fluent 控件的 hover / focus 底色也在这里成对覆盖，避免浅色主题下残留深色块。 -->
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#171B22" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#1D222B" />
+                    <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#171B22" />
+                    <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#1D222B" />
+                    <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#34508F" />
+                    <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#34508F" />
+                    <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#34508F" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#171B22" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#171B22" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#171B22" />
+                    <SolidColorBrush x:Key="BgBrush" Color="#0B0D11" />
+                    <SolidColorBrush x:Key="PanelBrush" Color="#12151B" />
+                    <SolidColorBrush x:Key="Panel2Brush" Color="#171B22" />
+                    <SolidColorBrush x:Key="Panel3Brush" Color="#1D222B" />
+                    <SolidColorBrush x:Key="Panel4Brush" Color="#252B36" />
+                    <SolidColorBrush x:Key="BorderBrush" Color="#242A34" />
+                    <SolidColorBrush x:Key="BorderLightBrush" Color="#333B48" />
+                    <SolidColorBrush x:Key="TextBrush" Color="#E6E9EF" />
+                    <SolidColorBrush x:Key="DimBrush" Color="#8B93A4" />
+                    <SolidColorBrush x:Key="Dim2Brush" Color="#5D6577" />
+                    <SolidColorBrush x:Key="AccentBrush" Color="#5B8CFF" />
+                    <SolidColorBrush x:Key="Accent2Brush" Color="#9D6BFF" />
+                    <SolidColorBrush x:Key="AccentDimBrush" Color="#34508F" />
+                    <SolidColorBrush x:Key="AccentSoftBrush" Color="#1F5B8CFF" />
+                    <SolidColorBrush x:Key="Accent2SoftBrush" Color="#1F9D6BFF" />
+                    <SolidColorBrush x:Key="GreenBrush" Color="#3DDC97" />
+                    <SolidColorBrush x:Key="AmberBrush" Color="#F5B942" />
+                    <SolidColorBrush x:Key="RedBrush" Color="#FF6B6B" />
+                    <SolidColorBrush x:Key="GreenSoftBrush" Color="#213DDC97" />
+                    <SolidColorBrush x:Key="AmberSoftBrush" Color="#21F5B942" />
+                    <SolidColorBrush x:Key="RedSoftBrush" Color="#21FF6B6B" />
+                    <SolidColorBrush x:Key="GreenBorderBrush" Color="#403DDC97" />
+                    <SolidColorBrush x:Key="AmberBorderBrush" Color="#40F5B942" />
+                    <SolidColorBrush x:Key="MonoBrush" Color="#9AA3B2" />
 
-            <!-- U33：空状态拖放区配色。整块与页面同底色——不加渐变底、不加虚线框，
-                 只靠图标盘与光晕把视线收到「可以往里放东西」的区域，下方用一条淡出分割线接格式表。 -->
-            <LinearGradientBrush x:Key="DropIconTileBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-                <GradientStop Offset="0" Color="#4D5B8CFF" />
-                <GradientStop Offset="1" Color="#1F5B8CFF" />
-            </LinearGradientBrush>
-            <RadialGradientBrush x:Key="DropGlowBrush" Center="50%,50%" GradientOrigin="50%,50%"
-                                 RadiusX="50%" RadiusY="50%">
-                <GradientStop Offset="0" Color="#335B8CFF" />
-                <GradientStop Offset="1" Color="#005B8CFF" />
-            </RadialGradientBrush>
-            <!-- 分隔线两端淡出，在没有卡片边框的情况下也不会像横切一刀 -->
-            <LinearGradientBrush x:Key="DropDividerBrush" StartPoint="0%,0%" EndPoint="100%,0%">
-                <GradientStop Offset="0" Color="#00242A34" />
-                <GradientStop Offset="0.5" Color="#242A34" />
-                <GradientStop Offset="1" Color="#00242A34" />
-            </LinearGradientBrush>
-            <!-- 图标外两圈同心圆角盘，圆角与尺寸逐级 32 / 26 / 20；描边渐亮、填充渐淡，把视线收到图标上 -->
-            <SolidColorBrush x:Key="DropRingOuterBrush" Color="#335B8CFF" />
-            <SolidColorBrush x:Key="DropRingOuterFillBrush" Color="#0A5B8CFF" />
-            <SolidColorBrush x:Key="DropRingInnerBrush" Color="#4D5B8CFF" />
-            <SolidColorBrush x:Key="DropRingInnerFillBrush" Color="#125B8CFF" />
-            <SolidColorBrush x:Key="DropIconTileBorderBrush" Color="#7A5B8CFF" />
+                    <!-- U14：遮罩与强调文字色令牌。遮罩此前各处写死 #A606080C / #B306080C，
+                         强调文字写死 #9DBCFF，改一处要翻遍所有 View，这里统一收口。 -->
+                    <SolidColorBrush x:Key="OverlayBrush" Color="#A606080C" />
+                    <!-- U34：拖拽遮罩要盖住正下方同位置的文字，70% 会透出重影（提示文字与格式清单叠在一起），
+                         因此比普通对话框遮罩更实——留 2% 只是为了让「底下列表还在」这件事有极轻的暗示。 -->
+                    <SolidColorBrush x:Key="OverlayStrongBrush" Color="#FA06080C" />
+                    <SolidColorBrush x:Key="AccentTextBrush" Color="#9DBCFF" />
+                    <SolidColorBrush x:Key="Accent2TextBrush" Color="#CBB4FF" />
+                    <!-- 强调色按钮的 hover / 按下底色：浅色下要压暗，否则白字落在浅蓝上没有对比 -->
+                    <SolidColorBrush x:Key="AccentHoverBrush" Color="#6D9AFF" />
+                    <SolidColorBrush x:Key="AccentPressedBrush" Color="#4C7FE8" />
 
-            <!-- 字幕编辑器配色（U20）不在这里定义：两套方案（青蓝相近色 / 中性炭黑提亮）集中在
-                 Services/EditorPalette.cs，打开编辑器窗口时注入窗口级资源，可运行期切换。
-                 XAML 里照常用 {DynamicResource Editor*Brush} 引用即可。 -->
+                    <!-- 选中态（侧栏菜单 / 分段 tab / 检查器页签）：底色与前景成对定义。
+                         深色沿用「半透明强调色 + 白字」，浅色换成不透明浅蓝底 + 深蓝字，
+                         否则半透明底在浅色上会被冲淡成近白，白字 / 白图标直接看不见。 -->
+                    <SolidColorBrush x:Key="SelectBgBrush" Color="#1F5B8CFF" />
+                    <SolidColorBrush x:Key="SelectBgHoverBrush" Color="#265B8CFF" />
+                    <SolidColorBrush x:Key="SelectFgBrush" Color="#FFFFFF" />
+
+                    <!-- U33：空状态拖放区配色。整块与页面同底色——不加渐变底、不加虚线框，
+                         只靠图标盘与光晕把视线收到「可以往里放东西」的区域，下方用一条淡出分割线接格式表。 -->
+                    <LinearGradientBrush x:Key="DropIconTileBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Offset="0" Color="#4D5B8CFF" />
+                        <GradientStop Offset="1" Color="#1F5B8CFF" />
+                    </LinearGradientBrush>
+                    <RadialGradientBrush x:Key="DropGlowBrush" Center="50%,50%" GradientOrigin="50%,50%"
+                                         RadiusX="50%" RadiusY="50%">
+                        <GradientStop Offset="0" Color="#335B8CFF" />
+                        <GradientStop Offset="1" Color="#005B8CFF" />
+                    </RadialGradientBrush>
+                    <!-- 分隔线两端淡出，在没有卡片边框的情况下也不会像横切一刀 -->
+                    <LinearGradientBrush x:Key="DropDividerBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+                        <GradientStop Offset="0" Color="#00242A34" />
+                        <GradientStop Offset="0.5" Color="#242A34" />
+                        <GradientStop Offset="1" Color="#00242A34" />
+                    </LinearGradientBrush>
+                    <!-- 图标外两圈同心圆角盘，圆角与尺寸逐级 32 / 26 / 20；描边渐亮、填充渐淡，把视线收到图标上 -->
+                    <SolidColorBrush x:Key="DropRingOuterBrush" Color="#335B8CFF" />
+                    <SolidColorBrush x:Key="DropRingOuterFillBrush" Color="#0A5B8CFF" />
+                    <SolidColorBrush x:Key="DropRingInnerBrush" Color="#4D5B8CFF" />
+                    <SolidColorBrush x:Key="DropRingInnerFillBrush" Color="#125B8CFF" />
+                    <SolidColorBrush x:Key="DropIconTileBorderBrush" Color="#7A5B8CFF" />
+
+                    <!-- 字幕编辑器专用：预览舞台始终偏暗（上面压着视频画面与白色字幕），
+                         时间轴轨道 / 滚动条要能在浅色主题下换成浅灰。 -->
+                    <SolidColorBrush x:Key="EditorStageBrush" Color="#0B0E13" />
+                    <SolidColorBrush x:Key="EditorTrackBrush" Color="#1E232C" />
+                    <SolidColorBrush x:Key="EditorScrollTrackBrush" Color="#1A1F27" />
+                    <SolidColorBrush x:Key="EditorScrollThumbBrush" Color="#3A4353" />
+                </ResourceDictionary>
+
+                <ResourceDictionary x:Key="Light">
+                    <!-- Fluent 控件的交互底色：浅色下用中性灰阶，强调色高亮用蓝的浅调 -->
+                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#EEF1F5" />
+                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#E1E5EC" />
+                    <SolidColorBrush x:Key="SystemControlHighlightListLowBrush" Color="#EEF1F5" />
+                    <SolidColorBrush x:Key="SystemControlHighlightListMediumBrush" Color="#E1E5EC" />
+                    <SolidColorBrush x:Key="SystemControlHighlightListAccentLowBrush" Color="#CBD9FB" />
+                    <SolidColorBrush x:Key="SystemControlHighlightListAccentMediumBrush" Color="#B4C9F8" />
+                    <SolidColorBrush x:Key="SystemControlHighlightAltListAccentLowBrush" Color="#CBD9FB" />
+                    <SolidColorBrush x:Key="TextControlBackgroundPointerOver" Color="#F7F8FA" />
+                    <SolidColorBrush x:Key="TextControlBackgroundFocused" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="ComboBoxBackgroundPointerOver" Color="#F7F8FA" />
+                    <SolidColorBrush x:Key="BgBrush" Color="#F3F4F7" />
+                    <SolidColorBrush x:Key="PanelBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="Panel2Brush" Color="#F7F8FA" />
+                    <SolidColorBrush x:Key="Panel3Brush" Color="#EEF1F5" />
+                    <SolidColorBrush x:Key="Panel4Brush" Color="#E3E7ED" />
+                    <SolidColorBrush x:Key="BorderBrush" Color="#E2E5EB" />
+                    <SolidColorBrush x:Key="BorderLightBrush" Color="#C7CDD8" />
+                    <SolidColorBrush x:Key="TextBrush" Color="#1B1E24" />
+                    <SolidColorBrush x:Key="DimBrush" Color="#5A6272" />
+                    <SolidColorBrush x:Key="Dim2Brush" Color="#858C9A" />
+                    <!-- 强调色在浅底上要压暗一档才够对比度 -->
+                    <SolidColorBrush x:Key="AccentBrush" Color="#3D6FE0" />
+                    <SolidColorBrush x:Key="Accent2Brush" Color="#7A5AE0" />
+                    <SolidColorBrush x:Key="AccentDimBrush" Color="#C4D4F7" />
+                    <SolidColorBrush x:Key="AccentSoftBrush" Color="#1A3D6FE0" />
+                    <SolidColorBrush x:Key="Accent2SoftBrush" Color="#1A7A5AE0" />
+                    <SolidColorBrush x:Key="GreenBrush" Color="#1B8F63" />
+                    <SolidColorBrush x:Key="AmberBrush" Color="#A9761A" />
+                    <SolidColorBrush x:Key="RedBrush" Color="#CF3B3B" />
+                    <SolidColorBrush x:Key="GreenSoftBrush" Color="#1A1B8F63" />
+                    <SolidColorBrush x:Key="AmberSoftBrush" Color="#1AA9761A" />
+                    <SolidColorBrush x:Key="RedSoftBrush" Color="#1ACF3B3B" />
+                    <SolidColorBrush x:Key="GreenBorderBrush" Color="#401B8F63" />
+                    <SolidColorBrush x:Key="AmberBorderBrush" Color="#40A9761A" />
+                    <SolidColorBrush x:Key="MonoBrush" Color="#5A6272" />
+
+                    <SolidColorBrush x:Key="OverlayBrush" Color="#66000000" />
+                    <SolidColorBrush x:Key="OverlayStrongBrush" Color="#E6000000" />
+                    <SolidColorBrush x:Key="AccentTextBrush" Color="#2A5BD7" />
+                    <SolidColorBrush x:Key="Accent2TextBrush" Color="#6B45D8" />
+                    <SolidColorBrush x:Key="AccentHoverBrush" Color="#2F5FD0" />
+                    <SolidColorBrush x:Key="AccentPressedBrush" Color="#2A54BC" />
+                    <SolidColorBrush x:Key="SelectBgBrush" Color="#E2EAFB" />
+                    <SolidColorBrush x:Key="SelectBgHoverBrush" Color="#D3E0F9" />
+                    <SolidColorBrush x:Key="SelectFgBrush" Color="#1D4ED8" />
+
+                    <LinearGradientBrush x:Key="DropIconTileBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+                        <GradientStop Offset="0" Color="#333D6FE0" />
+                        <GradientStop Offset="1" Color="#143D6FE0" />
+                    </LinearGradientBrush>
+                    <RadialGradientBrush x:Key="DropGlowBrush" Center="50%,50%" GradientOrigin="50%,50%"
+                                         RadiusX="50%" RadiusY="50%">
+                        <GradientStop Offset="0" Color="#263D6FE0" />
+                        <GradientStop Offset="1" Color="#003D6FE0" />
+                    </RadialGradientBrush>
+                    <LinearGradientBrush x:Key="DropDividerBrush" StartPoint="0%,0%" EndPoint="100%,0%">
+                        <GradientStop Offset="0" Color="#00E2E5EB" />
+                        <GradientStop Offset="0.5" Color="#E2E5EB" />
+                        <GradientStop Offset="1" Color="#00E2E5EB" />
+                    </LinearGradientBrush>
+                    <SolidColorBrush x:Key="DropRingOuterBrush" Color="#333D6FE0" />
+                    <SolidColorBrush x:Key="DropRingOuterFillBrush" Color="#0A3D6FE0" />
+                    <SolidColorBrush x:Key="DropRingInnerBrush" Color="#4D3D6FE0" />
+                    <SolidColorBrush x:Key="DropRingInnerFillBrush" Color="#123D6FE0" />
+                    <SolidColorBrush x:Key="DropIconTileBorderBrush" Color="#663D6FE0" />
+
+                    <!-- 舞台保持偏暗：上面是视频画面 + 白色字幕，浅色底会吃掉字幕对比 -->
+                    <SolidColorBrush x:Key="EditorStageBrush" Color="#1B1F27" />
+                    <SolidColorBrush x:Key="EditorTrackBrush" Color="#E4E8EE" />
+                    <SolidColorBrush x:Key="EditorScrollTrackBrush" Color="#EDEFF3" />
+                    <SolidColorBrush x:Key="EditorScrollThumbBrush" Color="#C2C8D3" />
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
 
             <!-- U13：字号令牌。全库原有 9 / 9.5 / 10 / 10.5 / 11 / 11.5 / 12 / 12.5 / 13 / 13.5 / 14 共 11 档，
                  收敛为 4 档语义变量；新代码只允许引用这 4 个键，不再出现裸数值。 -->
@@ -280,14 +378,33 @@
             <Setter Property="FontWeight" Value="Medium" />
         </Style>
 
+        <!-- 强调色按钮一律白字白图标。注意全局有 `TextBlock { Foreground: TextBrush }` 样式，
+             它会盖掉从 ContentPresenter 继承下来的前景色，所以文字与图标都必须按类型直接覆盖。 -->
+        <Style Selector="Button.primary TextBlock">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="Button.primary AccessText">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="Button.primary PathIcon">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
+        <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="TextElement.Foreground" Value="White" />
+        </Style>
+
         <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#6D9AFF" />
-            <Setter Property="BorderBrush" Value="#6D9AFF" />
+            <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
             <Setter Property="TextElement.Foreground" Value="White" />
         </Style>
 
         <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#4C7FE8" />
+            <Setter Property="Background" Value="{DynamicResource AccentPressedBrush}" />
+            <Setter Property="TextElement.Foreground" Value="White" />
         </Style>
 
         <Style Selector="Button.ghost">
@@ -475,7 +592,7 @@
         </Style>
 
         <Style Selector="Button.step.active TextBlock.step-title">
-            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Button.step.done TextBlock.step-title">
@@ -501,7 +618,11 @@
         </Style>
 
         <Style Selector="Button.side-item.active TextBlock">
-            <Setter Property="Foreground" Value="#CBB4FF" />
+            <Setter Property="Foreground" Value="{DynamicResource Accent2TextBrush}" />
+        </Style>
+
+        <Style Selector="Button.side-item.active PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource Accent2TextBrush}" />
         </Style>
 
         <!-- btn / primary / ghost / sm 家族统一走全局基线，不再各写一套形状与 hover -->
@@ -600,7 +721,7 @@
 
         <Style Selector="Border.pill TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
-            <Setter Property="Foreground" Value="#8FB0FF" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="Border.pill.green">
@@ -641,7 +762,7 @@
         </Style>
 
         <Style Selector="Border.tag.blue TextBlock">
-            <Setter Property="Foreground" Value="#8FB0FF" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="Border.tag.amber">
@@ -654,7 +775,7 @@
         </Style>
 
         <Style Selector="Border.tag.gray">
-            <Setter Property="Background" Value="#0DFFFFFF" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         </Style>
 
@@ -676,7 +797,7 @@
             <Setter Property="BorderThickness" Value="1.5" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="26,18" />
-            <Setter Property="Background" Value="#03FFFFFF" />
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
         </Style>
 
         <Style Selector="Border.dropzone:pointerover">
@@ -717,7 +838,7 @@
         </Style>
 
         <Style Selector="Border.log-box">
-            <Setter Property="Background" Value="#080A0E" />
+            <Setter Property="Background" Value="{DynamicResource BgBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="9" />
@@ -870,12 +991,22 @@
         </Style>
 
         <Style Selector="Button.side-btn.active /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#1F5B8CFF" />
-            <Setter Property="TextElement.Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource SelectBgBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Button.side-btn.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#265B8CFF" />
+            <Setter Property="Background" Value="{DynamicResource SelectBgHoverBrush}" />
+        </Style>
+
+        <!-- 图标是 PathIcon，不吃 TextElement.Foreground 的继承，激活态必须单独给前景色 -->
+        <Style Selector="Button.side-btn.active PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
+        </Style>
+
+        <!-- 全局 TextBlock 样式会把前景锁成正文色，激活态文字同样要按类型覆盖 -->
+        <Style Selector="Button.side-btn.active TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Border.side-num">
@@ -891,11 +1022,11 @@
         </Style>
 
         <Style Selector="Button.side-btn.active Border.side-num">
-            <Setter Property="Background" Value="#2E5B8CFF" />
+            <Setter Property="Background" Value="{DynamicResource AccentDimBrush}" />
         </Style>
 
         <Style Selector="Button.side-btn.active Border.side-num TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Button.side-icon">
@@ -909,12 +1040,16 @@
         </Style>
 
         <Style Selector="Button.side-icon.active /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#1F5B8CFF" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SelectBgBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Button.side-icon.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#265B8CFF" />
+            <Setter Property="Background" Value="{DynamicResource SelectBgHoverBrush}" />
+        </Style>
+
+        <Style Selector="Button.side-icon.active PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Grid.side-body">
@@ -942,17 +1077,22 @@
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
         </Style>
 
-        <Style Selector="Button.lang-row">
-            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
-            <Setter Property="Padding" Value="12,9" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <!-- 首选项从弹窗改为页面后，侧栏入口要和其它一级菜单一样有激活态 -->
+        <Style Selector="Button.side-action.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SelectBgBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
-        <Style Selector="Button.lang-row.active /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#1F5B8CFF" />
-            <Setter Property="BorderBrush" Value="#595B8CFF" />
-            <Setter Property="TextElement.Foreground" Value="White" />
+        <Style Selector="Button.side-action.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SelectBgHoverBrush}" />
+        </Style>
+
+        <Style Selector="Button.side-action.active PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
+        </Style>
+
+        <Style Selector="Button.side-action.active TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Button.pref-tab">
@@ -972,8 +1112,16 @@
         </Style>
 
         <Style Selector="Button.pref-tab.active /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-            <Setter Property="TextElement.Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource SelectBgBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource SelectFgBrush}" />
+        </Style>
+
+        <Style Selector="Button.pref-tab.active PathIcon">
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
+        </Style>
+
+        <Style Selector="Button.pref-tab.active TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Border.pref-status">
@@ -999,35 +1147,38 @@
             <Setter Property="BorderBrush" Value="#4DFF6B6B" />
         </Style>
 
-        <!-- 首选项：区块卡片与文字层级（标题 12.5 半粗 / 标签 11 / 说明 10.5 dim2） -->
-        <Style Selector="Border.pref-card">
-            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="9" />
-            <Setter Property="Padding" Value="13,11" />
+        <!-- 首选项页：分区小标题 + 扁平设置行（左侧标题/说明，右侧控件，底部分隔线）。
+             页面模式不再用卡片包裹，靠分隔线与留白分组，阅读顺序与截图一致。 -->
+        <Style Selector="TextBlock.pref-section">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="LetterSpacing" Value="0.6" />
+            <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
+            <Setter Property="Margin" Value="0,0,0,2" />
         </Style>
 
-        <Style Selector="Border.pref-card TextBlock.pref-title">
+        <Style Selector="Border.pref-row">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="0,13" />
+        </Style>
+
+        <Style Selector="Border.pref-row.last">
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <Style Selector="TextBlock.pref-row-title">
             <Setter Property="FontSize" Value="{DynamicResource FontSizeSubtitle}" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Foreground" Value="{DynamicResource TextBrush}" />
-        </Style>
-
-        <Style Selector="Border.pref-card TextBlock.pref-label">
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
-            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
-        </Style>
-
-        <Style Selector="Border.pref-card TextBlock.pref-desc">
-            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
-            <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
-        <Style Selector="Border.pref-sep">
-            <Setter Property="Height" Value="1" />
-            <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
+        <Style Selector="TextBlock.pref-row-desc">
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
+            <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,3,0,0" />
         </Style>
 
         <!-- 通用字段标签（字幕编辑器等非首选项窗口复用） -->
@@ -1036,7 +1187,7 @@
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
         </Style>
 
-        <Style Selector="Border.pref-card TextBox.pref-num">
+        <Style Selector="TextBox.pref-num">
             <Setter Property="Width" Value="54" />
             <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="Padding" Value="6,3" />
@@ -1083,7 +1234,7 @@
 
         <Style Selector="Border.model-chip TextBlock">
             <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
-            <Setter Property="Foreground" Value="#A9C4FF" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <!-- 本地模型类型标签（U31）：与其它 chip 同形同字号，仅换绿色系令牌，和「已安装/下载中」的蓝色区分开 -->
@@ -1123,6 +1274,14 @@
             <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+
+        <Style Selector="Button.filter-chip TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+        </Style>
+
+        <Style Selector="Button.filter-chip.active TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="ProgressBar.model-progress">
@@ -1229,7 +1388,7 @@
             <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Padding" Value="7,2,8,2" />
             <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="Background" Value="#0DFFFFFF" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource Dim2Brush}" />
             <Setter Property="Transitions">
                 <Transitions>
@@ -1240,13 +1399,13 @@
         </Style>
 
         <Style Selector="Border.status-pill.pending">
-            <Setter Property="Background" Value="#0DFFFFFF" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource Dim2Brush}" />
         </Style>
 
         <Style Selector="Border.status-pill.running">
             <Setter Property="Background" Value="#245B8CFF" />
-            <Setter Property="TextElement.Foreground" Value="#8FB0FF" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="Border.status-pill.done">
@@ -1346,9 +1505,18 @@
         </Style>
 
         <Style Selector="Button.insp-tab.active /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#295B8CFF" />
-            <Setter Property="BorderBrush" Value="#665B8CFF" />
-            <Setter Property="TextElement.Foreground" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource SelectBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource SelectFgBrush}" />
+        </Style>
+
+        <!-- 内容多为纯字符串，模板会生成 TextBlock，需按类型覆盖（全局 TextBlock 样式会抢前景） -->
+        <Style Selector="Button.insp-tab TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
+        </Style>
+
+        <Style Selector="Button.insp-tab.active TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Button.insp-tab:disabled">
@@ -1655,7 +1823,7 @@
 
         <Style Selector="Button.mb-start:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#4D5B8CFF" />
-            <Setter Property="TextElement.Foreground" Value="White" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource SelectFgBrush}" />
         </Style>
 
         <Style Selector="Button.mb-start.pause:pointerover /template/ ContentPresenter#PART_ContentPresenter">
@@ -1695,7 +1863,7 @@
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="Padding" Value="9,3" />
-            <Setter Property="Background" Value="#0AFFFFFF" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource Dim2Brush}" />
         </Style>
 
@@ -1712,11 +1880,11 @@
         <Style Selector="Border.step-chip.running">
             <Setter Property="Background" Value="#295B8CFF" />
             <Setter Property="BorderBrush" Value="#665B8CFF" />
-            <Setter Property="TextElement.Foreground" Value="#A9C4FF" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="Border.step-chip.pending">
-            <Setter Property="Background" Value="#0AFFFFFF" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource Dim2Brush}" />
         </Style>

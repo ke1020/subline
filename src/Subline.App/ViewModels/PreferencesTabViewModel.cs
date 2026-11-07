@@ -5,7 +5,7 @@ namespace Subline.ViewModels;
 
 public enum PreferencesTab
 {
-    /// <summary>通用：文件位置（模型 / 输出）、界面语言。</summary>
+    /// <summary>通用：文件位置、界面语言，以及原「高级」页的 FFmpeg / 网络 / 调试。</summary>
     General,
 
     /// <summary>水印：全局水印的开关与样式。</summary>
@@ -17,8 +17,8 @@ public enum PreferencesTab
     /// <summary>引擎：识别与配音引擎及其运行状态。</summary>
     Engines,
 
-    /// <summary>高级：FFmpeg 工具链、网络代理、调试模式。</summary>
-    Advanced,
+    /// <summary>快捷键：键盘与鼠标操作对照表（原 F1 浮层）。</summary>
+    Shortcuts,
 
     /// <summary>关于：版本号、更新检查、外部链接。</summary>
     About
@@ -51,7 +51,7 @@ public sealed partial class PreferencesTabViewModel : ObservableObject
 
     public bool IsEngines => Tab == PreferencesTab.Engines;
 
-    public bool IsAdvanced => Tab == PreferencesTab.Advanced;
+    public bool IsShortcuts => Tab == PreferencesTab.Shortcuts;
 
     public bool IsAbout => Tab == PreferencesTab.About;
 

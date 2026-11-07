@@ -20,7 +20,6 @@ public partial class SubtitleEditorWindow : Window
     private SubtitleEditorViewModel? _viewModel;
     private DateTime _lastTick;
     private bool _seeking;
-    private EditorPalette _palette;
 
     /// <summary>设计器 / XAML 兜底：不带设置存储时不做位置记忆。</summary>
     public SubtitleEditorWindow() : this(null)
@@ -31,12 +30,10 @@ public partial class SubtitleEditorWindow : Window
     {
         _settings = settings;
 
-        // 配色必须先于 InitializeComponent 注入窗口级资源：XAML 里的 Editor*Brush 都是 DynamicResource，
-        // 写进窗口资源后既能覆盖全局，也能在切换时靠同名覆盖实时刷新（U20）。
-        _palette = EditorPalettes.Parse(settings?.Current.SubtitleEditorPalette);
-        EditorPalettes.Apply(Resources, _palette);
-
         InitializeComponent();
+
+        // 时间轴是自绘控件，取的是快照画笔：切深浅主题时要主动让它重新取一次。
+        ActualThemeVariantChanged += (_, _) => Timeline.ReloadPalette();
 
         _playTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(33), DispatcherPriority.Render, OnPlayTick);
 
@@ -257,20 +254,21 @@ public partial class SubtitleEditorWindow : Window
     }
 
     /// <summary>
-    /// 标题栏「配色」：青蓝相近色 ⇄ 中性炭黑提亮（U20）。
-    /// 改写窗口级同名资源即可让 DynamicResource 重新求值，无需重建窗口；时间轴是自绘控件，单独通知。
+    /// 规范 §16.1：最大化时窗口贴满屏幕，自绘圆角必须归零，否则四角会透出桌面；
+    /// 标题栏内的描边层跟着一起切，保持两者轮廓一致。
     /// </summary>
-    private void OnTogglePaletteClick(object? sender, RoutedEventArgs e)
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
-        _palette = EditorPalettes.Toggle(_palette);
-        EditorPalettes.Apply(Resources, _palette);
-        Timeline.ReloadPalette();
+        base.OnPropertyChanged(change);
 
-        if (_settings is { } settings)
+        if (change.Property != WindowStateProperty || RootFrame is null)
         {
-            settings.Current.SubtitleEditorPalette = EditorPalettes.Serialize(_palette);
-            settings.Save();
+            return;
         }
+
+        var radius = WindowState == WindowState.Maximized ? default : new CornerRadius(12);
+        RootFrame.CornerRadius = radius;
+        RootBorder.CornerRadius = radius;
     }
 
     /// <summary>Ctrl+Z / Ctrl+Y：命令带 CanExecute，先判断再执行，避免空栈时白跑一趟。</summary>

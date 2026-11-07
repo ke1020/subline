@@ -76,10 +76,10 @@ public sealed class AppSettings
     public bool SubtitleEditorSnapEnabled { get; set; } = true;
 
     /// <summary>
-    /// 字幕编辑器窗口配色（U20）：<c>cool</c>（青蓝相近色，默认）/ <c>charcoal</c>（中性炭黑提亮一档）。
+    /// 应用外观主题：<c>dark</c>（默认）/ <c>light</c>。
     /// 存字符串而不是枚举，免得为它给全局 JSON 选项加转换器。
     /// </summary>
-    public string? SubtitleEditorPalette { get; set; }
+    public string? Theme { get; set; }
 
     /// <summary>字幕编辑器窗口尺寸（逻辑像素）；0 表示还没记录过，首次打开按默认尺寸居中。</summary>
     public double SubtitleEditorWindowWidthPx { get; set; }

@@ -1,0 +1,1327 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:Subline.ViewModels"
+             x:Class="Subline.Views.PreferencesView"
+             x:DataType="vm:MainViewModel">
+    <!-- 页面模式（原来是居中弹窗）：页头是主副标题 + 右侧「恢复默认 / 打开配置目录」，
+         左侧是分类导航，右侧是分区设置行：左标题/说明、右控件，行间 1px 分隔线，不再用卡片包裹。 -->
+    <Grid RowDefinitions="Auto,Auto,*">
+        <!-- 页头：主副标题在左，恢复默认 / 打开配置目录右对齐并垂直居中 -->
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="28,20,24,14">
+            <StackPanel Spacing="3" VerticalAlignment="Center">
+                <TextBlock Text="{DynamicResource L.Pref.Title}"
+                           FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" />
+                <TextBlock Classes="pref-row-desc" Text="{DynamicResource L.Pref.Page.Hint}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Button Classes="btn sm"
+                        Command="{Binding RequestResetSettingsCommand}"
+                        AutomationProperties.Name="ResetSettings">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                  VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Pref.Reset.Button}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Classes="btn sm"
+                        Command="{Binding OpenSettingsFolderCommand}"
+                        AutomationProperties.Name="OpenSettingsFolder">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                  VerticalAlignment="Center" />
+                        <TextBlock Text="{DynamicResource L.Pref.Footer.OpenFolder}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <Border Grid.Row="1" Height="1" Background="{DynamicResource BorderBrush}" />
+
+        <Grid Grid.Row="2" ColumnDefinitions="176,*">
+        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="*" Margin="16,12,8,12">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding PreferencesTabs}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:PreferencesTabViewModel">
+                            <Button Classes="pref-tab" Classes.active="{Binding IsSelected}"
+                                    Command="{Binding SelectCommand}" Margin="0,0,0,3"
+                                    AutomationProperties.Name="{Binding LabelKey}">
+                                <Grid ColumnDefinitions="16,*" ColumnSpacing="8">
+                                    <!-- 图标不自带 Foreground：跟随按钮前景，选中态才能和文字一起换成高对比色 -->
+                                    <Panel VerticalAlignment="Center">
+                                        <PathIcon Data="{StaticResource Icon.Settings}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                                  IsVisible="{Binding IsGeneral}" />
+                                        <PathIcon Data="{StaticResource Icon.Watermark}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                                  IsVisible="{Binding IsWatermark}" />
+                                        <PathIcon Data="{StaticResource Icon.Subtitle}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                                  IsVisible="{Binding IsSubtitle}" />
+                                        <PathIcon Data="{StaticResource Icon.Models}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                                  IsVisible="{Binding IsEngines}" />
+                                        <PathIcon Data="{StaticResource Icon.SlideTextEdit}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                                  IsVisible="{Binding IsShortcuts}" />
+                                        <PathIcon Data="{StaticResource Icon.Info}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
+                                                  IsVisible="{Binding IsAbout}" />
+                                    </Panel>
+                                    <TextBlock Grid.Column="1" Text="{Binding Label}" FontSize="{DynamicResource FontSizeSubtitle}"
+                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+        </Grid>
+        </Border>
+
+        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
+                      Padding="24,18,28,32">
+                <Panel>
+                    <!-- ===== 通用 ===== -->
+                    <StackPanel Spacing="26" IsVisible="{Binding IsGeneralTabActive}">
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Ffmpeg}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Video.Ffmpeg}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                                          VerticalAlignment="Center">
+                                        <TextBox Text="{Binding FfmpegPathText, Mode=TwoWay}"
+                                                 PlaceholderText="{DynamicResource L.Pref.Video.Placeholder}"
+                                                 AutomationProperties.Name="FfmpegPath" />
+                                        <Button Grid.Column="1" Classes="btn sm"
+                                                Command="{Binding BrowseFfmpegCommand}"
+                                                AutomationProperties.Name="BrowseFfmpeg">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.Video.Browse}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Video.Ffprobe}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                                          VerticalAlignment="Center">
+                                        <TextBox Text="{Binding FfprobePathText, Mode=TwoWay}"
+                                                 PlaceholderText="{DynamicResource L.Pref.Video.Placeholder}"
+                                                 AutomationProperties.Name="FfprobePath" />
+                                        <Button Grid.Column="1" Classes="btn sm"
+                                                Command="{Binding BrowseFfprobeCommand}"
+                                                AutomationProperties.Name="BrowseFfprobe">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.Video.Browse}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.Video.Detect}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.Video.Hint}" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="1" Spacing="8" VerticalAlignment="Center">
+                                        <!-- 用 Grid 而非水平 StackPanel：水平 StackPanel 会给子元素无限宽度，长文本无法换行 -->
+                                        <Border Classes="pref-status" Classes.ok="{Binding IsFfmpegStatusOk}"
+                                                Classes.warn="{Binding IsFfmpegStatusWarn}">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                         Fill="{DynamicResource Dim2Brush}"
+                                                         IsVisible="{Binding IsFfmpegStatusIdle}" />
+                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                         Fill="{DynamicResource AmberBrush}"
+                                                         IsVisible="{Binding IsFfmpegStatusWarn}" />
+                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                                         Fill="{DynamicResource GreenBrush}"
+                                                         IsVisible="{Binding IsFfmpegStatusOk}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding FfmpegStatusText}"
+                                                           FontSize="{DynamicResource FontSizeBody}" TextWrapping="Wrap"
+                                                           VerticalAlignment="Center"
+                                                           ToolTip.Tip="{Binding FfmpegVersionTip}" />
+                                            </Grid>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <Button Classes="btn sm primary"
+                                                    Command="{Binding DetectFfmpegCommand}"
+                                                    AutomationProperties.Name="DetectFfmpeg">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                              VerticalAlignment="Center" />
+                                                    <TextBlock Text="{DynamicResource L.Pref.Video.Detect}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Classes="btn sm"
+                                                    Command="{Binding ResetFfmpegCommand}"
+                                                    AutomationProperties.Name="ResetFfmpeg">
+                                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                                    <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                              VerticalAlignment="Center" />
+                                                    <TextBlock Text="{DynamicResource L.Pref.Video.Reset}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Paths}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.ModelsRoot.Title}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.ModelsRoot.Hint}" />
+                                    </StackPanel>
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8"
+                                          VerticalAlignment="Center">
+                                        <TextBox Text="{Binding ModelsRootText, Mode=TwoWay}"
+                                                 PlaceholderText="{DynamicResource L.Pref.ModelsRoot.Placeholder}"
+                                                 AutomationProperties.Name="ModelsRootPath" />
+                                        <Button Grid.Column="1" Classes="btn sm"
+                                                Command="{Binding BrowseModelsRootCommand}"
+                                                AutomationProperties.Name="BrowseModelsRoot">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.Video.Browse}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="2" Classes="btn sm"
+                                                Command="{Binding ResetModelsRootCommand}"
+                                                AutomationProperties.Name="ResetModelsRoot">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.ModelsRoot.Reset}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.OutputDir.Title}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.OutputDir.Hint}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{Binding OutputDirectoryEffectiveText}" />
+                                    </StackPanel>
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8"
+                                          VerticalAlignment="Center">
+                                        <TextBox Text="{Binding OutputDirectoryText, Mode=TwoWay}"
+                                                 PlaceholderText="{DynamicResource L.Pref.OutputDir.Placeholder}"
+                                                 AutomationProperties.Name="OutputDirectoryPath" />
+                                        <Button Grid.Column="1" Classes="mb-icon"
+                                                Command="{Binding OpenOutputFolderCommand}"
+                                                AutomationProperties.Name="OpenOutputFolder"
+                                                ToolTip.Tip="{DynamicResource L.Status.OpenOutput}">
+                                            <PathIcon Data="{StaticResource Icon.Folder}"
+                                                      Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" />
+                                        </Button>
+                                        <Button Grid.Column="2" Classes="btn sm"
+                                                Command="{Binding BrowseOutputDirectoryCommand}"
+                                                AutomationProperties.Name="BrowseOutputDirectory">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.Video.Browse}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="3" Classes="btn sm"
+                                                Command="{Binding ResetOutputDirectoryCommand}"
+                                                AutomationProperties.Name="ResetOutputDirectory">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.OutputDir.Reset}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Interface}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Settings.Language}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Settings.LanguageHint}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" Classes="param"
+                                              ItemsSource="{Binding LanguageOptions}"
+                                              SelectedItem="{Binding SelectedLanguageOption, Mode=TwoWay}"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.Name="InterfaceLanguage">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:LanguageOptionViewModel">
+                                                <TextBlock Text="{Binding Display}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Settings.Theme}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Settings.ThemeHint}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" Classes="param"
+                                              ItemsSource="{Binding ThemeOptions}"
+                                              SelectedItem="{Binding SelectedThemeOption, Mode=TwoWay}"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.Name="InterfaceTheme">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                <TextBlock Text="{Binding Display}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Network}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.Network.Title}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.Network.Hint}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" VerticalAlignment="Center"
+                                              Content="{DynamicResource L.Pref.Network.Enable}"
+                                              IsChecked="{Binding ProxyEnabled, Mode=TwoWay}"
+                                              AutomationProperties.Name="ProxyEnabled" />
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.Network.Address}" />
+                                        <TextBlock Classes="pref-row-desc" Text="{Binding ProxyStatusText}" />
+                                    </StackPanel>
+                                    <TextBox Grid.Column="1" Text="{Binding ProxyUrlText, Mode=TwoWay}"
+                                             IsEnabled="{Binding ProxyEnabled}"
+                                             PlaceholderText="{DynamicResource L.Pref.Network.Placeholder}"
+                                             VerticalAlignment="Center"
+                                             AutomationProperties.Name="ProxyUrl" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Debug}" />
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.Debug.Title}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.Debug.Hint}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" VerticalAlignment="Center"
+                                              Content="{DynamicResource L.Pref.Debug.Enable}"
+                                              IsChecked="{Binding DebugMode, Mode=TwoWay}"
+                                              AutomationProperties.Name="DebugMode" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- ===== 水印 ===== -->
+                    <StackPanel Spacing="26" IsVisible="{Binding IsWatermarkTabActive}">
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.WatermarkLogo}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.Watermark.Logo}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.Watermark.LogoPlaceholder}" />
+                                    </StackPanel>
+                                    <CheckBox Grid.Column="1" VerticalAlignment="Center"
+                                              Content="{DynamicResource L.Pref.Watermark.LogoEnable}"
+                                              IsChecked="{Binding WatermarkLogoEnabled, Mode=TwoWay}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.Logo}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="8"
+                                          VerticalAlignment="Center">
+                                        <TextBox Text="{Binding WatermarkLogoText, Mode=TwoWay}"
+                                                 PlaceholderText="{DynamicResource L.Pref.Watermark.LogoPlaceholder}"
+                                                 AutomationProperties.Name="WatermarkLogoPath" />
+                                        <Button Grid.Column="1" Classes="btn sm"
+                                                Command="{Binding BrowseWatermarkLogoCommand}"
+                                                AutomationProperties.Name="BrowseWatermarkLogo">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.Video.Browse}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.Position}" />
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding CornerOptions}"
+                                              SelectedIndex="{Binding WatermarkLogoCornerIndex, Mode=TwoWay}"
+                                              HorizontalAlignment="Stretch" />
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.Scale}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="2" Maximum="80" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkLogoScale, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="2" Maximum="80"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkLogoScale, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkLogoScale" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.Opacity}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkLogoOpacity, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="100"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkLogoOpacity, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkLogoOpacity" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.MarginHorizontal}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkLogoMarginHorizontal, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkLogoMarginHorizontal, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkLogoMarginHorizontal" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.MarginVertical}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkLogoMarginVertical, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkLogoMarginVertical, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkLogoMarginVertical" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.WatermarkText}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.Text}" />
+                                    <CheckBox Grid.Column="1" VerticalAlignment="Center"
+                                              Content="{DynamicResource L.Pref.Watermark.TextEnable}"
+                                              IsChecked="{Binding WatermarkTextEnabled, Mode=TwoWay}" />
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.Text}" />
+                                    <TextBox Grid.Column="1" Text="{Binding WatermarkText, Mode=TwoWay}"
+                                             PlaceholderText="{DynamicResource L.Pref.Watermark.TextPlaceholder}"
+                                             AutomationProperties.Name="WatermarkText" />
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.Position}" />
+                                    <ComboBox Grid.Column="1" ItemsSource="{Binding CornerOptions}"
+                                              SelectedIndex="{Binding WatermarkTextCornerIndex, Mode=TwoWay}"
+                                              HorizontalAlignment="Stretch" />
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.FontSize}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="8" Maximum="160" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkTextSize, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="8" Maximum="160"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkTextSize, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkTextSize" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.Opacity}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkTextOpacity, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="100"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkTextOpacity, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkTextOpacity" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.MarginHorizontal}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkTextMarginHorizontal, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkTextMarginHorizontal, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkTextMarginHorizontal" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.MarginVertical}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="30" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkTextMarginVertical, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="30"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkTextMarginVertical, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkTextMarginVertical" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.Color}" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10"
+                                                VerticalAlignment="Center">
+                                        <TextBox Width="130" Text="{Binding WatermarkTextColor, Mode=TwoWay}"
+                                                 AutomationProperties.Name="WatermarkColor" />
+                                        <CheckBox Content="{DynamicResource L.Pref.Watermark.Boxed}"
+                                                  IsChecked="{Binding WatermarkTextBoxed, Mode=TwoWay}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24" IsEnabled="{Binding WatermarkTextBoxed}">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.BoxOpacity}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="100" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkTextBoxOpacity, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="100"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkTextBoxOpacity, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkBoxOpacity" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24" IsEnabled="{Binding WatermarkTextBoxed}">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Watermark.BoxPadding}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,74" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <Slider Minimum="0" Maximum="60" VerticalAlignment="Center"
+                                                Value="{Binding WatermarkTextBoxPadding, Mode=TwoWay}" />
+                                        <NumericUpDown Grid.Column="1" Classes="num-sm" Minimum="0" Maximum="60"
+                                                       Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                                       Value="{Binding WatermarkTextBoxPadding, Mode=TwoWay}"
+                                                       AutomationProperties.Name="WatermarkBoxPadding" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- ===== 字幕 ===== -->
+                    <StackPanel Spacing="26" IsVisible="{Binding IsSubtitleTabActive}">
+                        <StackPanel Spacing="0">
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,2">
+                                <TextBlock Classes="pref-section" VerticalAlignment="Center"
+                                           Text="{DynamicResource L.Pref.Section.SubtitleStyle}" />
+                                <Button Grid.Column="1" Classes="btn sm"
+                                        Command="{Binding ResetSubtitleStyleCommand}"
+                                        AutomationProperties.Name="ResetSubtitleStyle">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                  VerticalAlignment="Center" />
+                                        <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Reset}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <TextBlock Classes="pref-row-desc" Margin="0,0,0,10"
+                                       Text="{DynamicResource L.Pref.SubtitleStyle.Hint}" />
+
+                            <!-- 实时预览：描边用 8 个方向的描边色副本叠加（TextBlock 本身不支持文字描边） -->
+                            <Border Classes="subtitle-preview">
+                                <!-- 预览换算比 = 这个面板的实际宽度 / 1920，随窗口变化实时更新 -->
+                                <Panel x:Name="SubtitlePreviewStrip"
+                                       SizeChanged="OnSubtitlePreviewSizeChanged">
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewShadowBrush}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}"
+                                               RenderTransform="{Binding SubtitlePreviewShadowShift}"
+                                               IsVisible="{Binding SubtitlePreviewHasShadow}" />
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewOutlineBrush}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}"
+                                               RenderTransform="{Binding SubtitlePreviewShiftNW}"
+                                               IsVisible="{Binding SubtitlePreviewHasOutline}" />
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewOutlineBrush}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}"
+                                               RenderTransform="{Binding SubtitlePreviewShiftN}"
+                                               IsVisible="{Binding SubtitlePreviewHasOutline}" />
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewOutlineBrush}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}"
+                                               RenderTransform="{Binding SubtitlePreviewShiftNE}"
+                                               IsVisible="{Binding SubtitlePreviewHasOutline}" />
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewOutlineBrush}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}"
+                                               RenderTransform="{Binding SubtitlePreviewShiftW}"
+                                               IsVisible="{Binding SubtitlePreviewHasOutline}" />
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewOutlineBrush}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}"
+                                               RenderTransform="{Binding SubtitlePreviewShiftE}"
+                                               IsVisible="{Binding SubtitlePreviewHasOutline}" />
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewOutlineBrush}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}"
+                                               RenderTransform="{Binding SubtitlePreviewShiftSW}"
+                                               IsVisible="{Binding SubtitlePreviewHasOutline}" />
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewOutlineBrush}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}"
+                                               RenderTransform="{Binding SubtitlePreviewShiftS}"
+                                               IsVisible="{Binding SubtitlePreviewHasOutline}" />
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewOutlineBrush}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}"
+                                               RenderTransform="{Binding SubtitlePreviewShiftSE}"
+                                               IsVisible="{Binding SubtitlePreviewHasOutline}" />
+                                    <TextBlock Text="{DynamicResource L.Pref.SubtitleStyle.Preview}"
+                                               Foreground="{Binding SubtitlePreviewForeground}"
+                                               FontFamily="{Binding SubtitlePreviewFontFamily}"
+                                               FontSize="{Binding SubtitlePreviewFontSize}"
+                                               FontWeight="{Binding SubtitlePreviewFontWeight}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="{Binding SubtitlePreviewAlignment}"
+                                               Margin="{Binding SubtitlePreviewPadding}" />
+                                </Panel>
+                            </Border>
+                            <TextBlock Classes="pref-row-desc" Margin="0,8,0,0"
+                                       Text="{Binding SubtitlePreviewOutlineText}" />
+
+                            <Border Classes="pref-row" Margin="0,10,0,0">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.SubtitleStyle.Font}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6"
+                                          VerticalAlignment="Center">
+                                        <ComboBox Classes="param" ItemsSource="{Binding SubtitleFontOptions}"
+                                                  SelectedItem="{Binding SelectedSubtitleFont, Mode=TwoWay}"
+                                                  AutomationProperties.Name="SubtitleStyleFont"
+                                                  ToolTip.Tip="{DynamicResource L.Pref.SubtitleStyle.FontHint}">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                    <TextBlock Text="{Binding Display}"
+                                                               FontFamily="{Binding Value}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Button Grid.Column="1" Classes="mb-icon"
+                                                Command="{Binding ResetSubtitleStyleFieldCommand}"
+                                                CommandParameter="font"
+                                                ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
+                                            <PathIcon Data="{StaticResource Icon.Reset}"
+                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.SubtitleStyle.FontSize}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
+                                          VerticalAlignment="Center">
+                                        <Slider Classes="param" Minimum="24" Maximum="96"
+                                                TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Value="{Binding SubtitleFontSize, Mode=TwoWay}"
+                                                AutomationProperties.Name="SubtitleStyleFontSize">
+                                            <Slider.Resources>
+                                                <GridLength x:Key="SliderPreContentMargin">2</GridLength>
+                                                <GridLength x:Key="SliderPostContentMargin">2</GridLength>
+                                                <x:Double x:Key="SliderHorizontalHeight">18</x:Double>
+                                            </Slider.Resources>
+                                        </Slider>
+                                        <TextBox Grid.Column="1" Classes="pref-num"
+                                                 Text="{Binding SubtitleFontSize, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                 AutomationProperties.Name="SubtitleStyleFontSizeInput" />
+                                        <Button Grid.Column="2" Classes="mb-icon"
+                                                Command="{Binding ResetSubtitleStyleFieldCommand}"
+                                                CommandParameter="fontSize"
+                                                ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
+                                            <PathIcon Data="{StaticResource Icon.Reset}"
+                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.SubtitleStyle.Scheme}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6"
+                                          VerticalAlignment="Center">
+                                        <ComboBox Classes="param" ItemsSource="{Binding SubtitleSchemeOptions}"
+                                                  SelectedItem="{Binding SelectedSubtitleScheme, Mode=TwoWay}"
+                                                  AutomationProperties.Name="SubtitleStyleColorScheme">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:SubtitleSchemeOptionViewModel">
+                                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                                        <Border Width="12" Height="12" CornerRadius="6"
+                                                                VerticalAlignment="Center"
+                                                                Background="{Binding PrimaryBrush}"
+                                                                BorderBrush="{Binding OutlineBrush}"
+                                                                BorderThickness="1.5" />
+                                                        <TextBlock Text="{Binding Display}"
+                                                                   VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Button Grid.Column="1" Classes="mb-icon"
+                                                Command="{Binding ResetSubtitleStyleFieldCommand}"
+                                                CommandParameter="scheme"
+                                                ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
+                                            <PathIcon Data="{StaticResource Icon.Reset}"
+                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.SubtitleStyle.OutlineWidth}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
+                                          VerticalAlignment="Center">
+                                        <Slider Classes="param" Minimum="0" Maximum="8"
+                                                TickFrequency="0.5" IsSnapToTickEnabled="True"
+                                                Value="{Binding SubtitleOutlineWidth, Mode=TwoWay}"
+                                                AutomationProperties.Name="SubtitleStyleOutlineWidth" />
+                                        <TextBox Grid.Column="1" Classes="pref-num"
+                                                 Text="{Binding SubtitleOutlineWidth, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                 AutomationProperties.Name="SubtitleStyleOutlineWidthInput" />
+                                        <Button Grid.Column="2" Classes="mb-icon"
+                                                Command="{Binding ResetSubtitleStyleFieldCommand}"
+                                                CommandParameter="outlineWidth"
+                                                ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
+                                            <PathIcon Data="{StaticResource Icon.Reset}"
+                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.SubtitleStyle.Margin}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6"
+                                          VerticalAlignment="Center">
+                                        <Slider Classes="param" Minimum="0" Maximum="200"
+                                                TickFrequency="4" IsSnapToTickEnabled="True"
+                                                Value="{Binding SubtitleMarginVertical, Mode=TwoWay}"
+                                                AutomationProperties.Name="SubtitleStyleMargin" />
+                                        <TextBox Grid.Column="1" Classes="pref-num"
+                                                 Text="{Binding SubtitleMarginVertical, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                                 AutomationProperties.Name="SubtitleStyleMarginInput" />
+                                        <Button Grid.Column="2" Classes="mb-icon"
+                                                Command="{Binding ResetSubtitleStyleFieldCommand}"
+                                                CommandParameter="margin"
+                                                ToolTip.Tip="{DynamicResource L.Pref.ResetField}">
+                                            <PathIcon Data="{StaticResource Icon.Reset}"
+                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.SubtitleStyle.Alignment}" />
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="10"
+                                          VerticalAlignment="Center">
+                                        <ComboBox Classes="param"
+                                                  ItemsSource="{Binding SubtitleAlignmentOptions}"
+                                                  SelectedItem="{Binding SelectedSubtitleAlignment, Mode=TwoWay}"
+                                                  AutomationProperties.Name="SubtitleStyleAlignment">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                    <TextBlock Text="{Binding Display}" />
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <CheckBox Grid.Column="1" VerticalAlignment="Center"
+                                                  Content="{DynamicResource L.Pref.SubtitleStyle.Bold}"
+                                                  IsChecked="{Binding SubtitleBold, Mode=TwoWay}"
+                                                  AutomationProperties.Name="SubtitleStyleBold" />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- ===== 引擎 ===== -->
+                    <StackPanel Spacing="26" IsVisible="{Binding IsEnginesTabActive}">
+                        <!-- 引擎安装已统一移到「模型管理 → 本地模型」顶部，这里只保留只读状态 -->
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Tts}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.Tts.Device}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.Tts.Hint}" />
+                                        <TextBlock Classes="pref-row-desc" Text="{Binding TtsEngineInfoText}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" Classes="param"
+                                              ItemsSource="{Binding TtsDeviceOptions}"
+                                              SelectedItem="{Binding SelectedTtsDeviceOption, Mode=TwoWay}"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.Name="TtsDevice">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                <TextBlock Text="{Binding Display}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </Grid>
+                            </Border>
+
+                            <!-- 配音模型已移到文件页「配音」参数面板 -->
+
+                            <!-- audio.cpp（Ming 系列）：显式指定配音语言 -->
+                            <Border Classes="pref-row" IsVisible="{Binding ShowTtsLanguage}">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.Tts.Language}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.Tts.LanguageNote}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" Classes="param" ItemsSource="{Binding TtsLanguageOptions}"
+                                              SelectedItem="{Binding SelectedTtsLanguageOption, Mode=TwoWay}"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.Name="TtsLanguage">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                <TextBlock Text="{Binding Display}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </Grid>
+                            </Border>
+
+                            <!-- 内置音色（CustomVoice）已移到文件页「配音」参数面板，这里只保留固定的参考音色 / 参考文本 -->
+                            <Border Classes="pref-row" IsVisible="{Binding IsTtsReferenceVoiceMode}">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Param.Voice}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Param.VoiceHint}" />
+                                    </StackPanel>
+                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8"
+                                          VerticalAlignment="Center">
+                                        <TextBox Text="{Binding TtsVoicePathText, Mode=TwoWay}"
+                                                 PlaceholderText="{DynamicResource L.Param.VoiceHint}"
+                                                 AutomationProperties.Name="TtsVoicePath" />
+                                        <Button Grid.Column="1" Classes="btn sm"
+                                                Command="{Binding BrowseTtsVoiceCommand}"
+                                                AutomationProperties.Name="BrowseTtsVoice">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.Video.Browse}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <Button Grid.Column="2" Classes="btn sm"
+                                                Command="{Binding ResetTtsVoiceCommand}"
+                                                AutomationProperties.Name="ResetTtsVoice">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.Tts.Reset}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row" IsVisible="{Binding IsTtsReferenceVoiceMode}">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Param.ReferenceText}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Param.ReferenceTextNote}" />
+                                    </StackPanel>
+                                    <TextBox Grid.Column="1" Text="{Binding TtsReferenceText, Mode=TwoWay, UpdateSourceTrigger=LostFocus}"
+                                             PlaceholderText="{DynamicResource L.Param.ReferenceTextHint}"
+                                             AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="46" MaxHeight="110"
+                                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                             VerticalAlignment="Center"
+                                             AutomationProperties.Name="TtsReferenceText" />
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Border Classes="pref-status" HorizontalAlignment="Stretch">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7">
+                                        <Ellipse Width="6" Height="6" VerticalAlignment="Center"
+                                                 Fill="{Binding TtsServiceDotBrush}" />
+                                        <TextBlock Grid.Column="1" Classes="pref-row-desc" Margin="0"
+                                                   Text="{Binding TtsServiceStatusText}"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Border>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Asr}" />
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.Asr.Title}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.Asr.DeviceHint}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.Asr.DeviceNote}" />
+                                    </StackPanel>
+                                    <ComboBox Grid.Column="1" Classes="param"
+                                              ItemsSource="{Binding AsrDeviceOptions}"
+                                              SelectedItem="{Binding SelectedAsrDeviceOption, Mode=TwoWay}"
+                                              VerticalAlignment="Center"
+                                              AutomationProperties.Name="AsrDevice">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                                <TextBlock Text="{Binding Display}" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+
+                    <!-- ===== 快捷键（原 F1 浮层） ===== -->
+                    <StackPanel Spacing="26" IsVisible="{Binding IsShortcutsTabActive}">
+                        <TextBlock Classes="pref-row-desc" Margin="0"
+                                   Text="{DynamicResource L.Shortcuts.Hint}" />
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Shortcuts.Group.Files}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Top.AddFiles}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Ctrl + O" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Shortcuts.PrimaryAction}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Ctrl + Enter" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Toolbar.RemoveSelected}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Del" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Toolbar.SelectAll}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Ctrl + A" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Shortcuts.Esc}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Esc" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Shortcuts.Group.Nav}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Shortcuts.SwitchType}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Ctrl + 1 … 4" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Shortcuts.Merge}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Ctrl + 5" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Shortcuts.Models}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Ctrl + 6" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Pref.Title}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Ctrl + ," />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Tray.Exit}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Ctrl + Q" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Shortcuts.Help}" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="F1" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Shortcuts.Group.Mouse}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Shortcuts.Access}" TextWrapping="Wrap" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Alt + A/E/S/P" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+
+                            <Border Classes="pref-row last">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <TextBlock Classes="pref-row-title" VerticalAlignment="Center"
+                                               Text="{DynamicResource L.Shortcuts.Splitter}" TextWrapping="Wrap" />
+                                    <Border Grid.Column="1" Classes="kbd" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Classes="mono" Text="Drag" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- ===== 关于 ===== -->
+                    <StackPanel Spacing="26" IsVisible="{Binding IsAboutTabActive}">
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.About}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" Margin="0,2">
+                                    <Border Width="42" Height="42" CornerRadius="11"
+                                            Background="{DynamicResource AccentSoftBrush}">
+                                        <PathIcon Data="{StaticResource Icon.Info}" Width="{StaticResource IconSizeTile}" Height="{StaticResource IconSizeTile}"
+                                                  Foreground="{DynamicResource AccentBrush}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                                        <TextBlock Text="{DynamicResource L.Pref.About.AppName}"
+                                                   FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold" />
+                                        <TextBlock Classes="pref-row-desc" Margin="0" Text="{Binding AboutVersionText}"
+                                                   AutomationProperties.Name="AboutVersion" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{DynamicResource L.Pref.About.Tagline}" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Update}" />
+
+                            <Border Classes="pref-row">
+                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                    <StackPanel>
+                                        <TextBlock Classes="pref-row-title"
+                                                   Text="{DynamicResource L.Pref.About.Update.Title}" />
+                                        <TextBlock Classes="pref-row-desc" Text="{Binding UpdateStatusText}" />
+                                        <Button Classes="btn sm ghost" HorizontalAlignment="Left" Margin="0,8,0,0"
+                                                Command="{Binding OpenLatestReleaseCommand}"
+                                                IsVisible="{Binding HasUpdate}"
+                                                AutomationProperties.Name="OpenLatestRelease">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <PathIcon Data="{StaticResource Icon.Navigation}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                          VerticalAlignment="Center" />
+                                                <TextBlock Text="{DynamicResource L.Pref.About.Update.Open}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="btn sm" HorizontalAlignment="Left"
+                                            VerticalAlignment="Center"
+                                            Command="{Binding CheckUpdateCommand}"
+                                            AutomationProperties.Name="CheckUpdate">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.Pref.About.Update.Check}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+
+                        <StackPanel Spacing="0">
+                            <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Links}" />
+
+                            <Border Classes="pref-row last">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Button Classes="btn sm ghost" Command="{Binding OpenOfficialSiteCommand}"
+                                            AutomationProperties.Name="OpenOfficialSite">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource Icon.Navigation}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      Foreground="{DynamicResource DimBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Pref.About.Link.Site}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="btn sm ghost" Command="{Binding OpenDocumentationCommand}"
+                                            AutomationProperties.Name="OpenDocumentation">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource Icon.Files}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      Foreground="{DynamicResource DimBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Pref.About.Link.Docs}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="btn sm ghost" Command="{Binding OpenVideoTutorialCommand}"
+                                            AutomationProperties.Name="OpenVideoTutorial">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource Icon.Video}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      Foreground="{DynamicResource DimBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Pref.About.Link.Video}" />
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </Panel>
+        </ScrollViewer>
+        </Grid>
+    </Grid>
+</UserControl>

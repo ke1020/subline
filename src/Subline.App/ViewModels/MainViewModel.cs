@@ -12,6 +12,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Subline.Ai;
 using Subline.Ai.Engine;
+using Subline.Ai.Llm;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
 using Subline.Ai.Subtitles;
@@ -96,6 +97,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private bool _syncingSelection;
     private bool _syncingCheckAll;
     private bool _syncingTtsModel;
+    private bool _syncingLanguageSelection;
+    private bool _syncingThemeSelection;
     private bool _syncingTtsDevice;
     private bool _syncingTtsSpeaker;
     private bool _syncingTtsLanguage;
@@ -204,7 +207,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsWatermarkTabActive))]
     [NotifyPropertyChangedFor(nameof(IsSubtitleTabActive))]
     [NotifyPropertyChangedFor(nameof(IsEnginesTabActive))]
-    [NotifyPropertyChangedFor(nameof(IsAdvancedTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsShortcutsTabActive))]
     [NotifyPropertyChangedFor(nameof(IsAboutTabActive))]
     [NotifyPropertyChangedFor(nameof(ShowsSettingsSavedText))]
     private PreferencesTab _activePreferencesTab = PreferencesTab.General;
@@ -363,13 +366,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             ? settings.Current.InspectorWidthPx
             : DefaultInspectorWidth;
 
-        // 旧版本只有 general / video 两页，video 迁移为「高级」。
+        // 旧版本的 general / video / advanced 统一归入「通用」（video、advanced 曾各自成页）。
         _activePreferencesTab = settings.Current.PreferencesTab?.ToLowerInvariant() switch
         {
             "watermark" => PreferencesTab.Watermark,
             "subtitle" => PreferencesTab.Subtitle,
             "engines" => PreferencesTab.Engines,
-            "advanced" or "video" => PreferencesTab.Advanced,
+            "shortcuts" => PreferencesTab.Shortcuts,
             "about" => PreferencesTab.About,
             _ => PreferencesTab.General
         };
@@ -381,25 +384,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.General, "Pref.Tab.General",
             Localize, SelectPreferencesTab));
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Engines, "Pref.Tab.Engines",
+            Localize, SelectPreferencesTab));
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Watermark, "Pref.Tab.Watermark",
             Localize, SelectPreferencesTab));
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Subtitle, "Pref.Tab.Subtitle",
             Localize, SelectPreferencesTab));
-        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Engines, "Pref.Tab.Engines",
-            Localize, SelectPreferencesTab));
-        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Advanced, "Pref.Tab.Advanced",
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Shortcuts, "Pref.Tab.Shortcuts",
             Localize, SelectPreferencesTab));
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.About, "Pref.Tab.About",
             Localize, SelectPreferencesTab));
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
-            _llmProfiles, _secrets, _promptLibrary, _llmClient, _llmOptions,
+            _llmProfiles, _secrets, _llmClient, _llmOptions,
             _engines, _shell, ShowToast);
 
-        // 模型页的三个侧栏入口要跟随标签页高亮。
+        // 模型页的两个侧栏入口要跟随标签页高亮。
         Models.PropertyChanged += OnModelsPropertyChanged;
 
         SyncLanguageOptions();
+        SyncThemeOptions();
         SyncPreferencesTabs();
 
         Filter = "all";
@@ -428,6 +432,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     public ObservableCollection<LanguageOptionViewModel> LanguageOptions { get; } = new();
+
+    /// <summary>首选项「界面语言」下拉的当前项（ComboBox 双向绑定）。</summary>
+    [ObservableProperty]
+    private LanguageOptionViewModel? _selectedLanguageOption;
+
+    /// <summary>首选项「外观主题」下拉：深色 / 浅色，切换即时生效（规范 §8.2）。</summary>
+    public ObservableCollection<ParamOptionViewModel> ThemeOptions { get; } = new();
+
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedThemeOption;
 
     public ObservableCollection<PreferencesTabViewModel> PreferencesTabs { get; } = new();
 
@@ -462,7 +476,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsEnginesTabActive => ActivePreferencesTab == PreferencesTab.Engines;
 
-    public bool IsAdvancedTabActive => ActivePreferencesTab == PreferencesTab.Advanced;
+    public bool IsShortcutsTabActive => ActivePreferencesTab == PreferencesTab.Shortcuts;
 
     public bool IsAboutTabActive => ActivePreferencesTab == PreferencesTab.About;
 
@@ -743,23 +757,27 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public string Localize(string key, params object?[] args) => _localizer.Format(key, args);
 
     /// <summary>标题栏主标题：跟随左侧筛选，始终与列表内容一致。</summary>
-    public string ProjectTitle => IsMergePage
-        ? Localize("Merge.Title")
-        : IsModelsPage
-            ? Localize("Models.Title")
-            : Filter switch
-            {
-                "video" => Localize("Side.Video"),
-                "audio" => Localize("Side.Audio"),
-                "subtitle" => Localize("Side.Subtitle"),
-                _ => Localize("Side.All")
-            };
+    public string ProjectTitle => IsPreferencesOpen
+        ? Localize("Pref.Title")
+        : IsMergePage
+            ? Localize("Merge.Title")
+            : IsModelsPage
+                ? Localize("Models.Title")
+                : Filter switch
+                {
+                    "video" => Localize("Side.Video"),
+                    "audio" => Localize("Side.Audio"),
+                    "subtitle" => Localize("Side.Subtitle"),
+                    _ => Localize("Side.All")
+                };
 
-    public string ProjectSummary => IsMergePage
-        ? Localize("Merge.Summary")
-        : IsModelsPage
-            ? Localize("Models.Subtitle")
-            : Localize("Project.Summary", _files.Count,
+    public string ProjectSummary => IsPreferencesOpen
+        ? Localize("Pref.Page.Hint")
+        : IsMergePage
+            ? Localize("Merge.Summary")
+            : IsModelsPage
+                ? Localize("Models.Subtitle")
+                : Localize("Project.Summary", _files.Count,
                 CountOf(BatchFileType.Video), CountOf(BatchFileType.Audio), CountOf(BatchFileType.Subtitle));
 
     public string AllCountText => _files.Count.ToString(CultureInfo.InvariantCulture);
@@ -778,18 +796,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public ObservableCollection<ParamSectionViewModel> Sections { get; } = new();
     public ObservableCollection<QueueTaskViewModel> QueueTasks { get; } = new();
 
-    public bool IsFilePage => !IsMergePage && !IsModelsPage;
+    public bool IsFilePage => !IsMergePage && !IsModelsPage && !IsPreferencesOpen;
 
-    // 侧栏同一时刻只允许一个菜单处于激活态：进合并/模型页时文件筛选全部让位。
-    public bool IsAllFilter => !IsMergePage && !IsModelsPage && Filter == "all";
-    public bool IsVideoFilter => !IsMergePage && !IsModelsPage && Filter == "video";
-    public bool IsAudioFilter => !IsMergePage && !IsModelsPage && Filter == "audio";
-    public bool IsSubtitleFilter => !IsMergePage && !IsModelsPage && Filter == "subtitle";
+    // 侧栏同一时刻只允许一个菜单处于激活态：进合并 / 模型 / 首选项页时文件筛选全部让位。
+    public bool IsAllFilter => IsFilePage && Filter == "all";
+    public bool IsVideoFilter => IsFilePage && Filter == "video";
+    public bool IsAudioFilter => IsFilePage && Filter == "audio";
+    public bool IsSubtitleFilter => IsFilePage && Filter == "subtitle";
 
-    // 模型管理在侧栏是三个一级入口，激活态还要看当前标签页。
+    // 模型管理在侧栏是两个一级入口，激活态还要看当前标签页。
     public bool IsModelsLocalActive => IsModelsPage && Models.IsLocalTabActive;
     public bool IsModelsApiActive => IsModelsPage && Models.IsApiTabActive;
-    public bool IsModelsPromptActive => IsModelsPage && Models.IsPromptTabActive;
 
     public bool IsGroupTabActive => !IsFileMode;
     public bool IsFileTabActive => IsFileMode;
@@ -1143,6 +1160,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void ShowMergePage(MergeJob? job)
     {
         IsModelsPage = false;
+        IsPreferencesOpen = false;
 
         if (job is null && MergePage is not null)
         {
@@ -1541,9 +1559,34 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public void ApplyParam(string key, string value)
     {
         SetParamValue(key, value);
+
+        // 配音模型与内置音色从首选项移到配音面板后仍是全局引擎配置：写入同一份设置，
+        // 引擎服务与「语言 / 参考音频」的可用性判断都读这里。
+        if (key == "ttsModel")
+        {
+            if (!string.Equals(_settings.Current.TtsModelId, value, StringComparison.Ordinal))
+            {
+                _settings.Current.TtsModelId = value;
+                _settings.Save();
+                NotifySettingsSaved();
+                NotifyTtsService();
+            }
+        }
+        else if (key == "ttsSpeaker")
+        {
+            var speaker = NormalizeReferenceText(value) ?? TtsModelLocator.DefaultSpeaker;
+            if (!string.Equals(_settings.Current.TtsSpeaker, speaker, StringComparison.OrdinalIgnoreCase))
+            {
+                _settings.Current.TtsSpeaker = speaker;
+                _settings.Save();
+                NotifySettingsSaved();
+                NotifyTtsService();
+            }
+        }
+
         OnParamsEdited();
 
-        if (key is "asrModel" or "translateMode")
+        if (key is "asrModel" or "translateMode" or "ttsModel")
         {
             _dispatcher.Post(BuildInspector);
         }
@@ -1607,6 +1650,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Filter = filter ?? "all";
         IsMergePage = false;
         IsModelsPage = false;
+        IsPreferencesOpen = false;
         RebuildGroups();
         RefreshSelectionCounts();
     }
@@ -2119,25 +2163,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     };
 
     /// <summary>切到「模型管理」页面并选中对应标签页（与合并页、文件列表页互斥）。</summary>
-    /// <param name="tab">local / api / prompts，空值按本页模型处理。</param>
+    /// <param name="tab">local / api，空值按本地模型处理。</param>
     [RelayCommand]
     private void OpenModelsPage(string? tab)
     {
         Models.RefreshStates();
         Models.SelectTab(tab);
         IsMergePage = false;
+        IsPreferencesOpen = false;
         IsModelsPage = true;
     }
 
     private void OnModelsPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(ModelsViewModel.IsLocalTabActive)
-            or nameof(ModelsViewModel.IsApiTabActive)
-            or nameof(ModelsViewModel.IsPromptTabActive))
+            or nameof(ModelsViewModel.IsApiTabActive))
         {
             OnPropertyChanged(nameof(IsModelsLocalActive));
             OnPropertyChanged(nameof(IsModelsApiActive));
-            OnPropertyChanged(nameof(IsModelsPromptActive));
         }
     }
 
@@ -2147,22 +2190,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PersistFfmpegPaths();
         ApplyProxySettings();
         SyncLanguageOptions();
+        SyncThemeOptions();
         SyncPreferencesTabs();
         SyncTtsModelOptions();
         SyncTtsDeviceOptions();
         SyncAsrDeviceOptions();
+
+        // 首选项是页面：进入时退出其它页面，避免文件页的标题栏/检查器与它同时可见。
+        IsMergePage = false;
+        IsModelsPage = false;
         IsPreferencesOpen = true;
+
         await RefreshTtsEngineInfoAsync(cancellationToken).ConfigureAwait(true);
         await RefreshAsrDevicesAsync(cancellationToken).ConfigureAwait(true);
     }
 
-    [RelayCommand]
-    private void ClosePreferences()
-    {
-        PersistFfmpegPaths();
-        ApplyProxySettings();
-        IsPreferencesOpen = false;
-    }
+    /// <summary>离开首选项页：路径与代理的落盘统一由 <see cref="OnIsPreferencesOpenChanged"/> 处理，
+    /// 侧栏切换、Esc、打开其它页面都会走同一条收尾逻辑。</summary>
+    private void ClosePreferences() => IsPreferencesOpen = false;
 
     private void SelectPreferencesTab(PreferencesTab tab)
     {
@@ -2174,7 +2219,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             PreferencesTab.Watermark => "watermark",
             PreferencesTab.Subtitle => "subtitle",
             PreferencesTab.Engines => "engines",
-            PreferencesTab.Advanced => "advanced",
+            PreferencesTab.Shortcuts => "shortcuts",
             PreferencesTab.About => "about",
             _ => "general"
         };
@@ -2185,7 +2230,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             _settings.Save();
         }
 
-        if (tab == PreferencesTab.Advanced && _ffmpegStatus == FfmpegStatus.NotChecked)
+        // FFmpeg 组现在挂在「通用」页，首次进入时补一次自动探测。
+        if (tab == PreferencesTab.General && _ffmpegStatus == FfmpegStatus.NotChecked)
         {
             DetectFfmpegCommand.Execute(null);
         }
@@ -3120,6 +3166,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncTtsModelOptions();
         SyncAsrModelSelection();
         SyncTranslateModelSelection();
+        SyncTtsModelSelection();
+        SyncTtsSpeakerSelection();
         BuildInspector();
     }
 
@@ -3136,7 +3184,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsSubtitleFilter));
         OnPropertyChanged(nameof(IsModelsLocalActive));
         OnPropertyChanged(nameof(IsModelsApiActive));
-        OnPropertyChanged(nameof(IsModelsPromptActive));
         OnPropertyChanged(nameof(ProjectTitle));
         OnPropertyChanged(nameof(ProjectSummary));
 
@@ -3149,6 +3196,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncTtsModelOptions();
         SyncAsrModelSelection();
         SyncTranslateModelSelection();
+        SyncTtsModelSelection();
+        SyncTtsSpeakerSelection();
         BuildInspector();
     }
 
@@ -4016,11 +4065,61 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             option.IsSelected = option.Language == _localizer.Current;
         }
+
+        // 下拉框与按钮列表共用同一份选项，选中项跟着当前语言走，避免切语言后再赋值触发回环。
+        _syncingLanguageSelection = true;
+        SelectedLanguageOption = LanguageOptions.FirstOrDefault(option => option.IsSelected)
+                                 ?? LanguageOptions.FirstOrDefault();
+        _syncingLanguageSelection = false;
+    }
+
+    partial void OnSelectedLanguageOptionChanged(LanguageOptionViewModel? value)
+    {
+        if (_syncingLanguageSelection || value is null || value.Language == _localizer.Current)
+        {
+            return;
+        }
+
+        SelectLanguageOption(value.Language);
+    }
+
+    /// <summary>外观主题选项是本地化快照，切语言或恢复默认时整表重建并恢复当前选择。</summary>
+    private void SyncThemeOptions()
+    {
+        var current = AppThemes.Parse(_settings.Current.Theme);
+
+        _syncingThemeSelection = true;
+        ThemeOptions.Clear();
+        ThemeOptions.Add(new ParamOptionViewModel(AppThemes.Serialize(AppTheme.Dark), Localize("Settings.Theme.Dark")));
+        ThemeOptions.Add(new ParamOptionViewModel(AppThemes.Serialize(AppTheme.Light), Localize("Settings.Theme.Light")));
+        SelectedThemeOption = ThemeOptions.First(option => AppThemes.Parse(option.Value) == current);
+        _syncingThemeSelection = false;
+    }
+
+    partial void OnSelectedThemeOptionChanged(ParamOptionViewModel? value)
+    {
+        if (_syncingThemeSelection || value is null)
+        {
+            return;
+        }
+
+        var theme = AppThemes.Parse(value.Value);
+        var serialized = AppThemes.Serialize(theme);
+        if (string.Equals(_settings.Current.Theme, serialized, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _settings.Current.Theme = serialized;
+        _settings.Save();
+        AppThemes.Apply(theme);
+        NotifySettingsSaved();
     }
 
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         SyncLanguageOptions();
+        SyncThemeOptions();
 
         foreach (var item in PreferencesTabs)
         {
@@ -4598,7 +4697,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         if (string.IsNullOrWhiteSpace(settings.ProfileId)
-            && !_llmProfiles.Profiles.Any(profile => !string.IsNullOrWhiteSpace(profile.Id)))
+            && !_llmProfiles.Profiles.Any(profile => !string.IsNullOrWhiteSpace(profile.Id))
+            && LocalTranslateModelLocator.ScanInstalled(_modelInstaller).Count == 0)
         {
             throw new InvalidOperationException(Localize("Toast.TranslateModelMissing"));
         }
@@ -4757,21 +4857,28 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             : Localize("Toast.TtsDone", Path.GetFileName(result.AudioPath)));
     }
 
+    /// <summary>
+    /// 提示词只能在 <c>%AppData%\Subline\prompts.json</c> 里维护：按处理方式取同分类的第一条，
+    /// 兼容旧配置里保存的 id；都取不到时返回空串，由服务层落到内置默认提示词。
+    /// 每次执行前重新读盘，编辑 JSON 后无需重启。
+    /// </summary>
     private string ResolveTranslatePrompt(TranslateSettings settings)
     {
-        if (!string.IsNullOrWhiteSpace(settings.PromptId))
-        {
-            var prompt = _promptLibrary.Prompts.FirstOrDefault(candidate =>
-                string.Equals(candidate.Id, settings.PromptId, StringComparison.Ordinal));
-            if (prompt is not null && !string.IsNullOrWhiteSpace(prompt.Content))
-            {
-                return prompt.Content;
-            }
-        }
+        _promptLibrary.Reload();
 
-        return settings.Translate
-            ? CorrectionTranslationDefaults.TranslatePrompt
-            : CorrectionTranslationDefaults.ProofreadPrompt;
+        // 仅翻译与纠错+翻译共用「翻译」分类，仅纠错用「纠错」分类。
+        var category = settings.Mode == TranslateMode.Proofread
+            ? PromptCategory.Proofread
+            : PromptCategory.ProofreadTranslate;
+
+        var prompts = _promptLibrary.Prompts;
+        var prompt = prompts.FirstOrDefault(candidate =>
+                         candidate.Category == category
+                         && !string.IsNullOrWhiteSpace(settings.PromptId)
+                         && string.Equals(candidate.Id, settings.PromptId, StringComparison.Ordinal))
+                     ?? prompts.FirstOrDefault(candidate => candidate.Category == category);
+
+        return prompt is { } found && !string.IsNullOrWhiteSpace(found.Content) ? found.Content : string.Empty;
     }
 
     private int BeginStep(QueueTaskViewModel task, string labelKey)
@@ -5327,10 +5434,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var translateMode = _currentType == BatchFileType.Subtitle
             ? EffectiveValue("translateMode")
             : string.Empty;
-        var showTargetLanguage = string.Equals(translateMode,
-            MediaParameterValues.TranslateModeProofreadTranslate, StringComparison.Ordinal);
-        var translatePromptChanged = _currentType == BatchFileType.Subtitle
-                                     && SyncTranslatePromptSelection(translateMode);
+        // 纠错+翻译、仅翻译都需要目标语言；只有「仅纠错」不显示目标语言。
+        var showTargetLanguage = _currentType == BatchFileType.Subtitle
+                                 && !string.Equals(translateMode,
+                                     MediaParameterValues.TranslateModeProofread, StringComparison.Ordinal);
+
+        // 配音模型 / 音色默认值来自全局设置，首次渲染参数面板时回填到分组参数里。
+        if (_currentType == BatchFileType.Subtitle)
+        {
+            SyncTtsModelSelection();
+            SyncTtsSpeakerSelection();
+        }
 
         Sections.Clear();
 
@@ -5368,14 +5482,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
             else if (definition.OpKey == MediaParameterValues.OpTranslate)
             {
-                fields = new[] { CreateTranslateModelField() }
-                    .Concat(fields.Select(field => field.Key == "translatePrompt"
-                        ? CreateTranslatePromptField(translateMode)
-                        : field));
+                // 提示词按处理方式从 prompts.json 自动取用，面板里只有处理模型。
+                fields = new[] { CreateTranslateModelField() }.Concat(fields);
             }
             else if (definition.OpKey == MediaParameterValues.OpTts)
             {
-                // 模型与参考音色属全局引擎配置，已移至首选项，配音面板只保留语速与对齐策略。
+                // 配音模型与内置音色都在参数面板里选；值写回全局设置，供引擎服务使用。
+                // CustomVoice 之外的后端不使用内置音色，因此音色只在对应模型下出现。
+                fields = new[] { CreateTtsModelField() }
+                    .Concat(IsTtsSpeakerMode ? new[] { CreateTtsSpeakerField() } : [])
+                    .Concat(fields);
             }
 
             foreach (var field in fields)
@@ -5418,7 +5534,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Sections.Add(section);
         }
 
-        if (asrModelChanged || translateModelChanged || translatePromptChanged)
+        if (asrModelChanged || translateModelChanged)
         {
             OnParamsEdited();
         }
@@ -5446,8 +5562,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             {
                 "alignMode" => GetAlignModeWarning,
                 "vcodec" => GetVideoEncoderWarning,
-                _ => null
-            });
+                _ => (Func<string, string?>?)null
+            }, OptionHintFor(field.Key));
 
         if (note is not null)
         {
@@ -5550,12 +5666,198 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             ? Localize("Param.AlignModeNoFfmpeg")
             : null;
 
+    /// <summary>
+    /// 模型类下拉的选项注解：ASR / TTS 直接列清单里声明的支持语言，音色给推荐语言。
+    /// 注解是「有空间就显示在下拉项后面、放不下就看悬停」的短文案，长句说明仍走字段级 Hint。
+    /// </summary>
+    private Func<string, (string? Hint, string? ToolTip)>? OptionHintFor(string key)
+    {
+        if (key is "asrModel" or "ttsModel")
+        {
+            return GetModelLanguageHint;
+        }
+
+        if (key == "ttsSpeaker")
+        {
+            return GetTtsSpeakerHint;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 把 models.json 的语言代码翻成短名（中 / 英 / 日 …）；未知代码直接略过。
+    /// 返回「行内注解 + 悬停全量」：语言超过三种时行内只留前三项，完整表放进悬停提示。
+    /// </summary>
+    private (string? Hint, string? ToolTip) GetModelLanguageHint(string modelId)
+    {
+        var descriptor = ModelCatalog.Find(modelId);
+        if (descriptor is null || descriptor.Languages.Count == 0)
+        {
+            return (null, null);
+        }
+
+        var names = descriptor.Languages
+            .Select(code => Localize($"Lang.{code}"))
+            .Where(name => !string.IsNullOrWhiteSpace(name)
+                           && !name.StartsWith("Lang.", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+
+        if (names.Length == 0)
+        {
+            return (null, null);
+        }
+
+        var full = string.Join(" / ", names);
+        var inline = names.Length <= 3 ? full : string.Join(" / ", names.Take(3)) + "…";
+        return (inline, full);
+    }
+
+    /// <summary>
+    /// 内置音色的推荐语言与性别（与上游 Qwen3-TTS CustomVoice 音色表一致）：
+    /// 中文 serena / vivian / uncle_fu / dylan（北京）/ eric（四川），英文 ryan / aiden，
+    /// 日语 ono_anna，韩语 sohee；其中 vivian / serena / ono_anna / sohee 为女声，其余为男声。
+    /// </summary>
+    private (string? Hint, string? ToolTip) GetTtsSpeakerHint(string speaker)
+    {
+        var (language, female) = speaker.ToLowerInvariant() switch
+        {
+            "ryan" or "aiden" => ("en", false),
+            "ono_anna" => ("ja", true),
+            "sohee" => ("ko", true),
+            "serena" or "vivian" => ("zh", true),
+            "uncle_fu" or "dylan" or "eric" => ("zh", false),
+            _ => (string.Empty, false)
+        };
+
+        if (language.Length == 0)
+        {
+            return (null, null);
+        }
+
+        var languageName = Localize($"Lang.{language}");
+        if (languageName.StartsWith("Lang.", StringComparison.Ordinal))
+        {
+            return (null, null);
+        }
+
+        var genderName = Localize(female ? "Param.SpeakerFemale" : "Param.SpeakerMale");
+        var text = Localize("Param.SpeakerHint", languageName, genderName);
+        return (text, text);
+    }
+
     private ParamFieldDef CreateAsrModelField()
         => new("asrModel", "Param.AsrModel", ParamFieldKind.Select, GetInstalledAsrModelOptions());
 
+    /// <summary>配音模型下拉：数据源与首选项一致（清单里已安装的 kind=tts 条目）。</summary>
+    private ParamFieldDef CreateTtsModelField()
+    {
+        IReadOnlyList<ParamOption> options = TtsModelLocator
+            .ScanInstalled(_modelInstaller)
+            .Select(model => new ParamOption(model.Id, model.DisplayName))
+            .ToList();
+
+        if (options.Count == 0)
+        {
+            options = new[] { new ParamOption(string.Empty, "Param.TtsModelNone") };
+        }
+
+        return new("ttsModel", "Param.TtsModel", ParamFieldKind.Select, options);
+    }
+
+    /// <summary>内置音色下拉：CustomVoice 系列才有意义，值写回全局 TtsSpeaker。</summary>
+    private ParamFieldDef CreateTtsSpeakerField()
+    {
+        var options = TtsModelLocator.BuiltInSpeakers
+            .Select(speaker => new ParamOption(speaker, speaker))
+            .ToList();
+
+        return new("ttsSpeaker", "Param.TtsSpeaker", ParamFieldKind.Select, options);
+    }
+
+    /// <summary>参数面板首次渲染时，把全局设置里的音色回填成当前选中值。</summary>
+    private bool SyncTtsSpeakerSelection()
+    {
+        if (_currentType != BatchFileType.Subtitle || !IsTtsSpeakerMode)
+        {
+            return false;
+        }
+
+        var options = TtsModelLocator.BuiltInSpeakers;
+        if (options.Count == 0)
+        {
+            return false;
+        }
+
+        var fallback = NormalizeReferenceText(_settings.Current.TtsSpeaker) ?? TtsModelLocator.DefaultSpeaker;
+        var current = EffectiveValue("ttsSpeaker");
+        var target = options.FirstOrDefault(speaker => string.Equals(speaker, current, StringComparison.OrdinalIgnoreCase))
+                     ?? options.FirstOrDefault(speaker => string.Equals(speaker, fallback, StringComparison.OrdinalIgnoreCase))
+                     ?? options[0];
+
+        if (string.Equals(current, target, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (IsFileMode && ActiveFile is not null && ActiveFile.Overrides.Has("ttsSpeaker"))
+        {
+            ActiveFile.Overrides.Values["ttsSpeaker"] = target;
+        }
+        else
+        {
+            _groupParams[_currentType].Values["ttsSpeaker"] = target;
+        }
+
+        return true;
+    }
+
+    /// <summary>参数面板首次出现在配音分组时，把全局设置里的模型回填成当前选中值。</summary>
+    private bool SyncTtsModelSelection()
+    {
+        if (_currentType != BatchFileType.Subtitle)
+        {
+            return false;
+        }
+
+        var options = TtsModelLocator
+            .ScanInstalled(_modelInstaller)
+            .Select(model => new ParamOption(model.Id, model.DisplayName))
+            .ToList();
+
+        if (options.Count == 0)
+        {
+            return false;
+        }
+
+        var current = EffectiveValue("ttsModel");
+        var target = options.FirstOrDefault(option =>
+                         string.Equals(option.Value, current, StringComparison.Ordinal))
+                     ?? options.FirstOrDefault(option =>
+                         string.Equals(option.Value, _settings.Current.TtsModelId, StringComparison.Ordinal))
+                     ?? options[0];
+
+        if (string.Equals(current, target.Value, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (IsFileMode && ActiveFile is not null && ActiveFile.Overrides.Has("ttsModel"))
+        {
+            ActiveFile.Overrides.Values["ttsModel"] = target.Value;
+        }
+        else
+        {
+            _groupParams[_currentType].Values["ttsModel"] = target.Value;
+        }
+
+        return true;
+    }
+
     private ParamFieldDef CreateTranslateModelField()
     {
-        IReadOnlyList<ParamOption> options = GetConfiguredRemoteModelOptions();
+        IReadOnlyList<ParamOption> options = GetTranslateModelOptions();
         if (options.Count == 0)
         {
             options = new[] { new ParamOption(string.Empty, "Param.ProcessingModelNone") };
@@ -5564,71 +5866,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         return new("translateModel", "Param.ProcessingModel", ParamFieldKind.Select, options);
     }
 
-    private ParamFieldDef CreateTranslatePromptField(string translateMode)
-    {
-        var category = TranslatePromptCategory(translateMode);
-        IReadOnlyList<ParamOption> options = GetTranslatePromptOptions(category);
-        if (options.Count == 0)
-        {
-            options = new[] { new ParamOption(string.Empty, "Param.TranslatePromptNone") };
-        }
-
-        return new("translatePrompt", "Param.TranslatePrompt", ParamFieldKind.Select, options);
-    }
-
-    private IReadOnlyList<ParamOption> GetTranslatePromptOptions(PromptCategory category)
-        => _promptLibrary.Prompts
-            .Where(prompt => prompt.Category == category
-                             && !string.IsNullOrWhiteSpace(prompt.Name))
-            .Select(prompt => new ParamOption(prompt.Id, prompt.Name))
-            .ToList();
-
-    private bool SyncTranslatePromptSelection(string translateMode)
-    {
-        if (_currentType != BatchFileType.Subtitle)
-        {
-            return false;
-        }
-
-        var options = GetTranslatePromptOptions(TranslatePromptCategory(translateMode));
-        if (options.Count == 0)
-        {
-            return false;
-        }
-
-        var current = EffectiveValue("translatePrompt");
-        var target = options.FirstOrDefault(option =>
-                         string.Equals(option.Value, current, StringComparison.Ordinal))
-                     ?? options[0];
-
-        if (string.Equals(current, target.Value, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (IsFileMode && ActiveFile is not null && ActiveFile.Overrides.Has("translatePrompt"))
-        {
-            ActiveFile.Overrides.Values["translatePrompt"] = target.Value;
-        }
-        else
-        {
-            _groupParams[_currentType].Values["translatePrompt"] = target.Value;
-        }
-
-        return true;
-    }
-
-    private static PromptCategory TranslatePromptCategory(string translateMode)
-        => string.Equals(translateMode, MediaParameterValues.TranslateModeProofreadTranslate,
-            StringComparison.Ordinal)
-            ? PromptCategory.ProofreadTranslate
-            : PromptCategory.Proofread;
-
-    private IReadOnlyList<ParamOption> GetConfiguredRemoteModelOptions()
+    /// <summary>
+    /// 「处理模型」下拉：已配好密钥的远程平台 + 已安装的本地翻译模型。
+    /// 本地模型用 <c>local:</c> 前缀与远程 profile id 区分，由 <see cref="LlmClientRouter"/> 分派到本机进程。
+    /// </summary>
+    private IReadOnlyList<ParamOption> GetTranslateModelOptions()
     {
         var hasGlobalKey = _secrets.HasSecret(_llmOptions.ApiKeyEnvironmentVariable);
 
-        return _llmProfiles.Profiles
+        var options = _llmProfiles.Profiles
             .Where(profile => !string.IsNullOrWhiteSpace(profile.Id)
                               && !string.IsNullOrWhiteSpace(profile.Name)
                               && !string.IsNullOrWhiteSpace(profile.Endpoint)
@@ -5636,6 +5882,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                               && (hasGlobalKey || _secrets.HasSecret(LlmSecrets.For(profile.Id))))
             .Select(profile => new ParamOption(profile.Id, $"{profile.Name} · {profile.Model}"))
             .ToList();
+
+        foreach (var local in LocalTranslateModelLocator.ScanInstalled(_modelInstaller))
+        {
+            options.Add(new ParamOption(
+                LlmClientRouter.ToLocalProfileId(local.Id),
+                $"{local.Name} · {Localize("Param.ProcessingModelLocal")}"));
+        }
+
+        return options;
     }
 
     private bool SyncTranslateModelSelection()
@@ -5645,7 +5900,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return false;
         }
 
-        var options = GetConfiguredRemoteModelOptions();
+        var options = GetTranslateModelOptions();
         if (options.Count == 0)
         {
             return false;
@@ -6205,10 +6460,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _isResetSettingsVisible;
 
-    /// <summary>快捷键说明浮层（F1）。</summary>
-    [ObservableProperty]
-    private bool _isShortcutsVisible;
-
     public string ResetSettingsTitle => Localize("Pref.Reset.Title");
 
     public string ResetSettingsText => Localize("Pref.Reset.Text");
@@ -6226,12 +6477,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>F1 / 首选项底栏：打开快捷键说明，再按一次关闭。</summary>
+    /// <summary>F1：直接跳到首选项的「快捷键」页（原为独立浮层，已并入首选项）。</summary>
     [RelayCommand]
-    private void ToggleShortcuts() => IsShortcutsVisible = !IsShortcutsVisible;
-
-    [RelayCommand]
-    private void CloseShortcuts() => IsShortcutsVisible = false;
+    private void OpenShortcuts()
+    {
+        IsMergePage = false;
+        IsModelsPage = false;
+        IsPreferencesOpen = true;
+        SelectPreferencesTab(PreferencesTab.Shortcuts);
+    }
 
     [RelayCommand]
     private void RequestResetSettings() => IsResetSettingsVisible = true;
@@ -6302,7 +6556,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         target.SubtitleEditorTimelineHeightPx = source.SubtitleEditorTimelineHeightPx;
         target.SubtitleEditorTimelineCollapsed = source.SubtitleEditorTimelineCollapsed;
         target.SubtitleEditorSnapEnabled = source.SubtitleEditorSnapEnabled;
-        target.SubtitleEditorPalette = source.SubtitleEditorPalette;
         target.SubtitleEditorWindowWidthPx = source.SubtitleEditorWindowWidthPx;
         target.SubtitleEditorWindowHeightPx = source.SubtitleEditorWindowHeightPx;
         target.SubtitleEditorWindowLeftPx = source.SubtitleEditorWindowLeftPx;
@@ -6348,13 +6601,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             "watermark" => PreferencesTab.Watermark,
             "subtitle" => PreferencesTab.Subtitle,
             "engines" => PreferencesTab.Engines,
-            "advanced" or "video" => PreferencesTab.Advanced,
+            "shortcuts" => PreferencesTab.Shortcuts,
             "about" => PreferencesTab.About,
             _ => PreferencesTab.General
         };
 
         ApplyProxySettings();
         SyncLanguageOptions();
+        SyncThemeOptions();
         SyncPreferencesTabs();
         SyncTtsModelOptions();
         SyncTtsDeviceOptions();
@@ -6362,6 +6616,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         SyncTtsLanguageOptions();
         SyncAsrDeviceOptions();
         ApplySubtitleStyle(current.SubtitleStyle ?? new SubtitleStyle());
+
+        // 恢复默认后外观也要立刻回到默认深色，而不是等下次启动。
+        AppThemes.Apply(AppThemes.Parse(current.Theme));
 
         // 语言为 null 表示跟随系统：只在本会话生效，不写回设置。
         _localizer.SetLanguage(
@@ -6408,18 +6665,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private void RequestExit() => ExitRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
-    /// Esc：按「最外侧优先」逐层收起快捷键说明 → 恢复默认确认 → 托盘说明 → 任务日志 → 首选项 → 队列 → 临时提示。
+    /// Esc：按「最外侧优先」逐层收起恢复默认确认 → 托盘说明 → 任务日志 → 首选项 → 队列 → 临时提示。
     /// 队列收起后不影响正在运行的任务。
     /// </summary>
     [RelayCommand]
     private void CloseOverlays()
     {
-        if (IsShortcutsVisible)
-        {
-            IsShortcutsVisible = false;
-            return;
-        }
-
         if (IsResetSettingsVisible)
         {
             IsResetSettingsVisible = false;
@@ -6471,6 +6722,29 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     partial void OnIsMergePageChanged(bool value)
     {
+        OnPropertyChanged(nameof(IsFilePage));
+        OnPropertyChanged(nameof(InspectorWidth));
+        OnPropertyChanged(nameof(InspectorMinWidth));
+        OnPropertyChanged(nameof(InspectorMaxWidth));
+        OnPropertyChanged(nameof(ShowInspectorSplitter));
+        OnPropertyChanged(nameof(ProjectTitle));
+        OnPropertyChanged(nameof(ProjectSummary));
+        OnPropertyChanged(nameof(IsAllFilter));
+        OnPropertyChanged(nameof(IsVideoFilter));
+        OnPropertyChanged(nameof(IsAudioFilter));
+        OnPropertyChanged(nameof(IsSubtitleFilter));
+    }
+
+    /// <summary>首选项页与文件页互斥：列宽（检查器收起为 0）与侧栏激活态都要跟着刷新。</summary>
+    partial void OnIsPreferencesOpenChanged(bool value)
+    {
+        // 离开页面时把只在内存里编辑的项落盘（FFmpeg 路径、网络代理）。
+        if (!value)
+        {
+            PersistFfmpegPaths();
+            ApplyProxySettings();
+        }
+
         OnPropertyChanged(nameof(IsFilePage));
         OnPropertyChanged(nameof(InspectorWidth));
         OnPropertyChanged(nameof(InspectorMinWidth));

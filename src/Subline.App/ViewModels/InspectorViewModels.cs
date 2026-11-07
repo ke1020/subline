@@ -8,14 +8,24 @@ namespace Subline.ViewModels;
 
 public sealed class ParamOptionViewModel
 {
-    public ParamOptionViewModel(string value, string display)
+    public ParamOptionViewModel(string value, string display, string? hint = null, string? toolTip = null)
     {
         Value = value;
         Display = display;
+        Hint = hint;
+        ToolTip = string.IsNullOrWhiteSpace(toolTip) ? hint : toolTip;
     }
 
     public string Value { get; }
     public string Display { get; }
+
+    /// <summary>选项注解（如支持语言 / 音色推荐语言）：下拉里跟在名称后面，太长会被省略号截断。</summary>
+    public string? Hint { get; }
+
+    /// <summary>悬停提示用的完整说明；没有单独给时与 <see cref="Hint"/> 相同。</summary>
+    public string? ToolTip { get; }
+
+    public bool HasHint => !string.IsNullOrWhiteSpace(Hint);
 }
 
 public abstract partial class ParamFieldViewModel : ObservableObject
@@ -110,22 +120,39 @@ public sealed partial class SelectFieldViewModel : ParamFieldViewModel
 
     public SelectFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden,
         IReadOnlyList<ParamOption> options, string value, Func<string, string?>? hintFactory = null,
-        Func<string, string?>? warningFactory = null)
+        Func<string, string?>? warningFactory = null,
+        Func<string, (string? Hint, string? ToolTip)>? optionHintFactory = null)
         : base(owner, key, label, isOverridden)
     {
         _hintFactory = hintFactory;
         _warningFactory = warningFactory;
         Options = options
-            .Select(option => new ParamOptionViewModel(option.Value, owner.Localize(option.LabelKey)))
+            .Select(option =>
+            {
+                var (hint, toolTip) = optionHintFactory?.Invoke(option.Value) ?? (null, null);
+                return new ParamOptionViewModel(option.Value, owner.Localize(option.LabelKey), hint, toolTip);
+            })
             .ToList();
 
         _selectedOption = Options.FirstOrDefault(option => option.Value == value) ?? Options.FirstOrDefault();
         Hint = _hintFactory?.Invoke(_selectedOption?.Value ?? value);
         Warning = _warningFactory?.Invoke(_selectedOption?.Value ?? value);
+
+        // Hint 由外部在构造后补写（如编码器探测结果），选项提示要跟着重算。
+        PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(Hint))
+            {
+                OnPropertyChanged(nameof(OptionToolTip));
+            }
+        };
     }
 
     public IReadOnlyList<ParamOptionViewModel> Options { get; }
     public override string DisplayText => SelectedOption?.Display ?? string.Empty;
+
+    /// <summary>下拉的悬停提示：优先显示当前选项的完整说明，没有注解时退回字段级说明。</summary>
+    public string? OptionToolTip => SelectedOption?.ToolTip ?? Hint;
 
     /// <summary>外部状态（如 ffmpeg 是否可用）变化后重算提示。</summary>
     public void RefreshWarning()
@@ -135,6 +162,7 @@ public sealed partial class SelectFieldViewModel : ParamFieldViewModel
     {
         Hint = value is null ? null : _hintFactory?.Invoke(value.Value);
         Warning = value is null ? null : _warningFactory?.Invoke(value.Value);
+        OnPropertyChanged(nameof(OptionToolTip));
 
         if (_syncing || value is null || string.IsNullOrEmpty(value.Value))
         {

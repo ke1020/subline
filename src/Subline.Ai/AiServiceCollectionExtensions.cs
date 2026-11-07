@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using Subline.Ai.Engine;
+using Subline.Ai.Llm;
 using Subline.Ai.Models;
 using Subline.Ai.Speech;
 using Subline.Ai.Subtitles;
@@ -48,15 +49,20 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton<AudioCppTtsHost>();
         services.AddSingleton<ICrispAsrTtsHost, TtsHostRouter>();
         services.AddSingleton<ITtsService, TtsSynthesisService>();
-        services.AddHttpClient<ILlmClient, HttpLlmClient>(client =>
+        services.AddHttpClient<HttpLlmClient>(client =>
             {
                 client.Timeout = options.Timeout;
             })
             .ConfigurePrimaryHttpMessageHandler(() => ProxyFactory.CreateHandler(network));
 
-        // TTS server 是本地进程，合成可能持续数分钟，超时交给 CancellationToken 控制。
+        // 本地模型（llama.cpp）与远程平台共用 ILlmClient：local: 前缀走本机进程，其余走上面的 HTTP 客户端。
+        services.AddSingleton<ILocalLlmHost, LlamaServerHost>();
+        services.AddSingleton<ILlmClient, LlmClientRouter>();
+
+        // TTS / 本地翻译 server 都是本地进程，推理可能持续数分钟，超时交给 CancellationToken 控制。
         services.AddHttpClient(nameof(CrispAsrTtsHost), client => client.Timeout = Timeout.InfiniteTimeSpan);
         services.AddHttpClient(nameof(AudioCppTtsHost), client => client.Timeout = Timeout.InfiniteTimeSpan);
+        services.AddHttpClient(nameof(LlamaServerHost), client => client.Timeout = Timeout.InfiniteTimeSpan);
 
         return services;
     }

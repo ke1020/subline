@@ -37,17 +37,17 @@
     </Window.KeyBindings>
 
     <Window.Styles>
-        <!-- 编辑器整体是「相近色」配色（见 App.axaml 的 Editor*Brush 令牌）：面层偏青蓝，
-             与主窗口的中性炭黑一眼可分。这里覆盖全局 titlebar 面层，避免标题栏还是主窗口的色。 -->
+        <!-- 编辑器是工具窗口（规范 §16：BgRaised 面层），标题栏比窗体再高一档，
+             沿用全局 DynamicResource 令牌，深浅主题自动跟随；这里只覆盖全局 titlebar 的面层。 -->
         <Style Selector="Border.titlebar">
-            <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         </Style>
 
         <!-- 预览舞台 -->
         <Style Selector="Border.stage">
             <Setter Property="Background" Value="{DynamicResource EditorStageBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="ClipToBounds" Value="True" />
@@ -85,8 +85,8 @@
 
         <!-- 播放控制条 -->
         <Style Selector="Border.transport">
-            <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="12,8" />
@@ -106,7 +106,7 @@
         </Style>
 
         <Style Selector="Button.play:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="#6D9AFF" />
+            <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
             <Setter Property="TextElement.Foreground" Value="White" />
         </Style>
 
@@ -123,8 +123,8 @@
 
         <!-- 右侧字幕列表面板 -->
         <Style Selector="Border.cue-panel">
-            <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="ClipToBounds" Value="True" />
@@ -132,7 +132,7 @@
 
         <Style Selector="Border.cue-panel-head">
             <Setter Property="Padding" Value="12,10" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
         </Style>
 
@@ -153,8 +153,8 @@
         </Style>
 
         <Style Selector="Border.media-chip">
-            <Setter Property="Background" Value="{DynamicResource EditorPanel2Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Padding" Value="6,0" />
@@ -176,7 +176,7 @@
         </Style>
 
         <Style Selector="ListBox.cue-list > ListBoxItem">
-            <Setter Property="Background" Value="{DynamicResource EditorPanel2Brush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
             <Setter Property="BorderBrush" Value="Transparent" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="9" />
@@ -186,8 +186,8 @@
         </Style>
 
         <Style Selector="ListBox.cue-list > ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource EditorPanel2Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
         </Style>
 
         <Style Selector="ListBox.cue-list > ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
@@ -209,7 +209,7 @@
             <Setter Property="Padding" Value="8,0" />
             <Setter Property="CornerRadius" Value="5" />
             <Setter Property="Background" Value="{StaticResource ClearBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="FontFamily" Value="Cascadia Mono, Consolas, Microsoft YaHei UI" />
             <Setter Property="TextAlignment" Value="Center" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -241,7 +241,7 @@
         </Style>
 
         <Style Selector="Button.mini-icon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource EditorPanel3Brush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel4Brush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
         </Style>
 
@@ -252,8 +252,8 @@
 
         <!-- 时间轴 -->
         <Style Selector="Border.timeline">
-            <Setter Property="Background" Value="{DynamicResource EditorPanelBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="12" />
             <Setter Property="Padding" Value="12,8,12,10" />
@@ -274,8 +274,8 @@
         </Style>
 
         <Style Selector="Button.tl-btn">
-            <Setter Property="Background" Value="{DynamicResource EditorPanel2Brush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
             <Setter Property="CornerRadius" Value="7" />
@@ -288,9 +288,9 @@
         </Style>
 
         <Style Selector="Button.tl-btn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource EditorPanel3Brush}" />
+            <Setter Property="Background" Value="{DynamicResource Panel4Brush}" />
             <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource EditorBorderLightBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}" />
         </Style>
 
         <!-- 撤销/重做没有历史时禁用，需要一眼看出来 -->
@@ -346,6 +346,11 @@
             <Setter Property="CornerRadius" Value="0" />
         </Style>
 
+        <!-- 压在全强调色底上，文字必须是白色；全局 TextBlock 样式会把它改成正文色，这里按类型覆盖 -->
+        <Style Selector="Button.split-part TextBlock">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+
         <Style Selector="Button.split-part:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="#26FFFFFF" />
             <Setter Property="TextElement.Foreground" Value="White" />
@@ -368,12 +373,12 @@
         </Style>
     </Window.Styles>
 
-    <!-- 四周留透明边距给投影，否则外发光会被窗口边界裁成硬边（与 AddProviderWindow 同做法）。
-         外发光也换成青蓝色，与主窗口的蓝紫光晕区分。 -->
-    <Border Name="RootFrame" Classes="root-content" Margin="24,18,24,30"
-            Background="{DynamicResource EditorBgBrush}"
-            CornerRadius="12" ClipToBounds="True"
-            BoxShadow="0 20 56 0 #D9000000, 0 0 44 0 #2E5BC4FF, 0 0 0 1 #1FFFFFFF">
+    <!-- 规范 §16.1：无边框窗口由 RootFrame（工具窗口面层 + 自绘圆角 + 裁剪）承载内容，
+         再叠一层不挡鼠标的 RootBorder 画描边；不再用「透明边距 + 外发光」，
+         那种做法在 Alt-Tab / 任务栏预览里会带黑边。最大化时圆角由 code-behind 归零。 -->
+    <Border Name="RootFrame"
+            Background="{DynamicResource PanelBrush}"
+            CornerRadius="12" ClipToBounds="True">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -406,18 +411,6 @@
             <ctl:WindowTitleBar.Actions>
                 <StackPanel Orientation="Horizontal" Spacing="8"
                             VerticalAlignment="Center">
-                    <!-- 配色切换（U20）：两个叠色点表示「换一套面层色」，点一下即时生效并记住 -->
-                    <Button Classes="btn sm" Click="OnTogglePaletteClick"
-                            AutomationProperties.Name="EditorPalette"
-                            ToolTip.Tip="{DynamicResource L.SubtitleEditor.Palette}">
-                        <Panel Width="15" Height="14" VerticalAlignment="Center">
-                            <Ellipse Width="9" Height="9" HorizontalAlignment="Left" VerticalAlignment="Top"
-                                     Fill="{DynamicResource EditorPanel3Brush}"
-                                     Stroke="{DynamicResource EditorBorderLightBrush}" StrokeThickness="1" />
-                            <Ellipse Width="9" Height="9" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                                     Fill="{DynamicResource AccentBrush}" />
-                        </Panel>
-                    </Button>
                     <Button Classes="btn sm" Command="{Binding OpenMediaCommand}"
                             ToolTip.Tip="{DynamicResource L.SubtitleEditor.LoadMediaShortcut}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -739,6 +732,11 @@
                 IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
+
+        <!-- 自绘描边：压在最上层但不参与命中，圆角与 RootFrame 对齐 -->
+        <Border Name="RootBorder" Grid.RowSpan="5"
+                BorderBrush="{DynamicResource BorderLightBrush}" BorderThickness="1"
+                CornerRadius="12" IsHitTestVisible="False" />
 
         <!-- 无边框窗口的边缘拖拽改尺寸：贴四边/四角的 6~12px 命中区 -->
         <ctl:WindowResizeGrips Grid.RowSpan="5" />

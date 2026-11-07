@@ -407,6 +407,29 @@
         "https://hf-mirror.com/audio-cpp/Ming-3.0-TTS-0.5B-GGUF/resolve/main/ming-3.0-tts-0.5b-q8_0.gguf?download=true",
         "https://huggingface.co/audio-cpp/Ming-3.0-TTS-0.5B-GGUF/resolve/main/ming-3.0-tts-0.5b-q8_0.gguf?download=true"
       ]
+    },
+    {
+      "id": "hy-mt2-1.8b-q4_k_m",
+      "name": "Hy-MT2 1.8B Q4_K_M",
+      "kind": "translate",
+      "engine": "llamacpp",
+      "subdirectory": "translate",
+      "priority": "P0",
+      "languages": ["zh", "en", "ja", "ko", "yue", "es", "de", "fr", "ru", "pt", "it", "ar", "vi", "th", "id", "tr"],
+      "isStreaming": false,
+      "quantization": "q4_k_m",
+      "sizeBytes": 1133080448,
+      "fileName": "Hy-MT2-1.8B-Q4_K_M.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "腾讯混元 Hy-MT2 1.8B 的 Q4_K_M 量化版：面向逐句字幕翻译的轻量多语种模型，覆盖中英日韩等 30 余种语言。本机推理，字幕不入第三方接口；需搭配 llama.cpp 引擎（应用内下载），纯 CPU 即可运行。",
+        "en": "Q4_K_M build of Tencent Hunyuan Hy-MT2 1.8B: a small multilingual model tuned for sentence-by-sentence subtitle translation across 30+ languages. Runs fully offline, so subtitles never leave the machine; requires the llama.cpp engine (in-app download) and works on CPU alone.",
+        "ja": "Tencent Hunyuan Hy-MT2 1.8B の Q4_K_M 量子化版。文単位の字幕翻訳に特化した軽量多言語モデルで、中英日韓など 30 以上の言語に対応します。推論はすべてローカルで字幕が外部に送られません。llama.cpp エンジン（アプリ内でダウンロード）が必要で、CPU のみでも動作します。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf?download=true",
+        "https://hf-mirror.com/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf?download=true"
+      ]
     }
   ]
 }

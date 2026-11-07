@@ -28,7 +28,10 @@ public enum ModelKind
     Aligner,
 
     /// <summary>语音增强（GTCRN 降噪）：转写前的可选预处理。</summary>
-    Enhance
+    Enhance,
+
+    /// <summary>本地文本翻译模型（GGUF）：由 llama.cpp 承载，供「处理模型」选择。</summary>
+    Translate
 }
 
 /// <param name="Backend">

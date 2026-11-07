@@ -47,10 +47,15 @@ public sealed class SubtitleTimeline : Control
         0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 3, 5, 10, 15, 30, 60, 120, 300, 600
     };
 
-    // 面层色来自窗口注入的 Editor*Brush 令牌（U20）：自绘控件吃不到 DynamicResource，
-    // 所以在附加到视觉树 / 配色切换时（ReloadPalette）主动取一次；取不到就退回 Cool 那套常量。
+    // 面层色来自主题令牌：自绘控件吃不到 DynamicResource，所以在附加到视觉树 / 主题切换时
+    // （ReloadPalette）主动取一次；取不到就退回暗色主题的那组常量。
+    private const string EdgeKey = "BorderBrush";
+    private const string TrackKey = "EditorTrackBrush";
+    private const string ScrollTrackKey = "EditorScrollTrackBrush";
+    private const string ScrollThumbKey = "EditorScrollThumbBrush";
+
     private static readonly IBrush RulerBrush = new SolidColorBrush(Color.Parse("#8A93A8"));
-    private IBrush _edgeBrush = Fallback(EditorPalettes.BorderKey);
+    private IBrush _edgeBrush = Fallback(EdgeKey);
     private static readonly IBrush BlockBrush = new LinearGradientBrush
     {
         StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
@@ -77,9 +82,9 @@ public sealed class SubtitleTimeline : Control
     private static readonly IBrush HandleBrush = new SolidColorBrush(Color.FromArgb(0xF2, 0xFF, 0xFF, 0xFF));
     private static readonly IBrush HandleSoftBrush = new SolidColorBrush(Color.FromArgb(0x66, 0xFF, 0xFF, 0xFF));
     private static readonly IBrush PlayheadBrush = new SolidColorBrush(Color.Parse("#FF5C7A"));
-    private IBrush _trackBrush = Fallback(EditorPalettes.TrackKey);
-    private IBrush _scrollTrackBrush = Fallback(EditorPalettes.ScrollTrackKey);
-    private IBrush _scrollThumbBrush = Fallback(EditorPalettes.ScrollThumbKey);
+    private IBrush _trackBrush = Fallback(TrackKey);
+    private IBrush _scrollTrackBrush = Fallback(ScrollTrackKey);
+    private IBrush _scrollThumbBrush = Fallback(ScrollThumbKey);
     private static readonly Typeface LabelFace = new(FontFamily.Default);
     private static readonly Typeface MonoFace = new("Consolas, Menlo, monospace");
 
@@ -129,13 +134,13 @@ public sealed class SubtitleTimeline : Control
         Focusable = true;
     }
 
-    /// <summary>配色切换后重新取一次面层画笔（自绘控件不参与 DynamicResource，需要显式通知）。</summary>
+    /// <summary>主题切换后重新取一次面层画笔（自绘控件不参与 DynamicResource，需要显式通知）。</summary>
     public void ReloadPalette()
     {
-        _edgeBrush = Resolve(EditorPalettes.BorderKey, _edgeBrush);
-        _trackBrush = Resolve(EditorPalettes.TrackKey, _trackBrush);
-        _scrollTrackBrush = Resolve(EditorPalettes.ScrollTrackKey, _scrollTrackBrush);
-        _scrollThumbBrush = Resolve(EditorPalettes.ScrollThumbKey, _scrollThumbBrush);
+        _edgeBrush = Resolve(EdgeKey, _edgeBrush);
+        _trackBrush = Resolve(TrackKey, _trackBrush);
+        _scrollTrackBrush = Resolve(ScrollTrackKey, _scrollTrackBrush);
+        _scrollThumbBrush = Resolve(ScrollThumbKey, _scrollThumbBrush);
         InvalidateVisual();
     }
 
@@ -203,9 +208,14 @@ public sealed class SubtitleTimeline : Control
     private IBrush Resolve(string key, IBrush fallback) =>
         this.TryFindResource(key, out var value) && value is IBrush brush ? brush : fallback;
 
-    /// <summary>没有窗口资源时的兜底（等价于默认那条配色）。</summary>
-    private static IBrush Fallback(string key) =>
-        new SolidColorBrush(EditorPalettes.ColorFor(EditorPalettes.Default, key));
+    /// <summary>取不到主题资源时的兜底（暗色主题的对应色值）。</summary>
+    private static IBrush Fallback(string key) => new SolidColorBrush(key switch
+    {
+        TrackKey => Color.Parse("#1E232C"),
+        ScrollTrackKey => Color.Parse("#1A1F27"),
+        ScrollThumbKey => Color.Parse("#3A4353"),
+        _ => Color.Parse("#333A46")
+    });
 
     public static readonly StyledProperty<IReadOnlyList<TimelineCue>?> CuesProperty =
         AvaloniaProperty.Register<SubtitleTimeline, IReadOnlyList<TimelineCue>?>(nameof(Cues));

@@ -151,7 +151,7 @@ public sealed class HttpLlmClient : ILlmClient
         if (string.IsNullOrWhiteSpace(apiKey))
         {
             throw new InvalidOperationException(
-                $"未配置大模型密钥：请在「模型管理 → 远程 API」中填写 {profile.Name} 的 API Key");
+                $"未配置大模型密钥：请在「模型管理 → 在线模型」中填写 {profile.Name} 的 API Key");
         }
 
         return apiKey;

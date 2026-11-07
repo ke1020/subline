@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Linq;
@@ -23,13 +23,7 @@ public partial class MainWindow : Window
     private bool _queueDragActive;
     private bool _sectionDragActive;
     private bool _minimizing;
-
-    /// <summary>首选项弹窗拖动：位移作用在外层 <c>PreferencesHost</c> 上，内层保留 modal 的缩放过渡。</summary>
-    private TranslateTransform? _preferencesDrag;
     private MainViewModel? _viewModel;
-    private Point _preferencesDragStart;
-    private Vector _preferencesDragOffset;
-    private bool _preferencesDragging;
 
     /// <summary>托盘是否可用；不可用时关闭/最小化退回系统默认行为。</summary>
     public bool TrayAvailable { get; set; } = true;
@@ -236,18 +230,6 @@ public partial class MainWindow : Window
 
         insertAfter = rows.Count > 0;
         return Math.Max(0, rows.Count - 1);
-    }
-
-    /// <summary>
-    /// 字幕样式预览的换算比要跟着实际宽度走：把面板宽度上报给 ViewModel，
-    /// 由它按「预览宽度 / 1920」缩放字号、边距、描边与阴影。
-    /// </summary>
-    private void OnSubtitlePreviewSizeChanged(object? sender, SizeChangedEventArgs e)
-    {
-        if (DataContext is MainViewModel viewModel)
-        {
-            viewModel.SubtitlePreviewWidth = e.NewSize.Width;
-        }
     }
 
     private void HideDragOverlay()
@@ -545,14 +527,10 @@ public partial class MainWindow : Window
     /// <summary>
     /// 浮层开关时同步焦点（U5）：打开后焦点进入浮层，关闭后回到文件列表，
     /// 否则用完 Esc 关闭后键盘焦点会留在已隐藏的控件上。
+    /// 首选项已是页面，不再参与这里的弹窗焦点切换。
     /// </summary>
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainViewModel.IsPreferencesOpen) && _viewModel?.IsPreferencesOpen == false)
-        {
-            ResetPreferencesDrag();
-        }
-
         // U28：折叠 / 展开与文件页切换要把列宽平滑地推过去，而不是一帧跳完。
         if (e.PropertyName is nameof(MainViewModel.IsSidebarCollapsed)
             or nameof(MainViewModel.IsInspectorCollapsed)
@@ -579,7 +557,6 @@ public partial class MainWindow : Window
         }
 
         if (e.PropertyName is not (nameof(MainViewModel.IsQueueOpen)
-            or nameof(MainViewModel.IsPreferencesOpen)
             or nameof(MainViewModel.IsTaskLogOpen)))
         {
             return;
@@ -594,10 +571,6 @@ public partial class MainWindow : Window
         if (vm.IsQueueOpen)
         {
             FocusWhenVisible(QueueHost);
-        }
-        else if (vm.IsPreferencesOpen)
-        {
-            FocusWhenVisible(PreferencesHost);
         }
         else if (vm.IsTaskLogOpen)
         {
@@ -626,107 +599,6 @@ public partial class MainWindow : Window
                 target.Focus();
             }
         }, DispatcherPriority.Input);
-    }
-
-    private void OnPreferencesHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        // 标题栏上的关闭按钮不触发拖动。
-        if (e.Source is Visual visual && visual.FindAncestorOfType<Button>(includeSelf: true) is not null)
-        {
-            return;
-        }
-
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-        {
-            return;
-        }
-
-        _preferencesDrag ??= CreatePreferencesDragTransform();
-        _preferencesDragStart = e.GetPosition(PreferencesOverlay);
-        _preferencesDragging = true;
-        e.Pointer.Capture(sender as IInputElement);
-        e.Handled = true;
-    }
-
-    private void OnPreferencesHeaderPointerMoved(object? sender, PointerEventArgs e)
-    {
-        if (!_preferencesDragging || _preferencesDrag is null)
-        {
-            return;
-        }
-
-        var offset = ClampPreferencesOffset(
-            _preferencesDragOffset + (e.GetPosition(PreferencesOverlay) - _preferencesDragStart));
-
-        _preferencesDrag.X = offset.X;
-        _preferencesDrag.Y = offset.Y;
-        e.Handled = true;
-    }
-
-    private void OnPreferencesHeaderPointerReleased(object? sender, PointerReleasedEventArgs e)
-    {
-        if (!_preferencesDragging)
-        {
-            return;
-        }
-
-        EndPreferencesDrag();
-        e.Pointer.Capture(null);
-        e.Handled = true;
-    }
-
-    private void OnPreferencesHeaderPointerCaptureLost(object? sender, PointerCaptureLostEventArgs e)
-    {
-        if (_preferencesDragging)
-        {
-            EndPreferencesDrag();
-        }
-    }
-
-    private TranslateTransform CreatePreferencesDragTransform()
-    {
-        var transform = new TranslateTransform();
-        PreferencesHost.RenderTransform = transform;
-        return transform;
-    }
-
-    private void EndPreferencesDrag()
-    {
-        _preferencesDragging = false;
-
-        if (_preferencesDrag is not null)
-        {
-            _preferencesDragOffset = new Vector(_preferencesDrag.X, _preferencesDrag.Y);
-        }
-    }
-
-    private void ResetPreferencesDrag()
-    {
-        _preferencesDragging = false;
-        _preferencesDragOffset = default;
-
-        if (_preferencesDrag is not null)
-        {
-            _preferencesDrag.X = 0;
-            _preferencesDrag.Y = 0;
-        }
-    }
-
-    /// <summary>限制拖动范围，保证弹窗始终有至少 12px 留在窗口内。</summary>
-    private Vector ClampPreferencesOffset(Vector offset)
-    {
-        var overlay = PreferencesOverlay.Bounds.Size;
-        var host = PreferencesHost.Bounds.Size;
-
-        if (overlay.Width <= 0 || host.Width <= 0)
-        {
-            return offset;
-        }
-
-        var maxX = Math.Max(0, (overlay.Width - host.Width) / 2 - 12);
-        var maxY = Math.Max(0, (overlay.Height - host.Height) / 2 - 12);
-
-        return new Vector(Math.Clamp(offset.X, -maxX, maxX), Math.Clamp(offset.Y, -maxY, maxY));
     }
 
     private void OnDragOver(object? sender, DragEventArgs e)

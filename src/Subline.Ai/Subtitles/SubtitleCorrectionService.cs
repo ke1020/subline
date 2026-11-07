@@ -249,17 +249,18 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
             return request.Prompt.Trim();
         }
 
-        return request.Mode == TranslateMode.ProofreadTranslate
-            ? CorrectionTranslationDefaults.TranslatePrompt
-            : CorrectionTranslationDefaults.ProofreadPrompt;
+        // 仅纠错用纠错提示词；纠错+翻译与仅翻译都走翻译提示词。
+        return request.Mode == TranslateMode.Proofread
+            ? CorrectionTranslationDefaults.ProofreadPrompt
+            : CorrectionTranslationDefaults.TranslatePrompt;
     }
 
-    /// <summary>本批字幕逐行提交；纠错+翻译时首行说明目标语言，重试时首行追加严格行数要求。</summary>
+    /// <summary>本批字幕逐行提交；需要翻译时首行说明目标语言，重试时首行追加严格行数要求。</summary>
     private static string BuildUserPrompt(SubtitleCorrectionRequest request, IReadOnlyList<string> lines, bool strict)
     {
         var builder = new StringBuilder();
 
-        if (request.Mode == TranslateMode.ProofreadTranslate && !string.IsNullOrWhiteSpace(request.TargetLanguage))
+        if (request.Mode != TranslateMode.Proofread && !string.IsNullOrWhiteSpace(request.TargetLanguage))
         {
             builder.Append("目标语言：").Append(request.TargetLanguage.Trim()).Append("\n\n");
         }
@@ -379,9 +380,9 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
     }
 
     private static string ResolveSuffix(SubtitleCorrectionRequest request)
-        => request.Mode == TranslateMode.ProofreadTranslate
-            ? "." + NormalizeLanguageTag(request.TargetLanguage)
-            : ".corrected";
+        => request.Mode == TranslateMode.Proofread
+            ? ".corrected"
+            : "." + NormalizeLanguageTag(request.TargetLanguage);
 
     /// <summary>
     /// 调试模式：把 system 提示词与每批的请求 / 原始返回写入任务输出目录。

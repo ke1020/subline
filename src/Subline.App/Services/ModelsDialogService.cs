@@ -16,9 +16,6 @@ public interface IModelsDialogService
 {
     /// <summary>点「添加平台」：用户取消时返回 <c>null</c>。</summary>
     Task<ProviderDraft?> AddProviderAsync();
-
-    /// <summary>点「添加提示词」：用户取消时返回 <c>null</c>。</summary>
-    Task<PromptTemplate?> AddPromptAsync(PromptCategory? category = null);
 }
 
 public sealed class ModelsDialogService : IModelsDialogService
@@ -34,14 +31,6 @@ public sealed class ModelsDialogService : IModelsDialogService
     {
         var viewModel = new AddProviderViewModel(_localizer);
         var window = new AddProviderWindow { DataContext = viewModel };
-
-        return await ShowDialogAsync(window).ConfigureAwait(true) ? viewModel.Draft : null;
-    }
-
-    public async Task<PromptTemplate?> AddPromptAsync(PromptCategory? category = null)
-    {
-        var viewModel = new AddPromptViewModel(_localizer, category);
-        var window = new AddPromptWindow { DataContext = viewModel };
 
         return await ShowDialogAsync(window).ConfigureAwait(true) ? viewModel.Draft : null;
     }

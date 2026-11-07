@@ -16,8 +16,7 @@ namespace Subline.ViewModels;
 public enum ModelsTab
 {
     Local,
-    Api,
-    Prompts
+    Api
 }
 
 public sealed partial class ModelsViewModel : ObservableObject
@@ -27,7 +26,6 @@ public sealed partial class ModelsViewModel : ObservableObject
     private readonly IUiDispatcher _dispatcher;
     private readonly ILlmProfileStore _profiles;
     private readonly ISecretStore _secrets;
-    private readonly IPromptLibraryStore _promptLibrary;
     private readonly ILlmClient _llm;
     private readonly LlmOptions _llmOptions;
     private readonly EngineCatalog _engines;
@@ -40,7 +38,7 @@ public sealed partial class ModelsViewModel : ObservableObject
     private ModelKind? _localKindFilter;
 
     public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
-        ILlmProfileStore profiles, ISecretStore secrets, IPromptLibraryStore promptLibrary,
+        ILlmProfileStore profiles, ISecretStore secrets,
         ILlmClient llm, LlmOptions llmOptions,
         EngineCatalog engines, IShellService shell, Action<string> notify)
     {
@@ -49,7 +47,6 @@ public sealed partial class ModelsViewModel : ObservableObject
         _dispatcher = dispatcher;
         _profiles = profiles;
         _secrets = secrets;
-        _promptLibrary = promptLibrary;
         _llm = llm;
         _llmOptions = llmOptions;
         _engines = engines;
@@ -66,7 +63,6 @@ public sealed partial class ModelsViewModel : ObservableObject
 
         ApiProviders = new ObservableCollection<ApiProviderViewModel>();
         ReloadApiProviders();
-        LoadPrompts();
 
         BuildEngineCards();
         _ = RefreshEngineCardsAsync();
@@ -116,34 +112,27 @@ public sealed partial class ModelsViewModel : ObservableObject
     /// <summary>类型筛选芯片：首项为「全部」，其余只列清单里实际存在的类型。</summary>
     public ObservableCollection<LocalModelFilterViewModel> LocalFilters { get; } = new();
 
-    /// <summary>分类分组：引擎单列一组，模型按转写 / 配音 / 其它分三组（都受当前筛选影响）。</summary>
+    /// <summary>分类分组：引擎单列一组，模型按转写 / 配音 / 翻译 / 其它分四组（都受当前筛选影响）。</summary>
     public ObservableCollection<LocalModelViewModel> TranscriptionModels { get; } = new();
 
     public ObservableCollection<LocalModelViewModel> VoiceModels { get; } = new();
 
+    public ObservableCollection<LocalModelViewModel> TranslationModels { get; } = new();
+
     public ObservableCollection<LocalModelViewModel> OtherModels { get; } = new();
 
     public ObservableCollection<ApiProviderViewModel> ApiProviders { get; }
-
-    public ObservableCollection<PromptTemplateViewModel> Prompts { get; } = new();
 
     /// <summary>左列表的选中项，右侧表单只编辑这一项；增删 / 重载时由下方方法维护。</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelectedApiProvider))]
     private ApiProviderViewModel? _selectedApiProvider;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelectedPrompt))]
-    private PromptTemplateViewModel? _selectedPrompt;
-
     public bool HasSelectedApiProvider => SelectedApiProvider is not null;
-
-    public bool HasSelectedPrompt => SelectedPrompt is not null;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLocalTabActive))]
     [NotifyPropertyChangedFor(nameof(IsApiTabActive))]
-    [NotifyPropertyChangedFor(nameof(IsPromptTabActive))]
     [NotifyPropertyChangedFor(nameof(PageTitle))]
     private ModelsTab _activeTab = ModelsTab.Local;
 
@@ -160,13 +149,10 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public bool IsApiTabActive => ActiveTab == ModelsTab.Api;
 
-    public bool IsPromptTabActive => ActiveTab == ModelsTab.Prompts;
-
     /// <summary>页内主标题跟随当前一级入口；窗口标题栏固定显示「模型管理」，不随标签页变化。</summary>
     public string PageTitle => ActiveTab switch
     {
         ModelsTab.Api => ApiTabText,
-        ModelsTab.Prompts => PromptTabText,
         _ => LocalTabText
     };
 
@@ -177,14 +163,6 @@ public sealed partial class ModelsViewModel : ObservableObject
     public string LocalTabText => _localizer.Get("Models.Tab.Local");
 
     public string ApiTabText => _localizer.Get("Models.Tab.Api");
-
-    public string PromptTabText => _localizer.Get("Models.Tab.Prompts");
-
-    public string PromptHint => _localizer.Format("Models.Prompts.Hint", _promptLibrary.FilePath);
-
-    public string AddPromptText => _localizer.Get("Models.Prompts.Add");
-
-    public string ReloadPromptText => _localizer.Get("Models.Prompts.Reload");
 
     public string LocalHint => _localizer.Format("Models.Local.Hint", _installer.ModelsRoot);
 
@@ -197,75 +175,21 @@ public sealed partial class ModelsViewModel : ObservableObject
         => ActiveTab = key switch
         {
             "api" => ModelsTab.Api,
-            "prompts" => ModelsTab.Prompts,
             _ => ModelsTab.Local
         };
 
-    /// <summary>新增提示词：左列表就地建条默认项并选中，右侧表单编辑后失焦自动保存（不再弹窗）。</summary>
-    [RelayCommand]
-    private void AddPrompt()
-    {
-        var prompt = new PromptTemplate($"prompt-{Guid.NewGuid():N}",
-            _localizer.Get("Models.Prompts.NewName"), PromptCategory.Proofread, string.Empty);
-        var created = new PromptTemplateViewModel(this, prompt, _localizer);
-        Prompts.Add(created);
-        SelectedPrompt = created;
-        SavePromptLibrary();
-    }
-
-    internal void DeletePrompt(PromptTemplateViewModel prompt)
-    {
-        if (Prompts.Remove(prompt))
-        {
-            if (ReferenceEquals(SelectedPrompt, prompt))
-            {
-                SelectedPrompt = Prompts.FirstOrDefault();
-            }
-
-            SavePromptLibrary();
-        }
-    }
-
-    internal void SavePromptLibrary()
-    {
-        try
-        {
-            _promptLibrary.Save(Prompts.Select(prompt => prompt.ToModel()).ToList());
-        }
-        catch (Exception ex)
-        {
-            _notify(_localizer.Format("Models.Prompts.SaveFailed", ex.Message));
-        }
-    }
-
-    [RelayCommand]
-    private void ReloadPrompts()
-    {
-        _promptLibrary.Reload();
-        LoadPrompts();
-    }
-
-    private void LoadPrompts()
-    {
-        Prompts.Clear();
-        foreach (var prompt in _promptLibrary.Prompts)
-        {
-            Prompts.Add(new PromptTemplateViewModel(this, prompt, _localizer));
-        }
-
-        SelectedPrompt = Prompts.FirstOrDefault();
-    }
-
-    /// <summary>新增平台：左列表就地建条默认项并选中，名称 / 地址 / 模型 / 密钥都在右侧表单里编辑与保存。</summary>
+    /// <summary>新增平台：左列表就地建条默认项并选中，平台预设 / 名称 / 端点 / 模型 / 密钥都在右侧表单里编辑与保存。</summary>
     [RelayCommand]
     private void AddProvider()
     {
+        // 新平台默认落在 OpenAI 预设上，开箱即用；名字取平台名，重名时补序号便于在左列表区分。
+        var preset = ApiPlatformPreset.All.First(option => option.Id == "openai");
         var profile = new LlmProviderProfile
         {
             Id = NextProviderId(),
-            Name = _localizer.Get("Models.Api.Custom"),
-            Endpoint = "https://api.openai.com/v1",
-            Model = "gpt-4o-mini"
+            Name = UniqueProviderName(preset.Name),
+            Endpoint = preset.Endpoint,
+            Model = preset.Model
         };
 
         var card = new ApiProviderViewModel(profile, this, _localizer);
@@ -273,6 +197,23 @@ public sealed partial class ModelsViewModel : ObservableObject
         SelectedApiProvider = card;
         PersistProviders(_profiles.Active?.Id);
         _notify(_localizer.Format("Models.Api.Added", card.Name));
+    }
+
+    private string UniqueProviderName(string baseName)
+    {
+        if (ApiProviders.All(card => !string.Equals(card.Name, baseName, StringComparison.Ordinal)))
+        {
+            return baseName;
+        }
+
+        for (var index = 2; ; index++)
+        {
+            var candidate = $"{baseName} {index}";
+            if (ApiProviders.All(card => !string.Equals(card.Name, candidate, StringComparison.Ordinal)))
+            {
+                return candidate;
+            }
+        }
     }
 
     internal bool HasKey(string providerId)
@@ -317,6 +258,48 @@ public sealed partial class ModelsViewModel : ObservableObject
         PersistProviders(card.IsActive ? card.Id : _profiles.Active?.Id);
         card.RefreshKeyState(resetState: true);
         _notify(_localizer.Format("Models.Api.Saved", card.Name));
+        return true;
+    }
+
+    /// <summary>只保存密钥：不校验名称 / 端点，方便先存好凭证再慢慢调配置。</summary>
+    internal bool SaveKey(ApiProviderViewModel card)
+    {
+        if (string.IsNullOrWhiteSpace(card.ApiKeyDraft))
+        {
+            _notify(_localizer.Get("Models.Api.KeyRequired"));
+            return false;
+        }
+
+        try
+        {
+            _secrets.SetSecret(LlmSecrets.For(card.Id), card.ApiKeyDraft.Trim());
+        }
+        catch (Exception ex)
+        {
+            _notify(_localizer.Format("Models.Api.KeySaveFailed", ex.Message));
+            return false;
+        }
+
+        card.ClearDraft();
+        card.RefreshKeyState(resetState: true);
+        _notify(_localizer.Format("Models.Api.KeySaved", card.Name));
+        return true;
+    }
+
+    internal bool ClearKey(ApiProviderViewModel card)
+    {
+        try
+        {
+            _secrets.DeleteSecret(LlmSecrets.For(card.Id));
+        }
+        catch (Exception ex)
+        {
+            _notify(_localizer.Format("Models.Api.KeyDeleteFailed", ex.Message));
+            return false;
+        }
+
+        card.RefreshKeyState(resetState: true);
+        _notify(_localizer.Format("Models.Api.KeyCleared", card.Name));
         return true;
     }
 
@@ -491,6 +474,7 @@ public sealed partial class ModelsViewModel : ObservableObject
     {
         ModelKind.Punctuation => "Models.Kind.Punctuation",
         ModelKind.Tts => "Models.Kind.Tts",
+        ModelKind.Translate => "Models.Kind.Translate",
         ModelKind.Aligner => "Models.Kind.Aligner",
         ModelKind.Enhance => "Models.Kind.Enhance",
         _ => "Models.Kind.Asr"
@@ -506,12 +490,17 @@ public sealed partial class ModelsViewModel : ObservableObject
     public string VoiceGroupHeader =>
         _localizer.Format("Models.Local.Group.Voice", VoiceModels.Count);
 
+    public string TranslationGroupHeader =>
+        _localizer.Format("Models.Local.Group.Translate", TranslationModels.Count);
+
     public string OtherGroupHeader =>
         _localizer.Format("Models.Local.Group.Other", OtherModels.Count);
 
     public bool HasTranscriptionGroup => TranscriptionModels.Count > 0;
 
     public bool HasVoiceGroup => VoiceModels.Count > 0;
+
+    public bool HasTranslationGroup => TranslationModels.Count > 0;
 
     public bool HasOtherGroup => OtherModels.Count > 0;
 
@@ -524,8 +513,10 @@ public sealed partial class ModelsViewModel : ObservableObject
 
         SyncGroup(TranscriptionModels, filtered.Where(model => model.Descriptor.Kind == ModelKind.Asr).ToList());
         SyncGroup(VoiceModels, filtered.Where(model => model.Descriptor.Kind == ModelKind.Tts).ToList());
+        SyncGroup(TranslationModels, filtered.Where(model => model.Descriptor.Kind == ModelKind.Translate).ToList());
         SyncGroup(OtherModels, filtered
-            .Where(model => model.Descriptor.Kind is not (ModelKind.Asr or ModelKind.Tts)).ToList());
+            .Where(model => model.Descriptor.Kind is not (ModelKind.Asr or ModelKind.Tts or ModelKind.Translate))
+            .ToList());
 
         NotifyLocalGroups();
     }
@@ -534,9 +525,11 @@ public sealed partial class ModelsViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(TranscriptionGroupHeader));
         OnPropertyChanged(nameof(VoiceGroupHeader));
+        OnPropertyChanged(nameof(TranslationGroupHeader));
         OnPropertyChanged(nameof(OtherGroupHeader));
         OnPropertyChanged(nameof(HasTranscriptionGroup));
         OnPropertyChanged(nameof(HasVoiceGroup));
+        OnPropertyChanged(nameof(HasTranslationGroup));
         OnPropertyChanged(nameof(HasOtherGroup));
     }
 
@@ -581,11 +574,7 @@ public sealed partial class ModelsViewModel : ObservableObject
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(LocalTabText));
         OnPropertyChanged(nameof(ApiTabText));
-        OnPropertyChanged(nameof(PromptTabText));
         OnPropertyChanged(nameof(PageTitle));
-        OnPropertyChanged(nameof(PromptHint));
-        OnPropertyChanged(nameof(AddPromptText));
-        OnPropertyChanged(nameof(ReloadPromptText));
         OnPropertyChanged(nameof(LocalHint));
         OnPropertyChanged(nameof(ApiHint));
         OnPropertyChanged(nameof(AddText));
@@ -606,11 +595,6 @@ public sealed partial class ModelsViewModel : ObservableObject
         {
             provider.NotifyLanguageChanged();
         }
-
-        foreach (var prompt in Prompts)
-        {
-            prompt.NotifyLanguageChanged();
-        }
     }
 
     internal static string FormatSize(long bytes) => bytes switch
@@ -620,90 +604,6 @@ public sealed partial class ModelsViewModel : ObservableObject
         >= 1024L => $"{bytes / 1024d:0.#} KB",
         _ => $"{bytes} B"
     };
-}
-
-public sealed partial class PromptCategoryOption : ObservableObject
-{
-    public PromptCategoryOption(PromptCategory value, string label)
-    {
-        Value = value;
-        _label = label;
-    }
-
-    public PromptCategory Value { get; }
-
-    [ObservableProperty]
-    private string _label;
-}
-
-public sealed partial class PromptTemplateViewModel : ObservableObject
-{
-    private readonly ModelsViewModel _owner;
-    private readonly Localizer _localizer;
-
-    [ObservableProperty]
-    private string _name;
-
-    [ObservableProperty]
-    private string _content;
-
-    [ObservableProperty]
-    private PromptCategoryOption? _selectedCategory;
-
-    public PromptTemplateViewModel(ModelsViewModel owner, PromptTemplate prompt, Localizer localizer)
-    {
-        _owner = owner;
-        _localizer = localizer;
-        Id = prompt.Id;
-        _name = prompt.Name;
-        _content = prompt.Content;
-
-        CategoryOptions = new ObservableCollection<PromptCategoryOption>
-        {
-            new(PromptCategory.Proofread, localizer.Get("Prompt.Category.Proofread")),
-            new(PromptCategory.ProofreadTranslate, localizer.Get("Prompt.Category.ProofreadTranslate"))
-        };
-
-        _selectedCategory = CategoryOptions.First(option => option.Value == prompt.Category);
-    }
-
-    public string Id { get; }
-
-    public ObservableCollection<PromptCategoryOption> CategoryOptions { get; }
-
-    public string DeleteText => _localizer.Get("Models.Prompts.Delete");
-
-    public string SaveText => _localizer.Get("Models.Prompts.Save");
-
-    public string NamePlaceholder => _localizer.Get("Models.Prompts.Name");
-
-    /// <summary>名称为空时兜底；字段改动只留在内存，不再失焦自动落盘。</summary>
-    partial void OnNameChanged(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            Name = _localizer.Get("Models.Prompts.NewName");
-        }
-    }
-
-    /// <summary>显式保存：点「保存」才把当前编辑写进提示词库。</summary>
-    [RelayCommand]
-    private void Save() => _owner.SavePromptLibrary();
-
-    [RelayCommand]
-    private void Delete() => _owner.DeletePrompt(this);
-
-    public PromptTemplate ToModel() => new(Id, (Name ?? string.Empty).Trim(),
-        SelectedCategory?.Value ?? PromptCategory.Proofread, Content);
-
-    public void NotifyLanguageChanged()
-    {
-        CategoryOptions[0].Label = _localizer.Get("Prompt.Category.Proofread");
-        CategoryOptions[1].Label = _localizer.Get("Prompt.Category.ProofreadTranslate");
-        OnPropertyChanged(nameof(DeleteText));
-        OnPropertyChanged(nameof(SaveText));
-        OnPropertyChanged(nameof(NamePlaceholder));
-    }
 }
 
 public enum LocalModelState
@@ -723,6 +623,7 @@ public sealed partial class LocalModelFilterViewModel : ObservableObject
         ModelKind.Asr,
         ModelKind.Punctuation,
         ModelKind.Tts,
+        ModelKind.Translate,
         ModelKind.Aligner,
         ModelKind.Enhance
     };
@@ -1053,6 +954,9 @@ public sealed partial class ApiProviderViewModel : ObservableObject
     private readonly ModelsViewModel _owner;
     private readonly Localizer _localizer;
 
+    /// <summary>上一档预设自动填的显示名：切预设时只有名字还等于它才跟着改，避免抹掉用户自定义。</summary>
+    private string _lastPresetLabel = string.Empty;
+
     public ApiProviderViewModel(LlmProviderProfile profile, ModelsViewModel owner, Localizer localizer)
     {
         Id = profile.Id;
@@ -1061,10 +965,45 @@ public sealed partial class ApiProviderViewModel : ObservableObject
         _modelName = profile.Model;
         _owner = owner;
         _localizer = localizer;
+
+        Presets = new ObservableCollection<ApiPlatformOption>(
+            ApiPlatformPreset.All.Select(preset => new ApiPlatformOption(preset, PresetLabelFor(preset))));
+        _selectedPlatform = Presets.First(option =>
+            ReferenceEquals(option.Preset, ApiPlatformPreset.Match(profile.Endpoint)));
+        _lastPresetLabel = _selectedPlatform.Label;
+
         RefreshKeyState(resetState: true);
     }
 
     public string Id { get; }
+
+    /// <summary>「平台预设」下拉：选中即填服务端点与默认模型；自定义项不覆盖任何字段。</summary>
+    public ObservableCollection<ApiPlatformOption> Presets { get; }
+
+    [ObservableProperty]
+    private ApiPlatformOption? _selectedPlatform;
+
+    partial void OnSelectedPlatformChanged(ApiPlatformOption? value)
+    {
+        var preset = value?.Preset;
+        if (preset is null || preset.Endpoint.Length == 0)
+        {
+            _lastPresetLabel = value?.Label ?? string.Empty;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(Name) || string.Equals(Name, _lastPresetLabel, StringComparison.Ordinal))
+        {
+            Name = value!.Label;
+        }
+
+        Endpoint = preset.Endpoint;
+        ModelName = preset.Model;
+        _lastPresetLabel = value!.Label;
+    }
+
+    private string PresetLabelFor(ApiPlatformPreset preset)
+        => preset.Name.Length > 0 ? preset.Name : _localizer.Get("Models.Api.Custom");
 
     [ObservableProperty]
     private string _name;
@@ -1120,6 +1059,10 @@ public sealed partial class ApiProviderViewModel : ObservableObject
         ? _localizer.Get("Models.Api.KeySavedHint")
         : "sk-...";
 
+    public string SectionTitle => _localizer.Get("Models.Api.SectionTitle");
+
+    public string PresetLabel => _localizer.Get("Models.Api.Preset");
+
     public string NameLabel => _localizer.Get("Models.Api.Name");
 
     public string EndpointLabel => _localizer.Get("Models.Api.Endpoint");
@@ -1129,6 +1072,10 @@ public sealed partial class ApiProviderViewModel : ObservableObject
     public string ApiKeyLabel => _localizer.Get("Models.Api.Key");
 
     public string SaveText => _localizer.Get("Models.Api.Save");
+
+    public string SaveKeyText => _localizer.Get("Models.Api.SaveKey");
+
+    public string ClearKeyText => _localizer.Get("Models.Api.ClearKey");
 
     public string TestText => _localizer.Get("Models.Api.Test");
 
@@ -1167,6 +1114,18 @@ public sealed partial class ApiProviderViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void SaveKey()
+    {
+        if (_owner.SaveKey(this))
+        {
+            RefreshKeyState(resetState: true);
+        }
+    }
+
+    [RelayCommand]
+    private void ClearKey() => _owner.ClearKey(this);
+
+    [RelayCommand]
     private Task TestAsync() => _owner.TestProviderAsync(this);
 
     [RelayCommand]
@@ -1177,17 +1136,44 @@ public sealed partial class ApiProviderViewModel : ObservableObject
 
     public void NotifyLanguageChanged()
     {
+        // 「自定义」这一档的名字来自本地化，切语言时要重算；品牌名直接沿用。
+        foreach (var option in Presets)
+        {
+            option.Label = PresetLabelFor(option.Preset);
+        }
+
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(KeyStateText));
         OnPropertyChanged(nameof(KeyPlaceholder));
+        OnPropertyChanged(nameof(SectionTitle));
+        OnPropertyChanged(nameof(PresetLabel));
         OnPropertyChanged(nameof(NameLabel));
         OnPropertyChanged(nameof(EndpointLabel));
         OnPropertyChanged(nameof(ModelLabel));
         OnPropertyChanged(nameof(ApiKeyLabel));
         OnPropertyChanged(nameof(SaveText));
+        OnPropertyChanged(nameof(SaveKeyText));
+        OnPropertyChanged(nameof(ClearKeyText));
         OnPropertyChanged(nameof(TestText));
         OnPropertyChanged(nameof(ActivateText));
         OnPropertyChanged(nameof(DeleteText));
         OnPropertyChanged(nameof(ActiveText));
     }
+}
+
+/// <summary>「平台预设」下拉项：品牌名直接显示，自定义项取本地化文案。</summary>
+public sealed partial class ApiPlatformOption : ObservableObject
+{
+    public ApiPlatformOption(ApiPlatformPreset preset, string label)
+    {
+        Preset = preset;
+        _label = label;
+    }
+
+    public ApiPlatformPreset Preset { get; }
+
+    [ObservableProperty]
+    private string _label;
+
+    public override string ToString() => Label;
 }

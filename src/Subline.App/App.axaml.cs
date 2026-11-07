@@ -50,6 +50,9 @@ public partial class App : Application
         var settings = new JsonSettingsStore();
         services.AddSingleton<ISettingsStore>(settings);
 
+        // 主题要在建窗口之前落到 Application 上，否则首帧会先按 App.axaml 的默认深色画一遍再闪一下。
+        AppThemes.Apply(AppThemes.Parse(settings.Current.Theme));
+
         services.AddSublineMedia(options =>
         {
             options.FfmpegPath = settings.Current.FfmpegPath;

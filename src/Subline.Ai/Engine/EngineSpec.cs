@@ -72,6 +72,9 @@ public static class EngineSpecs
 
     public const string AudioCppId = "audiocpp";
 
+    /// <summary>本地文本模型（GGUF）走 llama.cpp 的 llama-server。</summary>
+    public const string LlamaCppId = "llamacpp";
+
     /// <summary>识别与大部分配音走 crispasr（一个二进制支持上百种 ASR/TTS 架构）。</summary>
     public static EngineSpec CrispAsr { get; } = new(
         CrispAsrId,
@@ -96,7 +99,22 @@ public static class EngineSpecs
         "engines.audiocpp.json",
         AudioCppVariantPreference());
 
-    public static IReadOnlyList<EngineSpec> All { get; } = [CrispAsr, AudioCpp];
+    /// <summary>
+    /// llama.cpp：本地 GGUF 文本模型（当前用于离线翻译）的推理引擎，
+    /// 以 <c>llama-server</c> 常驻进程 + OpenAI 兼容的 <c>/v1/chat/completions</c> 提供服务。
+    /// 与 audio.cpp 一样只收录不需要额外 CUDA 运行库的构建（vulkan / cpu / metal），
+    /// cuda 变体的 cudart 是另一个几百 MB 的包，暂不随应用安装。
+    /// </summary>
+    public static EngineSpec LlamaCpp { get; } = new(
+        LlamaCppId,
+        "llama.cpp",
+        "llamacpp",
+        OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server",
+        "Subline.Ai.Engine.engines.llamacpp.json",
+        "engines.llamacpp.json",
+        LlamaCppVariantPreference());
+
+    public static IReadOnlyList<EngineSpec> All { get; } = [CrispAsr, AudioCpp, LlamaCpp];
 
     public static EngineSpec? Find(string? id)
         => string.IsNullOrWhiteSpace(id)
@@ -126,6 +144,21 @@ public static class EngineSpecs
         }
 
         return ["cpu"];
+    }
+
+    /// <summary>
+    /// llama.cpp 的 vulkan 构建要求本机有可用的 Vulkan 设备，缺驱动时启动即失败；
+    /// 1.8B 量化模型在 CPU 上也够快，因此默认优先 CPU 构建，GPU 构建留给手动放置的用户。
+    /// </summary>
+    private static IReadOnlyList<string> LlamaCppVariantPreference()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            // 官方 macOS 包本身带 Metal 后端。
+            return ["metal", "cpu"];
+        }
+
+        return ["cpu", "vulkan"];
     }
 
     private static IReadOnlyList<string> AudioCppVariantPreference()
