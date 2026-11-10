@@ -56,13 +56,12 @@ public sealed record EngineSpec(
         => Path.Combine(baseDirectory, "tools", ToolsDirectory, Rid, variant);
 
     /// <summary>
-    /// 引擎安装根：安装目录下的 <c>tools/&lt;id&gt;</c> 已存在就沿用（便携 / 已内置），
-    /// 否则落到用户数据目录（安装目录常常不可写）。定位器与安装器必须用同一个根，
-    /// 否则会出现「下载完成、装到用户目录，但定位器只看安装目录 → 仍显示未安装」。
+    /// 引擎安装根固定为 <c>&lt;本应用目录&gt;/tools/&lt;id&gt;</c>：安装器、定位器、离线包服务与
+    /// 「打开目录」都以它为唯一来源，不再回落到用户数据目录。
+    /// 旧版装到用户数据目录的内容由 <see cref="AppPaths.MigrateLegacyTools"/> 在启动时搬回。
     /// </summary>
     public string ResolveToolsRoot(string baseDirectory)
-        => AppPaths.ResolveWritableRoot(
-            Path.Combine(baseDirectory, "tools", ToolsDirectory), "tools", ToolsDirectory);
+        => Path.Combine(baseDirectory, "tools", ToolsDirectory);
 }
 
 /// <summary>应用支持的全部推理引擎。</summary>

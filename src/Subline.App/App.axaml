@@ -45,6 +45,14 @@
                     <SolidColorBrush x:Key="Panel4Brush" Color="#252B36" />
                     <SolidColorBrush x:Key="BorderBrush" Color="#242A34" />
                     <SolidColorBrush x:Key="BorderLightBrush" Color="#333B48" />
+                    <!-- 窗口外框：无边框窗口靠这圈 1px 描边与桌面 / 相邻应用区分，比 BorderLightBrush 亮一档 -->
+                    <SolidColorBrush x:Key="WindowBorderBrush" Color="#4A5568" />
+                    <!-- Toast：语义底色 + 主题化轻量投影。旧值 0 8 28 #8C000000 在透明窗口下糊成一团黑，
+                         堆叠时相邻阴影还会互相叠加；这里收紧半径并按主题给不同浓度。 -->
+                    <BoxShadows x:Key="ToastShadow">0 4 14 0 #59000000</BoxShadows>
+                    <SolidColorBrush x:Key="ToastSuccessBgBrush" Color="#1C2A25" />
+                    <SolidColorBrush x:Key="ToastWarnBgBrush" Color="#2A2519" />
+                    <SolidColorBrush x:Key="ToastErrorBgBrush" Color="#2C1E20" />
                     <SolidColorBrush x:Key="TextBrush" Color="#E6E9EF" />
                     <SolidColorBrush x:Key="DimBrush" Color="#8B93A4" />
                     <SolidColorBrush x:Key="Dim2Brush" Color="#5D6577" />
@@ -133,6 +141,11 @@
                     <SolidColorBrush x:Key="Panel4Brush" Color="#E3E7ED" />
                     <SolidColorBrush x:Key="BorderBrush" Color="#E2E5EB" />
                     <SolidColorBrush x:Key="BorderLightBrush" Color="#C7CDD8" />
+                    <SolidColorBrush x:Key="WindowBorderBrush" Color="#9AA5B5" />
+                    <BoxShadows x:Key="ToastShadow">0 3 10 0 #26000000</BoxShadows>
+                    <SolidColorBrush x:Key="ToastSuccessBgBrush" Color="#EAF6F0" />
+                    <SolidColorBrush x:Key="ToastWarnBgBrush" Color="#FBF2E1" />
+                    <SolidColorBrush x:Key="ToastErrorBgBrush" Color="#FBECEC" />
                     <SolidColorBrush x:Key="TextBrush" Color="#1B1E24" />
                     <SolidColorBrush x:Key="DimBrush" Color="#5A6272" />
                     <SolidColorBrush x:Key="Dim2Brush" Color="#858C9A" />
@@ -696,6 +709,11 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Padding" Value="13" />
+        </Style>
+
+        <!-- 引擎卡片只在缺失时描琥珀边；已安装沿用中性卡片样式 -->
+        <Style Selector="Border.engine.missing">
+            <Setter Property="BorderBrush" Value="{DynamicResource AmberBorderBrush}" />
         </Style>
 
         <Style Selector="TextBlock.card-title">
@@ -2046,32 +2064,64 @@
             <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentBrush}" />
         </Style>
 
+        <!-- 提示条：底色 / 左侧色条 / 状态点三处同时带语义色，主题切换全部走 DynamicResource。
+             原先 Opacity=0 + RenderTransform 的入场态又被 .toast-item 覆盖成终态，动画并未生效，
+             却让 BoxShadow 跟着一次 opacity 过渡渲染，透明窗口下会看到一圈发黑的残影；
+             这里去掉无效动画，只保留轻投影。 -->
         <Style Selector="Border.toast">
             <Setter Property="Background" Value="{DynamicResource Panel4Brush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="9" />
-            <Setter Property="Padding" Value="16,9" />
-            <Setter Property="BoxShadow" Value="0 8 28 0 #8C000000" />
-            <Setter Property="Opacity" Value="0" />
-            <Setter Property="RenderTransform" Value="translateY(10px)" />
-            <Setter Property="Transitions">
-                <Transitions>
-                    <DoubleTransition Property="Opacity" Duration="0:0:0.2" Easing="CubicEaseOut" />
-                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2" Easing="CubicEaseOut" />
-                </Transitions>
-            </Setter>
+            <Setter Property="Padding" Value="12,9,14,9" />
+            <Setter Property="BoxShadow" Value="{DynamicResource ToastShadow}" />
         </Style>
 
-        <Style Selector="Border.toast.toast-visible">
-            <Setter Property="Opacity" Value="1" />
-            <Setter Property="RenderTransform" Value="translateY(0px)" />
+        <Style Selector="Border.toast.success">
+            <Setter Property="Background" Value="{DynamicResource ToastSuccessBgBrush}" />
         </Style>
 
-        <!-- U7：堆叠的提示条目自身始终可见（渐隐渐现由列表增删的过渡承担） -->
-        <Style Selector="Border.toast.toast-item">
-            <Setter Property="Opacity" Value="1" />
-            <Setter Property="RenderTransform" Value="translateY(0px)" />
+        <Style Selector="Border.toast.warn">
+            <Setter Property="Background" Value="{DynamicResource ToastWarnBgBrush}" />
+        </Style>
+
+        <Style Selector="Border.toast.error">
+            <Setter Property="Background" Value="{DynamicResource ToastErrorBgBrush}" />
+        </Style>
+
+        <Style Selector="Border.toast-accent">
+            <Setter Property="Width" Value="3" />
+            <Setter Property="CornerRadius" Value="2" />
+            <Setter Property="VerticalAlignment" Value="Stretch" />
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <Style Selector="Ellipse.toast-dot">
+            <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <Style Selector="Border.toast.success Border.toast-accent">
+            <Setter Property="Background" Value="{DynamicResource GreenBrush}" />
+        </Style>
+
+        <Style Selector="Border.toast.success Ellipse.toast-dot">
+            <Setter Property="Fill" Value="{DynamicResource GreenBrush}" />
+        </Style>
+
+        <Style Selector="Border.toast.warn Border.toast-accent">
+            <Setter Property="Background" Value="{DynamicResource AmberBrush}" />
+        </Style>
+
+        <Style Selector="Border.toast.warn Ellipse.toast-dot">
+            <Setter Property="Fill" Value="{DynamicResource AmberBrush}" />
+        </Style>
+
+        <Style Selector="Border.toast.error Border.toast-accent">
+            <Setter Property="Background" Value="{DynamicResource RedBrush}" />
+        </Style>
+
+        <Style Selector="Border.toast.error Ellipse.toast-dot">
+            <Setter Property="Fill" Value="{DynamicResource RedBrush}" />
         </Style>
 
         <Style Selector="Border.toast TextBlock">

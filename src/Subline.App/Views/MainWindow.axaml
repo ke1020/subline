@@ -1324,26 +1324,33 @@
             </Border>
         </Border>
 
-        <!-- ==================== Toast（U6 / U7：可堆叠、失败可处置） ==================== -->
+        <!-- ==================== Toast（U6 / U7：可堆叠、失败可处置） ====================
+             顶部居中：标题栏 46px 再留 12px，不挡窗口按钮；多条提示自上而下堆叠。
+             级别通过条件类交给 App.axaml 的语义样式着色，VM 不再持有硬编码画刷。 -->
         <ItemsControl Grid.RowSpan="3" ItemsSource="{Binding Toasts}"
-                      HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                      Margin="0,0,0,50" MaxWidth="560">
+                      HorizontalAlignment="Center" VerticalAlignment="Top"
+                      Margin="0,58,0,0" MaxWidth="560">
             <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:ToastViewModel">
-                    <Border Classes="toast toast-item" Margin="0,0,0,8">
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                            <Ellipse Width="6" Height="6" VerticalAlignment="Center"
-                                     Fill="{Binding AccentBrush}" />
-                            <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                    <Border Classes="toast"
+                            Classes.success="{Binding IsSuccess}"
+                            Classes.warn="{Binding IsWarn}"
+                            Classes.error="{Binding IsError}"
+                            Margin="0,0,0,10">
+                        <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="10">
+                            <Border Grid.Column="0" Classes="toast-accent" />
+                            <Ellipse Grid.Column="1" Classes="toast-dot" Width="6" Height="6"
+                                     VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding DisplayMessage}" TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding Detail}" IsVisible="{Binding HasDetail}"
                                            FontSize="{DynamicResource FontSizeCaption}" TextWrapping="Wrap"
                                            Foreground="{DynamicResource Dim2Brush}" />
                             </StackPanel>
-                            <Button Grid.Column="2" Classes="btn sm" Content="{Binding PrimaryActionText}"
+                            <Button Grid.Column="3" Classes="btn sm" Content="{Binding PrimaryActionText}"
                                     Command="{Binding PrimaryActionCommand}"
                                     IsVisible="{Binding HasPrimaryAction}" />
-                            <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4">
+                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="4">
                                 <Button Classes="btn sm ghost" Content="{Binding SecondaryActionText}"
                                         Command="{Binding SecondaryActionCommand}"
                                         IsVisible="{Binding HasSecondaryAction}" />
@@ -1402,6 +1409,12 @@
                 </StackPanel>
             </Border>
         </Grid>
+
+        <!-- 应用外框：叠一层不吃命中的 1px 描边，和桌面 / 同色应用区分开（规范 §16.1）。
+             圆角由 UpdateFrameCorner 与 RootFrame 同步，最大化时一起归零。 -->
+        <Border Name="RootBorder" Grid.RowSpan="3"
+                BorderBrush="{DynamicResource WindowBorderBrush}" BorderThickness="1"
+                CornerRadius="12" IsHitTestVisible="False" />
 
         <!-- 无边框窗口的边缘拖拽改尺寸：贴四边/四角的 6~12px 命中区 -->
         <controls:WindowResizeGrips Grid.RowSpan="3" />

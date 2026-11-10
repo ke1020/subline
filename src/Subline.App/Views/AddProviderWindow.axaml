@@ -17,7 +17,7 @@
          首帧按 Opacity=0 / scale(0.96) 渲染，OnOpened 切到终态触发 App.axaml 里 root-content 的过渡。 -->
     <Border Name="RootFrame" Classes="root-content" Margin="28,24,28,44"
             Background="{DynamicResource PanelBrush}"
-            BorderBrush="{DynamicResource BorderLightBrush}" BorderThickness="1"
+            BorderBrush="{DynamicResource WindowBorderBrush}" BorderThickness="1"
             CornerRadius="14"
             Opacity="0" RenderTransformOrigin="50%,50%" RenderTransform="scale(0.96)"
             BoxShadow="0 16 48 0 #B3000000">

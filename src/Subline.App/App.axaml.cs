@@ -8,6 +8,7 @@ using Avalonia.Platform;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Subline.Ai;
+using Subline.Core;
 using Subline.Localization;
 using Subline.Media;
 using Subline.Services;
@@ -40,6 +41,10 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        // 应用组件只允许装在本应用目录：旧版落在用户数据目录的引擎 / ffmpeg 先搬回来，
+        // 必须早于任何服务（EngineCatalog / FFmpegLocator）解析路径。
+        AppPaths.MigrateLegacyTools();
+
         var services = new ServiceCollection();
 
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
@@ -76,6 +81,10 @@ public partial class App : Application
         services.AddSingleton<Localizer>();
         services.AddSingleton<ISubtitleEditorService, SubtitleEditorService>();
         services.AddSingleton<IUpdateChecker, GiteeUpdateChecker>();
+        services.AddSingleton<IModelPackageService, ModelPackageService>();
+        services.AddSingleton<IEnginePackageService, EnginePackageService>();
+        // 导入服务带可选目录参数（单测注入临时目录），这里显式走默认托管目录。
+        services.AddSingleton<IFfmpegImportService>(_ => new FfmpegImportService());
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<MainWindow>();
 

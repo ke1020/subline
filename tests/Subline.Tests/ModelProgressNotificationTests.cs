@@ -21,7 +21,8 @@ public sealed class ModelProgressNotificationTests
         Assert.NotNull(descriptor);
 
         var model = new LocalModelViewModel(descriptor!, new FakeInstaller(),
-            new Localizer(new FakeSettingsStore()), new FakeDispatcher(), _ => { }, () => { });
+            new Localizer(new FakeSettingsStore()), new FakeDispatcher(), (_, _) => { }, () => { },
+            _ => Task.CompletedTask);
 
         var raised = new List<string?>();
         model.PropertyChanged += (_, args) => raised.Add(args.PropertyName);

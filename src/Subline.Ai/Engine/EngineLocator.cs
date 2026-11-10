@@ -50,10 +50,9 @@ public sealed partial class EngineLocator
         _baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
         _versionTimeout = versionTimeout ?? TimeSpan.FromSeconds(8);
 
-        // 安装写哪里、这里就查哪里；同时兼容老位置（安装目录 tools/<id>）。
+        // 引擎只从本应用目录 tools/<id> 查找：安装与定位共用同一个根，旧用户数据目录由启动迁移处理。
         _toolsRoot = spec.ResolveToolsRoot(_baseDirectory);
-        var legacy = Path.Combine(_baseDirectory, "tools", spec.ToolsDirectory);
-        _searchRoots = PathsEqual(_toolsRoot, legacy) ? [_toolsRoot] : [_toolsRoot, legacy];
+        _searchRoots = [_toolsRoot];
     }
 
     public EngineSpec Spec => _spec;

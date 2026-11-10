@@ -44,6 +44,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly Localizer _localizer;
     private readonly FfmpegOptions _ffmpegOptions;
     private readonly IFFmpegLocator _ffmpegLocator;
+    private readonly IFfmpegImportService _ffmpegImporter;
     private readonly IGpuProbe _gpuProbe;
     private readonly IVideoEncoderProbe _encoderProbe;
     private readonly ISettingsStore _settings;
@@ -310,7 +311,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
         ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner,
-        IUpdateChecker updateChecker, IVideoEncoderProbe encoderProbe)
+        IUpdateChecker updateChecker, IVideoEncoderProbe encoderProbe,
+        IModelPackageService modelPackages, IEnginePackageService enginePackages,
+        IFfmpegImportService ffmpegImporter)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
@@ -323,6 +326,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _localizer = localizer;
         _ffmpegOptions = ffmpegOptions;
         _ffmpegLocator = ffmpegLocator;
+        _ffmpegImporter = ffmpegImporter;
         _gpuProbe = gpuProbe;
         _encoderProbe = encoderProbe;
         _settings = settings;
@@ -397,7 +401,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
             _llmProfiles, _secrets, _llmClient, _llmOptions,
-            _engines, _shell, ShowToast);
+            _engines, _shell, _dialogs, modelPackages, enginePackages,
+            (message, level) => ShowToast(message, level));
 
         // 模型页的两个侧栏入口要跟随标签页高亮。
         Models.PropertyChanged += OnModelsPropertyChanged;
@@ -1115,7 +1120,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         if (!HasEnabledStep(file))
         {
-            ShowToast(Localize("Toast.NoOperationSingle", file.Name));
+            ShowToast(Localize("Toast.NoOperationSingle", file.Name), ToastLevel.Warn);
             return;
         }
 
@@ -1134,7 +1139,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var subtitlePath = ResolveSubtitleForEdit(file);
         if (subtitlePath is null)
         {
-            ShowToast(Localize("Toast.NoSubtitleForEdit"));
+            ShowToast(Localize("Toast.NoSubtitleForEdit"), ToastLevel.Warn);
             return;
         }
 
@@ -1193,7 +1198,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         if (string.IsNullOrWhiteSpace(job.VideoPath) || !File.Exists(job.VideoPath))
         {
-            ShowToast(Localize("Toast.MergeNeedsVideo"));
+            ShowToast(Localize("Toast.MergeNeedsVideo"), ToastLevel.Warn);
             return;
         }
 
@@ -1684,7 +1689,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var targets = _files.Where(f => f.IsChecked).ToList();
         if (targets.Count == 0)
         {
-            ShowToast(Localize("Toast.SelectFirst"));
+            ShowToast(Localize("Toast.SelectFirst"), ToastLevel.Warn);
             return;
         }
 
@@ -1692,7 +1697,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var runnable = targets.Where(HasEnabledStep).ToList();
         if (runnable.Count == 0)
         {
-            ShowToast(Localize("Toast.NoOperation"));
+            ShowToast(Localize("Toast.NoOperation"), ToastLevel.Warn);
             return;
         }
 
@@ -1712,7 +1717,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var targets = _files.Where(f => f.IsChecked).ToList();
         if (targets.Count == 0)
         {
-            ShowToast(Localize("Toast.SelectFirst"));
+            ShowToast(Localize("Toast.SelectFirst"), ToastLevel.Warn);
             return;
         }
 
@@ -1746,7 +1751,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         if (_files.Count == 0)
         {
-            ShowToast(Localize("Toast.ListEmpty"));
+            ShowToast(Localize("Toast.ListEmpty"), ToastLevel.Warn);
             return;
         }
 
@@ -1772,7 +1777,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         if (_queue.Count == 0)
         {
-            ShowToast(Localize("Toast.QueueEmpty"));
+            ShowToast(Localize("Toast.QueueEmpty"), ToastLevel.Warn);
             return;
         }
 
@@ -1780,7 +1785,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             QueueRunning = false;
             _runCts?.Cancel();
-            ShowToast(Localize("Toast.QueuePaused"));
+            ShowToast(Localize("Toast.QueuePaused"), ToastLevel.Info);
             NowTask = CurrentTask;
             RefreshQueueRows();
             UpdateQueueHint();
@@ -1790,14 +1795,15 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var pending = _queue.Where(q => q.Status == BatchStatus.Pending).ToList();
         if (pending.Count == 0)
         {
-            ShowToast(QueueAllDone ? Localize("Toast.QueueDone") : Localize("Toast.QueueNoPending"));
+            ShowToast(QueueAllDone ? Localize("Toast.QueueDone") : Localize("Toast.QueueNoPending"),
+                QueueAllDone ? ToastLevel.Success : ToastLevel.Warn);
             return;
         }
 
         // 待执行任务全都没有步骤时，直接拦下，而不是跑一串空任务。
         if (!pending.Any(HasRunnableSteps))
         {
-            ShowToast(Localize("Toast.NoOperation"));
+            ShowToast(Localize("Toast.NoOperation"), ToastLevel.Warn);
             return;
         }
 
@@ -1830,7 +1836,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var targets = _queue.Where(q => q.CanRetry).ToList();
         if (targets.Count == 0)
         {
-            ShowToast(Localize("Toast.NoFailedTasks"));
+            ShowToast(Localize("Toast.NoFailedTasks"), ToastLevel.Warn);
             return;
         }
 
@@ -1852,13 +1858,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var task = CurrentTask;
         if (task is null || !QueueRunning)
         {
-            ShowToast(Localize("Toast.NoRunningTask"));
+            ShowToast(Localize("Toast.NoRunningTask"), ToastLevel.Warn);
             return;
         }
 
         _cancelledTask = task;
         _runCts?.Cancel();
-        ShowToast(Localize("Toast.TaskCancelling", task.Name));
+        ShowToast(Localize("Toast.TaskCancelling", task.Name), ToastLevel.Info);
     }
 
     [RelayCommand]
@@ -1895,7 +1901,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            ShowToast(Localize("Toast.DialogFailed", ex.Message));
+            ShowToast(Localize("Toast.DialogFailed", ex.Message), ToastLevel.Error);
             return;
         }
 
@@ -2013,7 +2019,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                ShowToast(Localize("Toast.FolderUnreadable", Path.GetFileName(path)));
+                ShowToast(Localize("Toast.FolderUnreadable", Path.GetFileName(path)), ToastLevel.Error);
             }
         }
 
@@ -2021,11 +2027,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             if (foldersScanned > 0)
             {
-                ShowToast(Localize("Toast.FolderNoSupported"));
+                ShowToast(Localize("Toast.FolderNoSupported"), ToastLevel.Warn);
             }
             else
             {
-                ShowToast(Localize("Toast.NoSupportedFiles"));
+                ShowToast(Localize("Toast.NoSupportedFiles"), ToastLevel.Warn);
             }
 
             return Task.FromResult(0);
@@ -2331,7 +2337,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         if (!_shell.OpenUrl(url))
         {
-            ShowToast(Localize("Toast.OpenLinkFailed", url));
+            ShowToast(Localize("Toast.OpenLinkFailed", url), ToastLevel.Error);
         }
     }
 
@@ -2414,7 +2420,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var path = OutputDirectoryEffectiveText;
         if (!_shell.OpenFolder(path))
         {
-            ShowToast(Localize("Toast.OpenFolderFailed", path));
+            ShowToast(Localize("Toast.OpenFolderFailed", path), ToastLevel.Error);
         }
     }
 
@@ -2477,6 +2483,54 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         FfmpegPathText = path;
         await DetectFfmpegAsync(cancellationToken);
+    }
+
+    /// <summary>导入 ffmpeg：复制进应用托管目录 → 写回设置 → 立即重新检测。</summary>
+    [RelayCommand]
+    private async Task ImportFfmpegAsync(CancellationToken cancellationToken)
+    {
+        var path = await _dialogs.PickExecutableAsync(Localize("Pref.Video.ImportTitle"), cancellationToken)
+            .ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        FfmpegImportResult result;
+        try
+        {
+            result = await _ffmpegImporter.ImportAsync(path, cancellationToken).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (!result.Success)
+        {
+            var key = result.Error switch
+            {
+                FfmpegImportErrorCode.NotFound => "Pref.Video.ImportErrorNotFound",
+                FfmpegImportErrorCode.InvalidFile => "Pref.Video.ImportErrorInvalid",
+                _ => "Pref.Video.ImportErrorIo"
+            };
+            ShowToast(Localize("Toast.FfmpegImportFailed", Localize(key)), ToastLevel.Error,
+                result.Detail);
+            return;
+        }
+
+        FfmpegPathText = result.FfmpegPath ?? string.Empty;
+        FfprobePathText = result.FfprobePath ?? string.Empty;
+        await DetectFfmpegAsync(cancellationToken).ConfigureAwait(true);
+
+        if (_ffmpegStatus == FfmpegStatus.Found)
+        {
+            ShowToast(Localize("Toast.FfmpegImported", _ffmpegImporter.TargetDirectory));
+        }
+        else
+        {
+            ShowToast(Localize("Toast.FfmpegImportNotDetected"), ToastLevel.Warn);
+        }
     }
 
     [RelayCommand]
@@ -3454,7 +3508,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            ShowToast(ex.Message);
+            ShowToast(ex.Message, ToastLevel.Error);
         }
         finally
         {
@@ -3598,7 +3652,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
         catch (Exception ex)
         {
-            ShowToast(Localize("Toast.TtsServiceFailed", ex.Message));
+            ShowToast(Localize("Toast.TtsServiceFailed", ex.Message), ToastLevel.Error);
         }
         finally
         {
@@ -5384,11 +5438,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (running > 0 && synced > 0)
         {
-            ShowToast(Localize("Toast.ParamsSyncMixed", synced, running));
+            ShowToast(Localize("Toast.ParamsSyncMixed", synced, running), ToastLevel.Warn);
         }
         else if (running > 0)
         {
-            ShowToast(Localize("Toast.ParamsSyncRunning", running));
+            ShowToast(Localize("Toast.ParamsSyncRunning", running), ToastLevel.Warn);
         }
         else if (synced > 0)
         {
@@ -6263,7 +6317,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ => BatchFileType.Video
     };
 
-    private void ShowToast(string message) => ShowToast(message, ToastLevel.Info);
+    private void ShowToast(string message) => ShowToast(message, ToastLevel.Success);
 
     /// <summary>
     /// 推入一条提示（U7）：同文案同级别合并计数，最多同时显示 <see cref="MaxToasts"/> 条，
@@ -6473,7 +6527,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var path = Path.GetDirectoryName(_settings.SettingsFilePath);
         if (string.IsNullOrEmpty(path) || !_shell.OpenFolder(path))
         {
-            ShowToast(Localize("Toast.OpenFolderFailed", path ?? string.Empty));
+            ShowToast(Localize("Toast.OpenFolderFailed", path ?? string.Empty), ToastLevel.Error);
         }
     }
 
@@ -6515,7 +6569,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         ApplySettings(defaults);
 
-        var toast = ShowToast(Localize("Toast.SettingsReset"), ToastLevel.Info,
+        var toast = ShowToast(Localize("Toast.SettingsReset"), ToastLevel.Success,
             lifetime: UndoToastLifetime);
         toast.PrimaryActionText = Localize("Toast.Action.Undo");
         toast.PrimaryActionCommand = new RelayCommand(() =>

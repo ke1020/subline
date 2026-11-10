@@ -71,27 +71,41 @@
                                            FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
                             </StackPanel>
                         </StackPanel>
-                        <!-- 四种状态各配一个语义图标：下载 → ArrowDownload、取消 → Dismiss、删除 → Delete、重试 → ArrowClockwise -->
-                        <!-- 不设 MinWidth：四个状态文案都是 2 字，宽度自然一致；
-                             固定 72px 会把短文案撑成一圈很宽的左右留白，和别的页面按钮不一致 -->
-                        <Button Grid.Column="1" Classes="btn sm" Command="{Binding ToggleCommand}"
-                                HorizontalAlignment="Right" VerticalAlignment="Bottom">
-                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                <PathIcon Data="{StaticResource Icon.ArrowDownload}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                          IsVisible="{Binding IsNotInstalled}" VerticalAlignment="Center"
-                                          Foreground="{DynamicResource TextBrush}" />
-                                <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                          IsVisible="{Binding IsDownloading}" VerticalAlignment="Center"
-                                          Foreground="{DynamicResource TextBrush}" />
-                                <PathIcon Data="{StaticResource Icon.Delete}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                          IsVisible="{Binding IsInstalled}" VerticalAlignment="Center"
-                                          Foreground="{DynamicResource TextBrush}" />
-                                <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                          IsVisible="{Binding IsFailed}" VerticalAlignment="Center"
-                                          Foreground="{DynamicResource TextBrush}" />
-                                <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
+                                    HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                            <!-- 导出以单个模型为单位：只对当前卡片对应的模型打包，已安装时才出现 -->
+                            <Button Classes="btn sm" Command="{Binding ExportCommand}"
+                                    IsVisible="{Binding IsInstalled}"
+                                    IsEnabled="{Binding CanExport}"
+                                    ToolTip.Tip="{Binding ExportHint}"
+                                    AutomationProperties.Name="ExportLocalModel">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <PathIcon Data="{StaticResource Icon.ArrowUp}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                              Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding ExportText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <!-- 四种状态各配一个语义图标：下载 → ArrowDownload、取消 → Dismiss、删除 → Delete、重试 → ArrowClockwise -->
+                            <!-- 不设 MinWidth：四个状态文案都是 2 字，宽度自然一致；
+                                 固定 72px 会把短文案撑成一圈很宽的左右留白，和别的页面按钮不一致 -->
+                            <Button Classes="btn sm" Command="{Binding ToggleCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <PathIcon Data="{StaticResource Icon.ArrowDownload}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                              IsVisible="{Binding IsNotInstalled}" VerticalAlignment="Center"
+                                              Foreground="{DynamicResource TextBrush}" />
+                                    <PathIcon Data="{StaticResource Icon.Dismiss}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                              IsVisible="{Binding IsDownloading}" VerticalAlignment="Center"
+                                              Foreground="{DynamicResource TextBrush}" />
+                                    <PathIcon Data="{StaticResource Icon.Delete}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                              IsVisible="{Binding IsInstalled}" VerticalAlignment="Center"
+                                              Foreground="{DynamicResource TextBrush}" />
+                                    <PathIcon Data="{StaticResource Icon.ArrowClockwise}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                              IsVisible="{Binding IsFailed}" VerticalAlignment="Center"
+                                              Foreground="{DynamicResource TextBrush}" />
+                                    <TextBlock Text="{Binding ActionText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </Grid>
                 </Grid>
             </Border>
@@ -111,10 +125,26 @@
                 <TextBlock Text="{Binding ApiHint}" IsVisible="{Binding IsApiTabActive}"
                            FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                            TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
+                <TextBlock Text="{Binding PackageStatus}" IsVisible="{Binding HasPackageStatus}"
+                           FontSize="{DynamicResource FontSizeCaption}"
+                           Foreground="{DynamicResource AccentTextBrush}"
+                           TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
             </StackPanel>
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                         HorizontalAlignment="Right" VerticalAlignment="Center">
+                <!-- 导入一次只还原一个模型包；导出放在每张模型卡片上，按单个模型进行 -->
+                <Button Classes="btn sm primary"
+                        Command="{Binding ImportModelCommand}"
+                        IsVisible="{Binding IsLocalTabActive}"
+                        ToolTip.Tip="{Binding ImportHint}"
+                        AutomationProperties.Name="ImportLocalModel">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.ArrowDownload}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                  Foreground="White" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ImportText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <Button Classes="btn sm primary"
                         Command="{Binding AddProviderCommand}"
                         IsVisible="{Binding IsApiTabActive}"
@@ -151,20 +181,19 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <!-- 分类分组一：引擎（只列缺失的引擎，装好即消失） -->
-                        <StackPanel Spacing="8" IsVisible="{Binding HasMissingEngines}">
+                        <!-- 分类分组一：引擎（常驻；已安装时可导出离线包，缺失时高亮提醒） -->
+                        <StackPanel Spacing="8" IsVisible="{Binding ShowEngineGroup}">
                             <TextBlock Text="{Binding EngineGroupHeader}"
                                        FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextBrush}" />
                             <ItemsControl ItemsSource="{Binding EngineCards}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:EngineInstallCardViewModel">
-                                        <Border Classes="card" Margin="0,0,0,8" Padding="12"
-                                                IsVisible="{Binding IsMissing}"
-                                                BorderBrush="{DynamicResource AmberBorderBrush}">
+                                        <Border Classes="card engine" Classes.missing="{Binding IsMissing}"
+                                                Margin="0,0,0,8" Padding="12">
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                                 <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,6,0,0"
-                                                         Fill="{DynamicResource AmberBrush}" />
+                                                         Fill="{Binding StatusBrush}" />
                                                 <StackPanel Grid.Column="1" Spacing="5">
                                                     <StackPanel Orientation="Horizontal" Spacing="8">
                                                         <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" />
@@ -180,6 +209,33 @@
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
                                                             VerticalAlignment="Center">
+                                                    <!-- 离线包：缺失时用来还原，已安装时可覆盖 / 换构建 -->
+                                                    <Button Classes="btn sm primary"
+                                                            Command="{Binding ImportPackageCommand}"
+                                                            IsEnabled="{Binding CanImportPackage}"
+                                                            ToolTip.Tip="{DynamicResource L.Models.Engine.ImportHint}"
+                                                            AutomationProperties.Name="ImportEnginePackage">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <PathIcon Data="{StaticResource Icon.ArrowDownload}"
+                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                                      Foreground="White" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{DynamicResource L.Models.Engine.Import}"
+                                                                       VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="btn sm"
+                                                            Command="{Binding ExportPackageCommand}"
+                                                            IsVisible="{Binding CanExportPackage}"
+                                                            ToolTip.Tip="{DynamicResource L.Models.Engine.ExportHint}"
+                                                            AutomationProperties.Name="ExportEnginePackage">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <PathIcon Data="{StaticResource Icon.ArrowUp}"
+                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                                      Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{DynamicResource L.Models.Engine.Export}"
+                                                                       VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
                                                     <Button Classes="btn sm" Command="{Binding InstallCommand}"
                                                             IsVisible="{Binding CanDownload}">
                                                         <StackPanel Orientation="Horizontal" Spacing="5">

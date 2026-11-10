@@ -1,28 +1,32 @@
-using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace Subline.ViewModels;
 
-/// <summary>提示级别：决定状态点颜色，以及是否允许自动消失。</summary>
+/// <summary>提示级别：决定 toast 的底色 / 色条 / 状态点，以及是否允许自动消失。</summary>
 public enum ToastLevel
 {
+    /// <summary>操作成功（绿）。</summary>
+    Success,
+
+    /// <summary>中性信息（蓝）。</summary>
     Info,
+
+    /// <summary>警告、空操作（黄）。</summary>
     Warn,
+
+    /// <summary>失败（红），常驻并带动作。</summary>
     Error
 }
 
 /// <summary>
 /// 一条应用内提示（U6 / U7）。
-/// <see cref="ToastLevel.Error"/> 常驻并带动作（重试 / 打开日志），Info 到时自动消失；
+/// <see cref="ToastLevel.Error"/> 常驻并带动作（重试 / 打开日志），其余级别到时自动消失；
 /// 同文案同级别重复出现时由 <see cref="Count"/> 合并计数，而不是互相覆盖。
+/// 颜色不在这里硬编码：View 用条件类引用主题令牌，切换深浅主题时自动跟随。
 /// </summary>
 public sealed partial class ToastViewModel : ObservableObject
 {
-    private static readonly IBrush ErrorAccent = Brush("#FF6B6B");
-    private static readonly IBrush WarnAccent = Brush("#F5B942");
-    private static readonly IBrush InfoAccent = Brush("#5B8CFF");
-
     private readonly Action<ToastViewModel>? _onDismissed;
 
     public ToastViewModel(string message, ToastLevel level, bool persistent, string? detail = null,
@@ -47,6 +51,14 @@ public sealed partial class ToastViewModel : ObservableObject
 
     /// <summary>常驻提示：只能由用户关闭或执行动作，不会自动消失。</summary>
     public bool IsPersistent { get; }
+
+    public bool IsSuccess => Level == ToastLevel.Success;
+
+    public bool IsInfo => Level == ToastLevel.Info;
+
+    public bool IsWarn => Level == ToastLevel.Warn;
+
+    public bool IsError => Level == ToastLevel.Error;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(DisplayMessage))]
@@ -77,15 +89,6 @@ public sealed partial class ToastViewModel : ObservableObject
 
     public string DisplayMessage => Count > 1 ? $"{Message} ×{Count}" : Message;
 
-    public IBrush AccentBrush => Level switch
-    {
-        ToastLevel.Error => ErrorAccent,
-        ToastLevel.Warn => WarnAccent,
-        _ => InfoAccent
-    };
-
     [RelayCommand]
     private void Dismiss() => _onDismissed?.Invoke(this);
-
-    private static IBrush Brush(string hex) => new SolidColorBrush(Color.Parse(hex));
 }

@@ -221,6 +221,82 @@ public sealed class FileDialogService : IDialogService
         return file.TryGetLocalPath();
     }
 
+    public async Task<string?> PickModelPackageAsync(string title, CancellationToken cancellationToken = default)
+        => await PickZipAsync(title, "Picker.ModelPackage", cancellationToken).ConfigureAwait(true);
+
+    public async Task<string?> SaveModelPackageAsync(string title, string suggestedFileName,
+        CancellationToken cancellationToken = default)
+        => await SaveZipAsync(title, suggestedFileName, "Picker.ModelPackage", cancellationToken)
+            .ConfigureAwait(true);
+
+    public async Task<string?> PickEnginePackageAsync(string title, CancellationToken cancellationToken = default)
+        => await PickZipAsync(title, "Picker.EnginePackage", cancellationToken).ConfigureAwait(true);
+
+    public async Task<string?> SaveEnginePackageAsync(string title, string suggestedFileName,
+        CancellationToken cancellationToken = default)
+        => await SaveZipAsync(title, suggestedFileName, "Picker.EnginePackage", cancellationToken)
+            .ConfigureAwait(true);
+
+    private async Task<string?> PickZipAsync(string title, string labelKey,
+        CancellationToken cancellationToken)
+    {
+        var topLevel = ResolveTopLevel();
+        if (topLevel?.StorageProvider is not { CanOpen: true } storage)
+        {
+            return null;
+        }
+
+        var options = new FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter = new[] { ZipFileType(labelKey) }
+        };
+
+        var files = await storage.OpenFilePickerAsync(options).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested || files.Count == 0)
+        {
+            return null;
+        }
+
+        return files[0].TryGetLocalPath();
+    }
+
+    private async Task<string?> SaveZipAsync(string title, string suggestedFileName, string labelKey,
+        CancellationToken cancellationToken)
+    {
+        var topLevel = ResolveTopLevel();
+        if (topLevel?.StorageProvider is not { CanSave: true } storage)
+        {
+            return null;
+        }
+
+        var options = new FilePickerSaveOptions
+        {
+            Title = title,
+            SuggestedFileName = suggestedFileName,
+            DefaultExtension = ModelPackageService.PackageExtension.TrimStart('.'),
+            ShowOverwritePrompt = true,
+            FileTypeChoices = new[] { ZipFileType(labelKey) }
+        };
+
+        var file = await storage.SaveFilePickerAsync(options).ConfigureAwait(true);
+        if (cancellationToken.IsCancellationRequested || file is null)
+        {
+            return null;
+        }
+
+        return file.TryGetLocalPath();
+    }
+
+    /// <summary>过滤器同时给 Patterns / MimeTypes / UTI，macOS 与 GTK 端口才不会把 zip 过滤掉。</summary>
+    private FilePickerFileType ZipFileType(string labelKey) => new(_localizer[labelKey])
+    {
+        Patterns = new List<string> { "*.zip" },
+        MimeTypes = new List<string> { "application/zip" },
+        AppleUniformTypeIdentifiers = new List<string> { "public.zip-archive" }
+    };
+
     public async Task<string?> PickFolderAsync(string title, CancellationToken cancellationToken = default)
     {
         var topLevel = ResolveTopLevel();

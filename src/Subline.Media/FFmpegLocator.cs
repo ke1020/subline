@@ -14,6 +14,10 @@ public interface IFFmpegLocator
 
 public sealed class FFmpegLocator : IFFmpegLocator
 {
+    /// <summary>「导入 ffmpeg」的托管目录：固定在本应用目录的 tools/ffmpeg 下，与导入服务共用。</summary>
+    public static string ManagedDirectory { get; } = Path.Combine(
+        AppContext.BaseDirectory, "tools", "ffmpeg");
+
     private readonly FfmpegOptions _options;
     private FFmpegToolchain? _cached;
 
@@ -67,7 +71,7 @@ public sealed class FFmpegLocator : IFFmpegLocator
             yield return fromEnvironment;
         }
 
-        yield return Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg", FfmpegFileName);
+        yield return Path.Combine(ManagedDirectory, FfmpegFileName);
         yield return Path.Combine(AppContext.BaseDirectory, FfmpegFileName);
 
         var searchPaths = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;
@@ -126,7 +130,7 @@ public sealed class FFmpegLocator : IFFmpegLocator
         }
     }
 
-    private static string FfmpegFileName => OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
+    public static string FfmpegFileName => OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
 
-    private static string FfprobeFileName => OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe";
+    public static string FfprobeFileName => OperatingSystem.IsWindows() ? "ffprobe.exe" : "ffprobe";
 }

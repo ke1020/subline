@@ -735,7 +735,7 @@
 
         <!-- 自绘描边：压在最上层但不参与命中，圆角与 RootFrame 对齐 -->
         <Border Name="RootBorder" Grid.RowSpan="5"
-                BorderBrush="{DynamicResource BorderLightBrush}" BorderThickness="1"
+                BorderBrush="{DynamicResource WindowBorderBrush}" BorderThickness="1"
                 CornerRadius="12" IsHitTestVisible="False" />
 
         <!-- 无边框窗口的边缘拖拽改尺寸：贴四边/四角的 6~12px 命中区 -->

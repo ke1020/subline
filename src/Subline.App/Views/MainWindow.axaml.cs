@@ -706,11 +706,19 @@ public partial class MainWindow : Window
 
     private void UpdateFrameCorner()
     {
+        var radius = WindowState == WindowState.Maximized
+            ? new CornerRadius(0)
+            : new CornerRadius(12);
+
         if (this.FindControl<Border>("RootFrame") is { } frame)
         {
-            frame.CornerRadius = WindowState == WindowState.Maximized
-                ? new CornerRadius(0)
-                : new CornerRadius(12);
+            frame.CornerRadius = radius;
+        }
+
+        // 自绘外框跟内容层同圆角：最大化时一起归零，否则贴屏幕边缘会留一圈圆角亮线。
+        if (this.FindControl<Border>("RootBorder") is { } border)
+        {
+            border.CornerRadius = radius;
         }
     }
 

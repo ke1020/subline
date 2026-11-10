@@ -61,7 +61,9 @@ public sealed class LlmClientRouter : ILlmClient
                         $"本地翻译模型未安装：{modelId}。请在「模型管理 → 本地模型」下载后再试。");
 
         var spec = EngineSpecs.Resolve(model.EngineId);
-        var runtime = _engines.Locator(spec).Resolve(null, EngineVariantPreference.Auto)
+        // llama.cpp 只用本应用目录 tools/llamacpp 下的构建：否则 PATH / 显式路径会绕过统一安装位置。
+        var runtime = _engines.Locator(spec)
+                          .Resolve(null, EngineVariantPreference.Auto, managedOnly: true)
                       ?? throw new InvalidOperationException(
                           "未找到 llama.cpp 引擎：请在「模型管理 → 本地模型」安装引擎，或把它放到 tools/llamacpp 下。");
 

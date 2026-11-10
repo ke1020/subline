@@ -240,35 +240,50 @@
 
                     <ctl:AspectRatioDecorator Grid.Row="1" Ratio="{Binding PreviewAspectRatio}">
                         <Border Classes="stage">
-                            <!-- 画布就是输出画面的像素尺寸（视频宽高），里面全部按输出像素排布：
-                                 字号 = drawtext fontsize、Logo 宽度 = 画面宽度 × 百分比、边距 = 百分比换算的像素。
-                                 Viewbox 等比缩到预览区，缩放比自然等于「预览宽度 / 视频宽度」——
-                                 这样预览里占多大，成片里就占多大（此前预览字号乘 0.75 再夹到 10~34，纯属瞎猜）。 -->
-                            <Viewbox Stretch="Uniform">
-                                <Grid Width="{Binding PreviewCanvasWidth}" Height="{Binding PreviewCanvasHeight}">
-                                    <!-- 水印靠哪个角就贴哪两条边，另一边留 0 —— 和 ffmpeg 的 x/y 只减一次边距一致；
-                                         文字底下那层就是「半透明底框」，浓淡与留白跟首选项走。 -->
-                                    <Border IsVisible="{Binding HasPreviewText}"
-                                            HorizontalAlignment="{Binding PreviewTextHorizontal}"
-                                            VerticalAlignment="{Binding PreviewTextVertical}"
-                                            Margin="{Binding PreviewTextMargin}"
-                                            Padding="{Binding PreviewTextPadding}"
-                                            Background="{Binding PreviewTextBoxBrush}">
-                                        <!-- 不换行：drawtext 也不换行，换行会让预览多占一块高度。 -->
-                                        <TextBlock Text="{Binding PreviewText}"
-                                                   Foreground="{Binding PreviewTextBrush}"
-                                                   Opacity="{Binding PreviewTextOpacity}"
-                                                   FontSize="{Binding PreviewFontSize}" />
-                                    </Border>
-                                    <Image Source="{Binding PreviewLogo}"
-                                           IsVisible="{Binding HasPreviewLogo}"
-                                           Width="{Binding LogoWidth}" Stretch="Uniform"
-                                           Opacity="{Binding PreviewLogoOpacity}"
-                                           HorizontalAlignment="{Binding PreviewLogoHorizontal}"
-                                           VerticalAlignment="{Binding PreviewLogoVertical}"
-                                           Margin="{Binding PreviewLogoMargin}" />
+                            <Grid>
+                                <!-- 画布就是输出画面的像素尺寸（视频宽高），里面全部按输出像素排布：
+                                     字号 = drawtext fontsize、Logo 宽度 = 画面宽度 × 百分比、边距 = 百分比换算的像素。
+                                     Viewbox 等比缩到预览区，缩放比自然等于「预览宽度 / 视频宽度」——
+                                     这样预览里占多大，成片里就占多大（此前预览字号乘 0.75 再夹到 10~34，纯属瞎猜）。 -->
+                                <Viewbox Stretch="Uniform">
+                                    <Grid Width="{Binding PreviewCanvasWidth}" Height="{Binding PreviewCanvasHeight}">
+                                        <!-- 水印靠哪个角就贴哪两条边，另一边留 0 —— 和 ffmpeg 的 x/y 只减一次边距一致；
+                                             文字底下那层就是「半透明底框」，浓淡与留白跟首选项走。 -->
+                                        <Border IsVisible="{Binding HasPreviewText}"
+                                                HorizontalAlignment="{Binding PreviewTextHorizontal}"
+                                                VerticalAlignment="{Binding PreviewTextVertical}"
+                                                Margin="{Binding PreviewTextMargin}"
+                                                Padding="{Binding PreviewTextPadding}"
+                                                Background="{Binding PreviewTextBoxBrush}">
+                                            <!-- 不换行：drawtext 也不换行，换行会让预览多占一块高度。 -->
+                                            <TextBlock Text="{Binding PreviewText}"
+                                                       Foreground="{Binding PreviewTextBrush}"
+                                                       Opacity="{Binding PreviewTextOpacity}"
+                                                       FontSize="{Binding PreviewFontSize}" />
+                                        </Border>
+                                        <Image Source="{Binding PreviewLogo}"
+                                               IsVisible="{Binding HasPreviewLogo}"
+                                               Width="{Binding LogoWidth}" Stretch="Uniform"
+                                               Opacity="{Binding PreviewLogoOpacity}"
+                                               HorizontalAlignment="{Binding PreviewLogoHorizontal}"
+                                               VerticalAlignment="{Binding PreviewLogoVertical}"
+                                               Margin="{Binding PreviewLogoMargin}" />
+                                    </Grid>
+                                </Viewbox>
+
+                                <!-- 中央只放一个 Play Circle Hint（regular / 无填充）图标：
+                                     一圈描边 + 播放三角，没有底框、控制条和进度。
+                                     Icons.axaml 未收录该图标且禁止手写路径数据，故用圆环 + Icon.Play 组合。
+                                     禁用态：IsEnabled=False、不吃鼠标，Opacity 与 Button:disabled 的 0.45 一致。 -->
+                                <Grid Width="44" Height="44"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                                      IsEnabled="False" IsHitTestVisible="False" Opacity="0.45">
+                                    <PathIcon Data="{StaticResource Icon.Play}" Width="16" Height="16"
+                                              Foreground="White"
+                                              Opacity="0.2"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Grid>
-                            </Viewbox>
+                            </Grid>
                         </Border>
                     </ctl:AspectRatioDecorator>
 

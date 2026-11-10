@@ -30,7 +30,10 @@ public sealed partial class ModelsViewModel : ObservableObject
     private readonly LlmOptions _llmOptions;
     private readonly EngineCatalog _engines;
     private readonly IShellService _shell;
-    private readonly Action<string> _notify;
+    private readonly IDialogService _dialogs;
+    private readonly IModelPackageService _packages;
+    private readonly IEnginePackageService _enginePackages;
+    private readonly Action<string, ToastLevel> _notify;
 
     private int _nextProviderIndex;
 
@@ -40,7 +43,9 @@ public sealed partial class ModelsViewModel : ObservableObject
     public ModelsViewModel(IModelInstaller installer, Localizer localizer, IUiDispatcher dispatcher,
         ILlmProfileStore profiles, ISecretStore secrets,
         ILlmClient llm, LlmOptions llmOptions,
-        EngineCatalog engines, IShellService shell, Action<string> notify)
+        EngineCatalog engines, IShellService shell, IDialogService dialogs,
+        IModelPackageService packages, IEnginePackageService enginePackages,
+        Action<string, ToastLevel> notify)
     {
         _installer = installer;
         _localizer = localizer;
@@ -51,12 +56,15 @@ public sealed partial class ModelsViewModel : ObservableObject
         _llmOptions = llmOptions;
         _engines = engines;
         _shell = shell;
+        _dialogs = dialogs;
+        _packages = packages;
+        _enginePackages = enginePackages;
         _notify = notify;
 
         LocalModels = new ObservableCollection<LocalModelViewModel>(
             ModelCatalog.All.Select(model =>
                 new LocalModelViewModel(model, installer, localizer, dispatcher, notify,
-                    RefreshStates)));
+                    RefreshStates, ExportModelAsync)));
         SortLocalModels();
         BuildLocalFilters();
         ApplyLocalFilter();
@@ -68,11 +76,18 @@ public sealed partial class ModelsViewModel : ObservableObject
         _ = RefreshEngineCardsAsync();
     }
 
+    /// <summary>默认按成功提示；警告 / 失败由调用方显式给级别。</summary>
+    private void Notify(string message, ToastLevel level = ToastLevel.Success)
+        => _notify(message, level);
+
     /// <summary>
     /// 本地模型页顶部的引擎安装卡片：只在引擎缺失时显示，装好自动消失。
     /// 引擎是模型的运行前提，放在这页比藏在首选项里更符合「下模型 → 下引擎 → 直接用」的顺序。
     /// </summary>
     public ObservableCollection<EngineInstallCardViewModel> EngineCards { get; } = new();
+
+    /// <summary>引擎卡片常驻：装好的引擎也要能导出 / 重新导入离线包。</summary>
+    public bool ShowEngineGroup => EngineCards.Count > 0;
 
     public bool HasMissingEngines => EngineCards.Any(card => card.IsMissing);
 
@@ -80,7 +95,8 @@ public sealed partial class ModelsViewModel : ObservableObject
     {
         foreach (var spec in EngineSpecs.All)
         {
-            var card = new EngineInstallCardViewModel(spec, _engines, _localizer, _shell, _notify);
+            var card = new EngineInstallCardViewModel(spec, _engines, _localizer, _shell, _dialogs,
+                _enginePackages, _dispatcher, _notify, () => _ = RefreshEngineCardsAsync());
             card.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == nameof(EngineInstallCardViewModel.IsMissing))
@@ -170,6 +186,143 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public string AddText => _localizer.Get("Models.Api.Add");
 
+    public string ImportText => _localizer.Get("Models.Local.Import");
+
+    public string ImportHint => _localizer.Get("Models.Local.ImportHint");
+
+    /// <summary>导入 / 导出跑大文件时禁用相关按钮，避免并发写同一批权重。</summary>
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ImportModelCommand))]
+    private bool _isPackageBusy;
+
+    partial void OnIsPackageBusyChanged(bool value)
+    {
+        foreach (var model in LocalModels)
+        {
+            model.SetPackageBusy(value);
+        }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPackageStatus))]
+    private string? _packageStatus;
+
+    public bool HasPackageStatus => !string.IsNullOrEmpty(PackageStatus);
+
+    private bool CanRunPackage => !IsPackageBusy;
+
+    /// <summary>从本机单模型包（.zip）还原一个模型的权重：先验 sha256 再落盘。</summary>
+    [RelayCommand(CanExecute = nameof(CanRunPackage))]
+    private async Task ImportModelAsync()
+    {
+        var path = await _dialogs.PickModelPackageAsync(_localizer.Get("Models.Package.ImportTitle"))
+            .ConfigureAwait(true);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        IsPackageBusy = true;
+        try
+        {
+            var result = await _packages.ImportAsync(path, PackageProgress()).ConfigureAwait(true);
+            HandlePackageResult(result, isImport: true);
+            if (result.Success)
+            {
+                Reload();
+            }
+        }
+        finally
+        {
+            IsPackageBusy = false;
+            PackageStatus = null;
+        }
+    }
+
+    /// <summary>把卡片上这一个已安装模型打包成 zip，供离线转移到另一台机器。</summary>
+    internal async Task ExportModelAsync(LocalModelViewModel card)
+    {
+        // 同步检查 + 置位：UI 线程上第一个 await 之前完成，不会有两个任务并发写权重。
+        if (IsPackageBusy)
+        {
+            Notify(_localizer.Get("Models.Package.Busy"), ToastLevel.Warn);
+            return;
+        }
+
+        IsPackageBusy = true;
+        try
+        {
+            var path = await _dialogs.SaveModelPackageAsync(
+                    _localizer.Format("Models.Package.ExportTitle", card.Name),
+                    ModelPackageService.SuggestedFileName(card.Descriptor))
+                .ConfigureAwait(true);
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            var result = await _packages.ExportAsync(card.Descriptor, path, PackageProgress())
+                .ConfigureAwait(true);
+            HandlePackageResult(result, isImport: false);
+        }
+        finally
+        {
+            IsPackageBusy = false;
+            PackageStatus = null;
+        }
+    }
+
+    /// <summary>进度只在 UI 线程更新文案：服务层不认识 Dispatcher，也不该碰界面。</summary>
+    private IProgress<ModelPackageProgress> PackageProgress()
+        => new Progress<ModelPackageProgress>(value =>
+        {
+            var status = value.Stage switch
+            {
+                ModelPackageStage.Scanning => _localizer.Get("Models.Package.Scanning"),
+                ModelPackageStage.Exporting => _localizer.Format("Models.Package.Exporting",
+                    value.Done, value.Total, value.Percent),
+                ModelPackageStage.Verifying => _localizer.Format("Models.Package.Verifying",
+                    value.Done, value.Total, value.Percent),
+                ModelPackageStage.Importing => _localizer.Format("Models.Package.Importing",
+                    value.Done, value.Total, value.Percent),
+                _ => _localizer.Get("Models.Package.Done")
+            };
+
+            _dispatcher.Post(() => PackageStatus = status);
+        });
+
+    private void HandlePackageResult(ModelPackageResult result, bool isImport)
+    {
+        if (!result.Success)
+        {
+            var key = result.Error switch
+            {
+                ModelPackageErrorCode.ModelNotInstalled => "Models.Package.ErrorNotInstalled",
+                ModelPackageErrorCode.PackageNotFound => "Models.Package.ErrorNotFound",
+                ModelPackageErrorCode.InvalidManifest => "Models.Package.ErrorManifest",
+                ModelPackageErrorCode.UnsupportedVersion => "Models.Package.ErrorVersion",
+                ModelPackageErrorCode.BatchNotSupported => "Models.Package.ErrorBatch",
+                ModelPackageErrorCode.UnknownModel => "Models.Package.ErrorUnknownModel",
+                ModelPackageErrorCode.IntegrityMismatch => "Models.Package.ErrorIntegrity",
+                ModelPackageErrorCode.UnsafePath => "Models.Package.ErrorPath",
+                _ => "Models.Package.ErrorIo"
+            };
+
+            var reason = _localizer.Get(key);
+            if (!string.IsNullOrWhiteSpace(result.Detail))
+            {
+                reason = $"{reason} ({result.Detail})";
+            }
+
+            Notify(_localizer.Format("Models.Package.Failed", reason), ToastLevel.Error);
+            return;
+        }
+
+        Notify(isImport
+            ? _localizer.Format("Models.Package.Imported", result.ModelName)
+            : _localizer.Format("Models.Package.Exported", result.ModelName, FormatSize(result.Bytes)));
+    }
+
     /// <summary>切换标签页：侧栏「模型管理」分组直接用这个方法跳转。</summary>
     public void SelectTab(string? key)
         => ActiveTab = key switch
@@ -196,7 +349,7 @@ public sealed partial class ModelsViewModel : ObservableObject
         ApiProviders.Insert(0, card);
         SelectedApiProvider = card;
         PersistProviders(_profiles.Active?.Id);
-        _notify(_localizer.Format("Models.Api.Added", card.Name));
+        Notify(_localizer.Format("Models.Api.Added", card.Name));
     }
 
     private string UniqueProviderName(string baseName)
@@ -230,14 +383,14 @@ public sealed partial class ModelsViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(card.Name) || string.IsNullOrWhiteSpace(card.ModelName))
         {
-            _notify(_localizer.Get("Models.Api.FieldRequired"));
+            Notify(_localizer.Get("Models.Api.FieldRequired"), ToastLevel.Warn);
             return false;
         }
 
         if (!Uri.TryCreate(card.Endpoint.Trim(), UriKind.Absolute, out var endpoint)
             || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps))
         {
-            _notify(_localizer.Get("Models.Api.InvalidEndpoint"));
+            Notify(_localizer.Get("Models.Api.InvalidEndpoint"), ToastLevel.Warn);
             return false;
         }
 
@@ -250,14 +403,14 @@ public sealed partial class ModelsViewModel : ObservableObject
             }
             catch (Exception ex)
             {
-                _notify(_localizer.Format("Models.Api.KeySaveFailed", ex.Message));
+                Notify(_localizer.Format("Models.Api.KeySaveFailed", ex.Message), ToastLevel.Error);
                 return false;
             }
         }
 
         PersistProviders(card.IsActive ? card.Id : _profiles.Active?.Id);
         card.RefreshKeyState(resetState: true);
-        _notify(_localizer.Format("Models.Api.Saved", card.Name));
+        Notify(_localizer.Format("Models.Api.Saved", card.Name));
         return true;
     }
 
@@ -266,7 +419,7 @@ public sealed partial class ModelsViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(card.ApiKeyDraft))
         {
-            _notify(_localizer.Get("Models.Api.KeyRequired"));
+            Notify(_localizer.Get("Models.Api.KeyRequired"), ToastLevel.Warn);
             return false;
         }
 
@@ -276,13 +429,13 @@ public sealed partial class ModelsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _notify(_localizer.Format("Models.Api.KeySaveFailed", ex.Message));
+            Notify(_localizer.Format("Models.Api.KeySaveFailed", ex.Message), ToastLevel.Error);
             return false;
         }
 
         card.ClearDraft();
         card.RefreshKeyState(resetState: true);
-        _notify(_localizer.Format("Models.Api.KeySaved", card.Name));
+        Notify(_localizer.Format("Models.Api.KeySaved", card.Name));
         return true;
     }
 
@@ -294,12 +447,12 @@ public sealed partial class ModelsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _notify(_localizer.Format("Models.Api.KeyDeleteFailed", ex.Message));
+            Notify(_localizer.Format("Models.Api.KeyDeleteFailed", ex.Message), ToastLevel.Error);
             return false;
         }
 
         card.RefreshKeyState(resetState: true);
-        _notify(_localizer.Format("Models.Api.KeyCleared", card.Name));
+        Notify(_localizer.Format("Models.Api.KeyCleared", card.Name));
         return true;
     }
 
@@ -317,12 +470,12 @@ public sealed partial class ModelsViewModel : ObservableObject
                 new LlmRequest("ping", "You are a connectivity check. Reply with OK only."),
                 card.Id).ConfigureAwait(true);
             card.State = ApiProviderState.Ready;
-            _notify(_localizer.Format("Models.Api.TestOk", card.Name));
+            Notify(_localizer.Format("Models.Api.TestOk", card.Name));
         }
         catch (Exception ex)
         {
             card.State = ApiProviderState.Failed;
-            _notify(_localizer.Format("Models.Api.TestFailed", card.Name, ex.Message));
+            Notify(_localizer.Format("Models.Api.TestFailed", card.Name, ex.Message), ToastLevel.Error);
         }
         finally
         {
@@ -333,14 +486,14 @@ public sealed partial class ModelsViewModel : ObservableObject
     internal void ActivateProvider(ApiProviderViewModel card)
     {
         PersistProviders(card.Id);
-        _notify(_localizer.Format("Models.Api.Activated", card.Name));
+        Notify(_localizer.Format("Models.Api.Activated", card.Name));
     }
 
     internal void DeleteProvider(ApiProviderViewModel card)
     {
         if (ApiProviders.Count <= 1)
         {
-            _notify(_localizer.Get("Models.Api.LastProvider"));
+            Notify(_localizer.Get("Models.Api.LastProvider"), ToastLevel.Warn);
             return;
         }
 
@@ -350,7 +503,7 @@ public sealed partial class ModelsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _notify(_localizer.Format("Models.Api.KeyDeleteFailed", ex.Message));
+            Notify(_localizer.Format("Models.Api.KeyDeleteFailed", ex.Message), ToastLevel.Error);
             return;
         }
 
@@ -363,7 +516,7 @@ public sealed partial class ModelsViewModel : ObservableObject
 
         var activeId = wasActive ? ApiProviders[0].Id : _profiles.Active?.Id;
         PersistProviders(activeId);
-        _notify(_localizer.Format("Models.Api.Deleted", card.Name));
+        Notify(_localizer.Format("Models.Api.Deleted", card.Name));
     }
 
     private void ReloadApiProviders()
@@ -480,9 +633,9 @@ public sealed partial class ModelsViewModel : ObservableObject
         _ => "Models.Kind.Asr"
     };
 
-    /// <summary>引擎分组只统计缺失的引擎（已安装的引擎不占一张卡片）。</summary>
+    /// <summary>引擎分组统计全部引擎；缺失与否由卡片上的状态点区分。</summary>
     public string EngineGroupHeader =>
-        _localizer.Format("Models.Local.Group.Engine", EngineCards.Count(card => card.IsMissing));
+        _localizer.Format("Models.Local.Group.Engine", EngineCards.Count);
 
     public string TranscriptionGroupHeader =>
         _localizer.Format("Models.Local.Group.Transcription", TranscriptionModels.Count);
@@ -578,6 +731,8 @@ public sealed partial class ModelsViewModel : ObservableObject
         OnPropertyChanged(nameof(LocalHint));
         OnPropertyChanged(nameof(ApiHint));
         OnPropertyChanged(nameof(AddText));
+        OnPropertyChanged(nameof(ImportText));
+        OnPropertyChanged(nameof(ImportHint));
         OnPropertyChanged(nameof(EngineGroupHeader));
         NotifyLocalGroups();
 
@@ -589,6 +744,11 @@ public sealed partial class ModelsViewModel : ObservableObject
         foreach (var model in LocalModels)
         {
             model.NotifyLanguageChanged();
+        }
+
+        foreach (var engine in EngineCards)
+        {
+            engine.NotifyLanguageChanged();
         }
 
         foreach (var provider in ApiProviders)
@@ -660,8 +820,11 @@ public sealed partial class LocalModelViewModel : ObservableObject
     private readonly IModelInstaller _installer;
     private readonly Localizer _localizer;
     private readonly IUiDispatcher _dispatcher;
-    private readonly Action<string> _notify;
+    private readonly Action<string, ToastLevel> _notify;
     private readonly Action _onChanged;
+    private readonly Func<LocalModelViewModel, Task> _exportModel;
+
+    private bool _packageBusy;
 
     private CancellationTokenSource? _downloadCts;
 
@@ -671,7 +834,8 @@ public sealed partial class LocalModelViewModel : ObservableObject
     private long _speedLastBytes;
 
     public LocalModelViewModel(ModelDescriptor descriptor, IModelInstaller installer, Localizer localizer,
-        IUiDispatcher dispatcher, Action<string> notify, Action onChanged)
+        IUiDispatcher dispatcher, Action<string, ToastLevel> notify, Action onChanged,
+        Func<LocalModelViewModel, Task> exportModel)
     {
         _descriptor = descriptor;
         _installer = installer;
@@ -679,12 +843,33 @@ public sealed partial class LocalModelViewModel : ObservableObject
         _dispatcher = dispatcher;
         _notify = notify;
         _onChanged = onChanged;
+        _exportModel = exportModel;
         _state = installer.IsInstalled(descriptor)
             ? LocalModelState.Installed
             : LocalModelState.NotInstalled;
     }
 
+    /// <summary>默认按成功提示；下载 / 删除失败时显式给 Error。</summary>
+    private void Notify(string message, ToastLevel level = ToastLevel.Success)
+        => _notify(message, level);
+
     public ModelDescriptor Descriptor => _descriptor;
+
+    public string ExportText => _localizer.Get("Models.Local.Export");
+
+    public string ExportHint => _localizer.Get("Models.Local.ExportHint");
+
+    /// <summary>只有已安装、且没有其它模型包任务在跑时才能导出。</summary>
+    public bool CanExport => IsInstalled && !_packageBusy;
+
+    internal void SetPackageBusy(bool busy)
+    {
+        _packageBusy = busy;
+        OnPropertyChanged(nameof(CanExport));
+    }
+
+    [RelayCommand]
+    private Task ExportAsync() => _exportModel(this);
 
     public string Name => _descriptor.Name;
 
@@ -766,6 +951,7 @@ public sealed partial class LocalModelViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsDownloading))]
     [NotifyPropertyChangedFor(nameof(IsNotInstalled))]
     [NotifyPropertyChangedFor(nameof(IsFailed))]
+    [NotifyPropertyChangedFor(nameof(CanExport))]
     private LocalModelState _state;
 
     [ObservableProperty]
@@ -824,7 +1010,7 @@ public sealed partial class LocalModelViewModel : ObservableObject
         _speedLastAt = TimeSpan.Zero;
         _speedWatch.Restart();
         State = LocalModelState.Downloading;
-        _notify(_localizer.Format("Models.Toast.DownloadStarted", Name));
+        Notify(_localizer.Format("Models.Toast.DownloadStarted", Name));
 
         var progress = new Progress<ModelInstallProgress>(value => _dispatcher.Post(() =>
         {
@@ -840,19 +1026,19 @@ public sealed partial class LocalModelViewModel : ObservableObject
             await _installer.InstallAsync(_descriptor, progress, _downloadCts.Token).ConfigureAwait(true);
             State = LocalModelState.Installed;
             Progress = 100;
-            _notify(_localizer.Format("Models.Toast.Downloaded", Name));
+            Notify(_localizer.Format("Models.Toast.Downloaded", Name));
         }
         catch (OperationCanceledException)
         {
             State = LocalModelState.NotInstalled;
             Progress = 0;
-            _notify(_localizer.Get("Models.Toast.Canceled"));
+            Notify(_localizer.Get("Models.Toast.Canceled"), ToastLevel.Warn);
         }
         catch (Exception ex)
         {
             State = LocalModelState.Failed;
             Progress = 0;
-            _notify(_localizer.Format("Models.Toast.DownloadFailed", Name, ex.Message));
+            Notify(_localizer.Format("Models.Toast.DownloadFailed", Name, ex.Message), ToastLevel.Error);
         }
         finally
         {
@@ -872,11 +1058,11 @@ public sealed partial class LocalModelViewModel : ObservableObject
             await _installer.DeleteAsync(_descriptor, CancellationToken.None).ConfigureAwait(true);
             State = LocalModelState.NotInstalled;
             Progress = 0;
-            _notify(_localizer.Format("Models.Toast.Deleted", Name));
+            Notify(_localizer.Format("Models.Toast.Deleted", Name));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            _notify(_localizer.Format("Models.Toast.DeleteFailed", Name, ex.Message));
+            Notify(_localizer.Format("Models.Toast.DeleteFailed", Name, ex.Message), ToastLevel.Error);
         }
         finally
         {
@@ -905,6 +1091,8 @@ public sealed partial class LocalModelViewModel : ObservableObject
         OnPropertyChanged(nameof(ProgressText));
         OnPropertyChanged(nameof(LanguagesText));
         OnPropertyChanged(nameof(Description));
+        OnPropertyChanged(nameof(ExportText));
+        OnPropertyChanged(nameof(ExportHint));
     }
 
     /// <summary>按 400 ms 采样窗口更新速度；解压阶段不采（字节数不再前进）。</summary>
