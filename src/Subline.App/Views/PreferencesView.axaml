@@ -1312,6 +1312,15 @@
                                             <TextBlock Text="{DynamicResource L.Pref.About.Link.Site}" />
                                         </StackPanel>
                                     </Button>
+                                    <Button Classes="btn sm ghost" Command="{Binding OpenGitHubCommand}"
+                                            IsVisible="{Binding CanOpenGitHub}"
+                                            AutomationProperties.Name="OpenGitHub">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource Icon.ArrowRight}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      Foreground="{DynamicResource DimBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Pref.About.Link.GitHub}" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button Classes="btn sm ghost" Command="{Binding OpenDocumentationCommand}"
                                             AutomationProperties.Name="OpenDocumentation">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1321,11 +1330,21 @@
                                         </StackPanel>
                                     </Button>
                                     <Button Classes="btn sm ghost" Command="{Binding OpenVideoTutorialCommand}"
+                                            IsVisible="{Binding CanOpenVideoTutorial}"
                                             AutomationProperties.Name="OpenVideoTutorial">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
                                             <PathIcon Data="{StaticResource Icon.Video}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                                       Foreground="{DynamicResource DimBrush}" />
                                             <TextBlock Text="{DynamicResource L.Pref.About.Link.Video}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="btn sm ghost" Command="{Binding OpenDevTutorialCommand}"
+                                            IsVisible="{Binding CanOpenDevTutorial}"
+                                            AutomationProperties.Name="OpenDevTutorial">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource Icon.ArrowRight}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      Foreground="{DynamicResource DimBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Pref.About.Link.DevTutorial}" />
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>

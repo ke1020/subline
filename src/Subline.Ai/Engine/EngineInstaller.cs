@@ -70,8 +70,11 @@ public sealed class EngineInstaller
     public async Task DownloadAsync(EngineAsset asset, string archivePath,
         IProgress<EngineInstallProgress>? progress, CancellationToken cancellationToken)
     {
-        var url = _manifest.ResolveUrl(asset)
-                  ?? throw new InvalidOperationException("未配置引擎下载源，无法自动安装");
+        var rawUrl = _manifest.ResolveUrl(asset)
+                     ?? throw new InvalidOperationException("未配置引擎下载源，无法自动安装");
+
+        // 国内版：引擎清单指向 GitHub releases，下载前统一套 gh-proxy 镜像前缀。
+        var url = GitHubMirror.Apply(rawUrl, _network);
 
         // 引擎包（几十 ~ 几百 MB）以前是单连接 80 KB 缓冲手写拷贝，跑不满带宽；
         // 现在与模型下载共用分片并行 + 断点续传配置，只是校验放在下载完成后做。

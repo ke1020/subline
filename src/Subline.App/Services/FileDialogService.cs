@@ -221,16 +221,15 @@ public sealed class FileDialogService : IDialogService
         return file.TryGetLocalPath();
     }
 
-    public async Task<string?> PickModelPackageAsync(string title, CancellationToken cancellationToken = default)
-        => await PickZipAsync(title, "Picker.ModelPackage", cancellationToken).ConfigureAwait(true);
+
+    public async Task<string?> PickPackageAsync(string title, CancellationToken cancellationToken = default)
+        => await PickZipAsync(title, "Picker.Package", cancellationToken).ConfigureAwait(true);
 
     public async Task<string?> SaveModelPackageAsync(string title, string suggestedFileName,
         CancellationToken cancellationToken = default)
         => await SaveZipAsync(title, suggestedFileName, "Picker.ModelPackage", cancellationToken)
             .ConfigureAwait(true);
 
-    public async Task<string?> PickEnginePackageAsync(string title, CancellationToken cancellationToken = default)
-        => await PickZipAsync(title, "Picker.EnginePackage", cancellationToken).ConfigureAwait(true);
 
     public async Task<string?> SaveEnginePackageAsync(string title, string suggestedFileName,
         CancellationToken cancellationToken = default)

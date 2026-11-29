@@ -7,6 +7,12 @@ public sealed class AppSettings
 {
     public string? Language { get; set; }
 
+    /// <summary>
+    /// 保存 <see cref="Language"/> 时的发行版本（cn / intl）。
+    /// 切换发行版本后按新版本默认语言启动，不沿用另一版本里选过的语言。
+    /// </summary>
+    public string? LanguageEdition { get; set; }
+
     public string? FfmpegPath { get; set; }
 
     public string? FfprobePath { get; set; }
@@ -63,33 +69,11 @@ public sealed class AppSettings
     /// <summary>检查器宽度（像素），同上。</summary>
     public double InspectorWidthPx { get; set; }
 
-    /// <summary>字幕编辑器的「字幕列表」列宽（像素）；0 表示默认 400（U16）。</summary>
-    public double SubtitleEditorCueWidthPx { get; set; }
-
-    /// <summary>字幕编辑器的时间轴高度（像素）；0 表示默认 118（U16）。</summary>
-    public double SubtitleEditorTimelineHeightPx { get; set; }
-
-    /// <summary>字幕编辑器的时间轴是否收起：收起后只留一次点击就能展开（U16）。</summary>
-    public bool SubtitleEditorTimelineCollapsed { get; set; }
-
-    /// <summary>时间轴拖拽是否吸附到相邻字幕边界；默认开启（U17）。</summary>
-    public bool SubtitleEditorSnapEnabled { get; set; } = true;
-
     /// <summary>
     /// 应用外观主题：<c>dark</c>（默认）/ <c>light</c>。
     /// 存字符串而不是枚举，免得为它给全局 JSON 选项加转换器。
     /// </summary>
     public string? Theme { get; set; }
-
-    /// <summary>字幕编辑器窗口尺寸（逻辑像素）；0 表示还没记录过，首次打开按默认尺寸居中。</summary>
-    public double SubtitleEditorWindowWidthPx { get; set; }
-
-    public double SubtitleEditorWindowHeightPx { get; set; }
-
-    /// <summary>字幕编辑器窗口左上角（屏幕物理像素）；null 表示还没记录过。</summary>
-    public int? SubtitleEditorWindowLeftPx { get; set; }
-
-    public int? SubtitleEditorWindowTopPx { get; set; }
 
     /// <summary>
     /// 调试模式：开启后把每个任务的执行细节（参数、ffmpeg 命令行与输出、识别分段、大模型请求与原始返回）

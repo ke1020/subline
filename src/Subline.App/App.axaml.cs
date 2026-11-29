@@ -50,7 +50,10 @@ public partial class App : Application
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
         services.AddSingleton<IDialogService, FileDialogService>();
         services.AddSingleton<IShellService, ShellService>();
-        services.AddSingleton<IAudioPlaybackFactory, AudioPlaybackFactory>();
+
+        // 发行版本配置（subline.cn.json / subline.intl.json）决定能否在线下载、镜像前缀与默认语言。
+        var edition = new EditionService();
+        services.AddSingleton<IEditionService>(edition);
 
         var settings = new JsonSettingsStore();
         services.AddSingleton<ISettingsStore>(settings);
@@ -67,6 +70,7 @@ public partial class App : Application
         {
             options.ProxyEnabled = settings.Current.ProxyEnabled;
             options.ProxyUrl = settings.Current.ProxyUrl;
+            options.GitHubMirrorPrefix = edition.GitHubMirrorPrefix;
 
         }, configureModels: options =>
         {
@@ -79,10 +83,11 @@ public partial class App : Application
         services.AddSingleton<IPromptLibraryStore, PromptLibraryStore>();
 
         services.AddSingleton<Localizer>();
-        services.AddSingleton<ISubtitleEditorService, SubtitleEditorService>();
+
         services.AddSingleton<IUpdateChecker, GiteeUpdateChecker>();
         services.AddSingleton<IModelPackageService, ModelPackageService>();
         services.AddSingleton<IEnginePackageService, EnginePackageService>();
+        services.AddSingleton<IPackageImportService, PackageImportService>();
         // 导入服务带可选目录参数（单测注入临时目录），这里显式走默认托管目录。
         services.AddSingleton<IFfmpegImportService>(_ => new FfmpegImportService());
         services.AddSingleton<MainViewModel>();

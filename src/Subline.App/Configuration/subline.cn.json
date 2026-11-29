@@ -1,0 +1,16 @@
+{
+  "edition": "cn",
+  "defaultLanguage": "zh-Hans",
+  "allowDownloads": false,
+  "githubMirrorEnabled": true,
+  "githubMirrorPrefix": "https://gh-proxy.org/",
+  "links": {
+    "website": "https://www.xkapps.cn/",
+    "github": "https://github.com/ke1020/Subline",
+    "models": "https://apps.koudingke.cn/apps/subline/download",
+    "docs": "https://apps.koudingke.cn/apps/subline/docs/usage",
+    "videoTutorial": "",
+    "devTutorial": "",
+    "updateApi": "https://apps.koudingke.cn/apps/subline/update.json"
+  }
+}

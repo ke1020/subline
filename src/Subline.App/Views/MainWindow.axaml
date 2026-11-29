@@ -563,7 +563,7 @@
                                              SelectedItem="{Binding SelectedFile, Mode=TwoWay}">
                                         <ListBox.ItemTemplate>
                                             <DataTemplate x:DataType="vm:BatchFileItemViewModel">
-                                                <Grid ColumnDefinitions="16,26,*,Auto,104,28,32" ColumnSpacing="10">
+                                                <Grid ColumnDefinitions="16,26,*,Auto,104,32" ColumnSpacing="10">
                                                     <CheckBox Grid.Column="0" Classes="row-check"
                                                               IsChecked="{Binding IsChecked, Mode=TwoWay}" />
                                                     <Border Grid.Column="1" Width="26" Height="26" CornerRadius="7"
@@ -621,15 +621,7 @@
                                                     </StackPanel>
 
                                                     <Button Grid.Column="5" Classes="mini-btn"
-                                                            Command="{Binding EditSubtitleCommand}"
-                                                            IsVisible="{Binding CanEditSubtitle}"
-                                                            ToolTip.Tip="{DynamicResource L.Toolbar.EditSubtitle}"
-                                                            AutomationProperties.Name="EditSubtitle">
-                                                        <PathIcon Data="{StaticResource Icon.SlideTextEdit}"
-                                                                  Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
-                                                    </Button>
 
-                                                    <Button Grid.Column="6" Classes="mini-btn"
                                                             Command="{Binding EnqueueCommand}"
                                                             ToolTip.Tip="{DynamicResource L.Toolbar.Enqueue}">
                                                         <PathIcon Data="{StaticResource Icon.AddCircle}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />

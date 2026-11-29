@@ -20,7 +20,7 @@ public static class MediaServiceCollectionExtensions
         services.AddSingleton<IMediaProbe, FFprobeService>();
         services.AddSingleton<IMediaJobPlanner, MediaJobPlanner>();
         services.AddSingleton<IMergePlanner, MergeJobPlanner>();
-        services.AddSingleton<IAudioTrackExtractor, FfmpegAudioTrackExtractor>();
+
         services.AddSingleton<IMediaProcessor, MediaProcessor>();
         return services;
     }

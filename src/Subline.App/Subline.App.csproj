@@ -12,14 +12,31 @@
     <RootNamespace>Subline</RootNamespace>
     <!-- 首选项「关于」页展示的版本号；改版本只改这里 -->
     <Version>1.0.0</Version>
+    <!-- 发行版本：cn = 国内版（禁止在线下载模型 / 引擎），intl = 国际版（默认）。
+         切换：dotnet build/publish -p:SublineEdition=cn -->
+    <SublineEdition Condition="'$(SublineEdition)' == ''">intl</SublineEdition>
   </PropertyGroup>
 
   <ItemGroup>
 
     <AvaloniaResource Include="Assets\**" />
     <AvaloniaResource Include="Localization\Strings.*.json" />
+    <!-- 版本配置随包只带一份：国内版 subline.cn.json / 国际版 subline.intl.json -->
+    <None Include="Configuration\subline.$(SublineEdition).json"
+          Link="subline.$(SublineEdition).json"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
     <None Include="..\..\.res\prompts.default.json" Link="prompts.default.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- 切换 SublineEdition 后清掉输出目录里另一版本的配置，避免残留文件让 EditionService 误判。 -->
+  <Target Name="RemoveStaleEditionConfig" AfterTargets="Build">
+    <ItemGroup>
+      <StaleEditionConfig Include="$(OutDir)subline.cn.json" Condition="'$(SublineEdition)' != 'cn'" />
+      <StaleEditionConfig Include="$(OutDir)subline.intl.json" Condition="'$(SublineEdition)' != 'intl'" />
+    </ItemGroup>
+    <Delete Files="@(StaleEditionConfig)" />
+  </Target>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.1.4" />
@@ -32,7 +49,7 @@
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
-    <PackageReference Include="NAudio" Version="2.2.1" />
+
   </ItemGroup>
 
   <ItemGroup>

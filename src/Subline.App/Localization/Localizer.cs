@@ -15,6 +15,7 @@ public sealed class Localizer
     private readonly Dictionary<string, Dictionary<string, string>> _catalogs = new(StringComparer.Ordinal);
     private readonly List<string> _appliedKeys = new();
     private readonly ISettingsStore _settings;
+    private readonly IEditionService? _edition;
 
     private IResourceDictionary? _resources;
     private Dictionary<string, string> _current = new(StringComparer.Ordinal);
@@ -27,9 +28,10 @@ public sealed class Localizer
     /// </summary>
     private ResourceDictionary? _languageDictionary;
 
-    public Localizer(ISettingsStore settings)
+    public Localizer(ISettingsStore settings, IEditionService? edition = null)
     {
         _settings = settings;
+        _edition = edition;
     }
 
     public AppLanguage Current { get; private set; } = AppLanguage.ZhHans;
@@ -85,8 +87,13 @@ public sealed class Localizer
         _resources = resources;
         LoadCatalogs();
 
-        var language = AppLanguageExtensions.FromCulture(CultureInfo.CurrentUICulture.Name);
-        if (_settings.Current.Language is { Length: > 0 } stored)
+        // 版本默认语言（国内版中文 / 国际版英文）优先于系统区域设置；
+        // 只有「同一发行版本内保存过」的语言才覆盖它 —— 旧配置没有 LanguageEdition，
+        // 或语言是在另一版本里选的，都按当前版本默认语言启动。
+        var language = _edition?.DefaultLanguage
+            ?? AppLanguageExtensions.FromCulture(CultureInfo.CurrentUICulture.Name);
+        if (_settings.Current.Language is { Length: > 0 } stored
+            && (_edition is null || _edition.ShouldUseStoredLanguage(_settings.Current.LanguageEdition)))
         {
             language = AppLanguageExtensions.FromCulture(stored);
         }
@@ -111,6 +118,7 @@ public sealed class Localizer
         if (persist)
         {
             _settings.Current.Language = language.ToCultureName();
+            _settings.Current.LanguageEdition = _edition?.Profile.Edition;
             _settings.Save();
         }
 

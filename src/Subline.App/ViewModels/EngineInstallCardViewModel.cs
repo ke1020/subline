@@ -24,7 +24,10 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
     private readonly IEnginePackageService _packages;
     private readonly IUiDispatcher _dispatcher;
     private readonly Action<string, ToastLevel> _notify;
-    private readonly Action _refreshAll;
+
+
+    /// <summary>国际版为 true；国内版只允许从离线包导入，不发起在线安装。</summary>
+    private readonly bool _allowDownload;
 
     private EngineAsset? _candidate;
     private EngineRuntime? _runtime;
@@ -32,7 +35,8 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
 
     public EngineInstallCardViewModel(EngineSpec spec, EngineCatalog engines, Localizer localizer,
         IShellService shell, IDialogService dialogs, IEnginePackageService packages,
-        IUiDispatcher dispatcher, Action<string, ToastLevel> notify, Action refreshAll)
+        IUiDispatcher dispatcher, Action<string, ToastLevel> notify,
+        bool allowDownload = true)
     {
         _spec = spec;
         _engines = engines;
@@ -42,7 +46,7 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
         _packages = packages;
         _dispatcher = dispatcher;
         _notify = notify;
-        _refreshAll = refreshAll;
+        _allowDownload = allowDownload;
     }
 
     /// <summary>默认按成功提示；失败由调用方显式给级别。</summary>
@@ -76,13 +80,16 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
 
     public IBrush StatusBrush => IsMissing ? WarnBrush : OkBrush;
 
-    public bool ShowProgress => IsBusy;
+    /// <summary>卡片右上角的安装状态标签：已安装用绿色胶囊，缺失用琥珀色。</summary>
+    public string StatusText => IsInstalled
+        ? _localizer.Get("Models.State.Installed")
+        : _localizer.Get("Models.State.NotInstalled");
 
-    public bool CanImportPackage => !IsBusy;
+    public bool ShowProgress => IsBusy;
 
     public bool CanExportPackage => IsReady && IsInstalled && !IsBusy;
 
-    public bool CanDownload => !IsBusy && IsMissing && _candidate is not null
+    public bool CanDownload => _allowDownload && !IsBusy && IsMissing && _candidate is not null
         && _engines.Manifest(_spec).CanDownload;
 
     /// <summary>没有下载源（清单缺失或本平台无构建）时改为「打开目录 + 重新检测」。</summary>
@@ -145,6 +152,13 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
             return;
         }
 
+        // 国内版不提供在线安装：缺失时只能走顶部「导入模型与引擎」。
+        if (!_allowDownload)
+        {
+            InfoText = _localizer.Get("Models.Engine.NoOnlineDownload");
+            return;
+        }
+
         InfoText = _candidate is not null
             ? _localizer.Format("Models.Engine.Downloadable", _candidate.Variant,
                 ModelsViewModel.FormatSize(_candidate.SizeBytes))
@@ -156,6 +170,7 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
     public void NotifyLanguageChanged()
     {
         OnPropertyChanged(nameof(PurposeText));
+        OnPropertyChanged(nameof(StatusText));
         UpdateInfoText();
     }
 
@@ -172,6 +187,13 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
     {
         if (IsBusy || _candidate is null)
         {
+            return;
+        }
+
+        // 国内版禁止在线安装；缺失时引导到顶部「导入模型与引擎」。
+        if (!_allowDownload)
+        {
+            Notify(_localizer.Get("Models.Download.Disabled"), ToastLevel.Warn);
             return;
         }
 
@@ -254,55 +276,6 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
             IsMissing ? ToastLevel.Warn : ToastLevel.Success);
     }
 
-    /// <summary>从本机引擎包还原一个引擎：包里带引擎 id / 平台 / 变体，导入后全量重扫卡片。</summary>
-    [RelayCommand]
-    private async Task ImportPackageAsync(CancellationToken cancellationToken)
-    {
-        if (IsBusy)
-        {
-            return;
-        }
-
-        var path = await _dialogs
-            .PickEnginePackageAsync(_localizer.Get("Models.Engine.Package.ImportTitle"), cancellationToken)
-            .ConfigureAwait(true);
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return;
-        }
-
-        IsBusy = true;
-        Progress = 0;
-        NotifyButtons();
-
-        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        _cts = linked;
-        try
-        {
-            var result = await _packages.ImportAsync(path, PackageProgress(), linked.Token)
-                .ConfigureAwait(true);
-            HandlePackageResult(result, isImport: true);
-            if (result.Success)
-            {
-                // 包里可能是别的引擎，导入成功后不能只刷新当前这张卡片。
-                _refreshAll();
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            InfoText = _localizer.Format("Models.Engine.InstallFailed", ex.Message);
-            Notify(_localizer.Format("Models.Engine.Package.Failed", ex.Message), ToastLevel.Error);
-        }
-        finally
-        {
-            _cts = null;
-            IsBusy = false;
-            await RefreshAsync(CancellationToken.None).ConfigureAwait(true);
-        }
-    }
 
     /// <summary>把当前定位到的引擎目录打包成 zip，供离线转移到另一台机器。</summary>
     [RelayCommand]
@@ -415,7 +388,7 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowProgress));
         OnPropertyChanged(nameof(CanDownload));
         OnPropertyChanged(nameof(ShowManual));
-        OnPropertyChanged(nameof(CanImportPackage));
+
         OnPropertyChanged(nameof(CanExportPackage));
         OnPropertyChanged(nameof(InstallDirectory));
         OnPropertyChanged(nameof(IsInstalled));

@@ -36,12 +36,13 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IUiDispatcher _dispatcher;
     private readonly IDialogService _dialogs;
     private readonly IShellService _shell;
-    private readonly ISubtitleEditorService _subtitleEditor;
+
     private readonly IMergePlanner _mergePlanner;
     private readonly IMediaProbe _probe;
     private readonly IMediaJobPlanner _jobPlanner;
     private readonly IMediaProcessor _mediaProcessor;
     private readonly Localizer _localizer;
+    private readonly IEditionService _edition;
     private readonly FfmpegOptions _ffmpegOptions;
     private readonly IFFmpegLocator _ffmpegLocator;
     private readonly IFfmpegImportService _ffmpegImporter;
@@ -310,20 +311,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
         ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
         IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
-        ISubtitleEditorService subtitleEditor, IMergePlanner mergePlanner,
+        IMergePlanner mergePlanner,
         IUpdateChecker updateChecker, IVideoEncoderProbe encoderProbe,
         IModelPackageService modelPackages, IEnginePackageService enginePackages,
+        IPackageImportService packageImports, IEditionService edition,
         IFfmpegImportService ffmpegImporter)
     {
         _dispatcher = dispatcher;
         _dialogs = dialogs;
         _shell = shell;
-        _subtitleEditor = subtitleEditor;
+
         _mergePlanner = mergePlanner;
         _probe = probe;
         _jobPlanner = jobPlanner;
         _mediaProcessor = mediaProcessor;
         _localizer = localizer;
+        _edition = edition;
         _ffmpegOptions = ffmpegOptions;
         _ffmpegLocator = ffmpegLocator;
         _ffmpegImporter = ffmpegImporter;
@@ -401,7 +404,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
             _llmProfiles, _secrets, _llmClient, _llmOptions,
-            _engines, _shell, _dialogs, modelPackages, enginePackages,
+            _engines, _shell, _dialogs, modelPackages, enginePackages, packageImports, edition,
             (message, level) => ShowToast(message, level));
 
         // 模型页的两个侧栏入口要跟随标签页高亮。
@@ -1130,21 +1133,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             : Localize("Toast.AlreadyQueued"));
     }
 
-    /// <summary>
-    /// 打开该文件对应字幕的编辑器：优先精确同名文件，其次找同前缀的产物
-    /// （如 <c>xxx.translated.srt</c> / <c>xxx.dub.srt</c>），取最近修改的一个。
-    /// </summary>
-    public void EditSubtitle(BatchFileItemViewModel file)
-    {
-        var subtitlePath = ResolveSubtitleForEdit(file);
-        if (subtitlePath is null)
-        {
-            ShowToast(Localize("Toast.NoSubtitleForEdit"), ToastLevel.Warn);
-            return;
-        }
-
-        _subtitleEditor.Open(subtitlePath, ResolveMediaForEdit(file));
-    }
 
     /// <summary>切到「音视频合并」页面新建任务。</summary>
     [RelayCommand]
@@ -1218,62 +1206,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ShowToast(Localize("Toast.MergeEnqueued", normalized.SourceStem));
     }
 
-    /// <summary>取用于播放对轴的媒体文件：源文件本身是音视频时才返回。</summary>
-    private static string? ResolveMediaForEdit(BatchFileItemViewModel file)
-    {
-        var path = file.SourcePath;
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
-        {
-            return null;
-        }
-
-        return BatchFileTypes.FromPath(path) is BatchFileType.Video or BatchFileType.Audio ? path : null;
-    }
-
-    private string? ResolveSubtitleForEdit(BatchFileItemViewModel file)
-    {
-        // 本身是字幕文件时直接编辑源文件。
-        if (SubtitleDocumentReader.Supports(file.SourcePath))
-        {
-            return file.SourcePath;
-        }
-
-        var root = OutputDirectoryEffectiveText;
-        if (string.IsNullOrWhiteSpace(root) || !Directory.Exists(root))
-        {
-            return null;
-        }
-
-        var source = string.IsNullOrWhiteSpace(file.SourcePath) ? file.Name : file.SourcePath;
-        var stem = Path.GetFileNameWithoutExtension(source);
-        if (string.IsNullOrWhiteSpace(stem))
-        {
-            return null;
-        }
-
-        string[] extensions = [".srt", ".ass", ".ssa", ".vtt"];
-        foreach (var extension in extensions)
-        {
-            var exact = Path.Combine(root, stem + extension);
-            if (File.Exists(exact))
-            {
-                return exact;
-            }
-        }
-
-        try
-        {
-            return Directory.EnumerateFiles(root, stem + "*", SearchOption.TopDirectoryOnly)
-                .Where(path => extensions.Any(extension =>
-                    string.Equals(extension, Path.GetExtension(path), StringComparison.OrdinalIgnoreCase)))
-                .OrderByDescending(File.GetLastWriteTimeUtc)
-                .FirstOrDefault();
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return null;
-        }
-    }
 
     public IReadOnlyList<string> GetSectionOrder(BatchFileType type)
         => _sectionOrder.TryGetValue(type, out var order)
@@ -2322,19 +2254,42 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    private void OpenOfficialSite() => OpenExternalLink(AboutLinks.Site);
+    private void OpenOfficialSite() => OpenExternalLink(_edition.Links.Website ?? string.Empty);
 
     [RelayCommand]
-    private void OpenDocumentation() => OpenExternalLink(AboutLinks.Docs);
+    private void OpenDocumentation() => OpenExternalLink(_edition.Links.Docs ?? string.Empty);
 
     [RelayCommand]
-    private void OpenVideoTutorial() => OpenExternalLink(AboutLinks.Video);
+    private void OpenVideoTutorial() => OpenExternalLink(_edition.Links.VideoTutorial ?? string.Empty);
+
+    /// <summary>links.videoTutorial / devTutorial 配好后才显示对应入口。</summary>
+    public bool CanOpenVideoTutorial => !string.IsNullOrWhiteSpace(_edition.Links.VideoTutorial);
 
     [RelayCommand]
-    private void OpenLatestRelease() => OpenExternalLink(_latestVersionPageUrl ?? AboutLinks.Releases);
+    private void OpenDevTutorial() => OpenExternalLink(_edition.Links.DevTutorial ?? string.Empty);
+
+    public bool CanOpenDevTutorial => !string.IsNullOrWhiteSpace(_edition.Links.DevTutorial);
+
+    /// <summary>links.github 配好后才显示 GitHub 入口，避免出现打不开的空链接。</summary>
+    public bool CanOpenGitHub => !string.IsNullOrWhiteSpace(_edition.Links.GitHub);
+
+    [RelayCommand]
+    private void OpenGitHub() => OpenExternalLink(_edition.Links.GitHub ?? string.Empty);
+
+    [RelayCommand]
+    private void OpenLatestRelease()
+        => OpenExternalLink(_latestVersionPageUrl
+                            ?? _edition.Links.Updates
+                            ?? _edition.Links.Website
+                            ?? string.Empty);
 
     private void OpenExternalLink(string url)
     {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return;
+        }
+
         if (!_shell.OpenUrl(url))
         {
             ShowToast(Localize("Toast.OpenLinkFailed", url), ToastLevel.Error);
@@ -6590,6 +6545,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var target = _settings.Current;
 
         target.Language = source.Language;
+        target.LanguageEdition = source.LanguageEdition;
         target.FfmpegPath = source.FfmpegPath;
         target.FfprobePath = source.FfprobePath;
         target.ModelsRoot = source.ModelsRoot;
@@ -6606,14 +6562,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         target.TrayHintShown = source.TrayHintShown;
         target.SidebarWidthPx = source.SidebarWidthPx;
         target.InspectorWidthPx = source.InspectorWidthPx;
-        target.SubtitleEditorCueWidthPx = source.SubtitleEditorCueWidthPx;
-        target.SubtitleEditorTimelineHeightPx = source.SubtitleEditorTimelineHeightPx;
-        target.SubtitleEditorTimelineCollapsed = source.SubtitleEditorTimelineCollapsed;
-        target.SubtitleEditorSnapEnabled = source.SubtitleEditorSnapEnabled;
-        target.SubtitleEditorWindowWidthPx = source.SubtitleEditorWindowWidthPx;
-        target.SubtitleEditorWindowHeightPx = source.SubtitleEditorWindowHeightPx;
-        target.SubtitleEditorWindowLeftPx = source.SubtitleEditorWindowLeftPx;
-        target.SubtitleEditorWindowTopPx = source.SubtitleEditorWindowTopPx;
+
         target.DebugMode = source.DebugMode;
         target.ProxyEnabled = source.ProxyEnabled;
         target.ProxyUrl = source.ProxyUrl;

@@ -1,0 +1,15 @@
+{
+  "edition": "intl",
+  "defaultLanguage": "en",
+  "allowDownloads": true,
+  "githubMirrorEnabled": false,
+  "links": {
+    "website": "https://www.xkapp.dev/",
+    "github": "https://github.com/ke1020/Subline",
+    "models": "https://apps.koudingke.cn/apps/subline/download",
+    "docs": "https://apps.koudingke.cn/apps/subline/docs/usage",
+    "videoTutorial": "",
+    "devTutorial": "",
+    "updateApi": "https://apps.koudingke.cn/apps/subline/update.json"
+  }
+}

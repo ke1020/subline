@@ -114,12 +114,6 @@
                     <SolidColorBrush x:Key="DropRingInnerFillBrush" Color="#125B8CFF" />
                     <SolidColorBrush x:Key="DropIconTileBorderBrush" Color="#7A5B8CFF" />
 
-                    <!-- 字幕编辑器专用：预览舞台始终偏暗（上面压着视频画面与白色字幕），
-                         时间轴轨道 / 滚动条要能在浅色主题下换成浅灰。 -->
-                    <SolidColorBrush x:Key="EditorStageBrush" Color="#0B0E13" />
-                    <SolidColorBrush x:Key="EditorTrackBrush" Color="#1E232C" />
-                    <SolidColorBrush x:Key="EditorScrollTrackBrush" Color="#1A1F27" />
-                    <SolidColorBrush x:Key="EditorScrollThumbBrush" Color="#3A4353" />
                 </ResourceDictionary>
 
                 <ResourceDictionary x:Key="Light">
@@ -195,11 +189,6 @@
                     <SolidColorBrush x:Key="DropRingInnerFillBrush" Color="#123D6FE0" />
                     <SolidColorBrush x:Key="DropIconTileBorderBrush" Color="#663D6FE0" />
 
-                    <!-- 舞台保持偏暗：上面是视频画面 + 白色字幕，浅色底会吃掉字幕对比 -->
-                    <SolidColorBrush x:Key="EditorStageBrush" Color="#1B1F27" />
-                    <SolidColorBrush x:Key="EditorTrackBrush" Color="#E4E8EE" />
-                    <SolidColorBrush x:Key="EditorScrollTrackBrush" Color="#EDEFF3" />
-                    <SolidColorBrush x:Key="EditorScrollThumbBrush" Color="#C2C8D3" />
                 </ResourceDictionary>
             </ResourceDictionary.ThemeDictionaries>
 
@@ -711,9 +700,13 @@
             <Setter Property="Padding" Value="13" />
         </Style>
 
-        <!-- 引擎卡片只在缺失时描琥珀边；已安装沿用中性卡片样式 -->
+        <!-- 引擎卡片：缺失描琥珀边，已安装描绿边，扫一眼即可区分 -->
         <Style Selector="Border.engine.missing">
             <Setter Property="BorderBrush" Value="{DynamicResource AmberBorderBrush}" />
+        </Style>
+
+        <Style Selector="Border.engine.installed">
+            <Setter Property="BorderBrush" Value="{DynamicResource GreenBorderBrush}" />
         </Style>
 
         <Style Selector="TextBlock.card-title">
@@ -1199,7 +1192,7 @@
             <Setter Property="Margin" Value="0,3,0,0" />
         </Style>
 
-        <!-- 通用字段标签（字幕编辑器等非首选项窗口复用） -->
+        <!-- 通用字段标签（非首选项窗口复用） -->
         <Style Selector="TextBlock.field-label">
             <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
             <Setter Property="Foreground" Value="{DynamicResource DimBrush}" />
@@ -1239,6 +1232,36 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="10" />
             <Setter Property="Padding" Value="12" />
+        </Style>
+
+        <!-- 已安装模型：绿色描边，与「未安装」的灰边拉开差距（排序上已安装也排前面） -->
+        <Style Selector="Border.model-card.installed">
+            <Setter Property="BorderBrush" Value="{DynamicResource GreenBorderBrush}" />
+        </Style>
+
+        <!-- 安装状态胶囊：默认灰底灰字，已安装转绿，替代原来只靠一个小圆点提示 -->
+        <Style Selector="Border.state-badge">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="9" />
+            <Setter Property="Padding" Value="7,1" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Border.state-badge TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource Dim2Brush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Border.state-badge.installed">
+            <Setter Property="Background" Value="{DynamicResource GreenSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource GreenBorderBrush}" />
+        </Style>
+
+        <Style Selector="Border.state-badge.installed TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource GreenBrush}" />
+            <Setter Property="FontWeight" Value="Medium" />
         </Style>
 
         <Style Selector="Border.model-chip">
@@ -1300,6 +1323,34 @@
 
         <Style Selector="Button.filter-chip.active TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+        </Style>
+
+        <!-- 本地模型左侧分类卡片：参考 EngineCenterPage 的左列表，选中项用 accent 描边 + 软底 -->
+        <Style Selector="Button.local-category">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="12,10" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+
+        <Style Selector="Button.local-category /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel2Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextBrush}" />
+        </Style>
+
+        <Style Selector="Button.local-category:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+        </Style>
+
+        <Style Selector="Button.local-category.active /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource AccentTextBrush}" />
         </Style>
 
         <Style Selector="ProgressBar.model-progress">

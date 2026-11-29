@@ -349,9 +349,14 @@ public sealed class ModelInstaller : IModelInstaller
     {
         var errors = new List<string>();
 
+        // 国内版：GitHub 直链先套镜像前缀，再参与延迟探测与下载；HuggingFace 地址不受影响。
+        var mirroredUrls = urls
+            .Select(url => GitHubMirror.Apply(url, _network))
+            .ToList();
+
         // 先探一次各源的头，按实际延迟排序：国内直连 HuggingFace 常常先卡几秒超时才落到镜像。
         var ordered = await MirrorSelector
-            .OrderAsync(urls, _network, cancellationToken)
+            .OrderAsync(mirroredUrls, _network, cancellationToken)
             .ConfigureAwait(false);
 
         foreach (var url in ordered)

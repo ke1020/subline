@@ -68,8 +68,6 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
     public bool HasOverrides => Overrides.Count > 0;
     public string OverrideBadge => _owner.Localize("Override.Badge", Overrides.Count);
 
-    /// <summary>只有字幕文件在列表里提供「编辑字幕」入口，音视频行不显示该按钮。</summary>
-    public bool CanEditSubtitle => Type == BatchFileType.Subtitle;
 
     public string StatusLabel => Status switch
     {
@@ -94,9 +92,6 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
     [RelayCommand]
     private void Enqueue() => _owner.EnqueueSingle(this);
 
-    /// <summary>在独立窗口里编辑该文件的字幕产物。</summary>
-    [RelayCommand]
-    private void EditSubtitle() => _owner.EditSubtitle(this);
 
     partial void OnIsCheckedChanged(bool value) => _owner.OnFileCheckChanged();
 

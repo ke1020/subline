@@ -21,15 +21,12 @@ public interface IDialogService
     /// <summary>选择单个字幕文件（srt/ass/ssa/vtt）。用户取消时返回 <c>null</c>。</summary>
     Task<string?> PickSubtitleAsync(string title, CancellationToken cancellationToken = default);
 
-    /// <summary>选择本地模型包（zip）。用户取消时返回 <c>null</c>。</summary>
-    Task<string?> PickModelPackageAsync(string title, CancellationToken cancellationToken = default);
+    /// <summary>选择模型或引擎离线包（zip），类别由包内清单自动识别。</summary>
+    Task<string?> PickPackageAsync(string title, CancellationToken cancellationToken = default);
 
     /// <summary>选择本地模型包的保存位置（zip）。用户取消时返回 <c>null</c>。</summary>
     Task<string?> SaveModelPackageAsync(string title, string suggestedFileName,
         CancellationToken cancellationToken = default);
-
-    /// <summary>选择本地引擎包（zip）。用户取消时返回 <c>null</c>。</summary>
-    Task<string?> PickEnginePackageAsync(string title, CancellationToken cancellationToken = default);
 
     /// <summary>选择本地引擎包的保存位置（zip）。用户取消时返回 <c>null</c>。</summary>
     Task<string?> SaveEnginePackageAsync(string title, string suggestedFileName,

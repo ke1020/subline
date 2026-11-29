@@ -50,14 +50,20 @@ public sealed class GiteeUpdateChecker : IUpdateChecker
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
 
     private readonly NetworkOptions _network;
+    private readonly IEditionService _edition;
 
-    public GiteeUpdateChecker(NetworkOptions network) => _network = network;
+    public GiteeUpdateChecker(NetworkOptions network, IEditionService edition)
+    {
+        _network = network;
+        _edition = edition;
+    }
 
     public async Task<UpdateInfo?> CheckLatestAsync(CancellationToken cancellationToken)
     {
         using var handler = ProxyFactory.CreateHandler(_network);
         using var client = new HttpClient(handler) { Timeout = Timeout };
-        using var request = new HttpRequestMessage(HttpMethod.Get, AboutLinks.LatestReleaseApi);
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            _edition.Links.UpdateApi ?? AboutLinks.LatestReleaseApi);
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.UserAgent.ParseAdd(UserAgent);
 
@@ -76,7 +82,9 @@ public sealed class GiteeUpdateChecker : IUpdateChecker
         }
 
         var page = root.TryGetProperty("html_url", out var urlElement) ? urlElement.GetString() : null;
-        var pageUrl = string.IsNullOrWhiteSpace(page) ? AboutLinks.ReleaseTag(tag) : page;
+        var pageUrl = string.IsNullOrWhiteSpace(page)
+            ? (_edition.Links.Updates ?? _edition.Links.Website ?? AboutLinks.ReleaseTag(tag))
+            : page;
 
         // 同一个 release 会同时挂 Windows / macOS / Linux 包，不能直接取第一个。
         var (os, architecture) = ReleaseAssetPicker.CurrentPlatform();

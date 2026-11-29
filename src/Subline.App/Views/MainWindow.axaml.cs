@@ -13,6 +13,7 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Subline.Controls;
+using Subline.Services;
 using Subline.ViewModels;
 
 namespace Subline.Views;
@@ -236,9 +237,17 @@ public partial class MainWindow : Window
     {
         _hideDragOverlayTimer.Stop();
 
-        if (DataContext is MainViewModel vm && vm.IsDragOver)
+        if (DataContext is MainViewModel vm)
         {
-            vm.IsDragOver = false;
+            if (vm.IsDragOver)
+            {
+                vm.IsDragOver = false;
+            }
+
+            if (vm.Models.IsPackageDragOver)
+            {
+                vm.Models.IsPackageDragOver = false;
+            }
         }
     }
 
@@ -609,9 +618,24 @@ public partial class MainWindow : Window
 
         _hideDragOverlayTimer.Stop();
 
-        if (DataContext is MainViewModel vm && vm.IsDragOver != accepted)
+        if (DataContext is not MainViewModel vm)
         {
-            vm.IsDragOver = accepted;
+            return;
+        }
+
+        // 模型页拖入 .zip：按离线包导入处理，不显示「添加媒体」的全窗口遮罩。
+        var paths = GetDroppedPaths(e);
+        var packageDrop = accepted && vm.IsModelsPage && vm.Models.IsLocalTabActive
+                          && paths.Count > 0 && paths.All(IsPackageFile);
+
+        if (vm.Models.IsPackageDragOver != packageDrop)
+        {
+            vm.Models.IsPackageDragOver = packageDrop;
+        }
+
+        if (vm.IsDragOver != (accepted && !packageDrop))
+        {
+            vm.IsDragOver = accepted && !packageDrop;
         }
     }
 
@@ -635,21 +659,29 @@ public partial class MainWindow : Window
         }
 
         vm.IsDragOver = false;
+        vm.Models.IsPackageDragOver = false;
 
-        var items = e.DataTransfer is { } dataTransfer ? dataTransfer.TryGetFiles() : null;
-        if (items is null)
+        var paths = GetDroppedPaths(e);
+        if (paths.Count == 0)
         {
             return;
         }
 
-        var paths = items
-            .Select(item => item.TryGetLocalPath())
-            .Where(path => !string.IsNullOrEmpty(path))
-            .Select(path => path!)
-            .ToList();
-
-        if (paths.Count == 0)
+        // 模型页拖入的 .zip 是离线包，交给模型页自动识别模型 / 引擎。
+        if (vm.IsModelsPage && vm.Models.IsLocalTabActive && paths.All(IsPackageFile))
         {
+            try
+            {
+                await vm.Models.ImportPackagesAsync(paths);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"离线包导入失败: {ex}");
+            }
+
             return;
         }
 
@@ -665,6 +697,23 @@ public partial class MainWindow : Window
             Debug.WriteLine($"拖放导入失败: {ex}");
         }
     }
+
+    private static List<string> GetDroppedPaths(DragEventArgs e)
+    {
+        if (e.DataTransfer is not { } dataTransfer)
+        {
+            return new List<string>();
+        }
+
+        return dataTransfer.TryGetFiles()
+            ?.Select(item => item.TryGetLocalPath())
+            .Where(path => !string.IsNullOrEmpty(path))
+            .Select(path => path!)
+            .ToList() ?? new List<string>();
+    }
+
+    private static bool IsPackageFile(string path)
+        => path.EndsWith(PackageImportService.PackageExtension, StringComparison.OrdinalIgnoreCase);
 
     private void ToggleMaximize()
     {

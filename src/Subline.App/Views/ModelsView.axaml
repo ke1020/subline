@@ -9,7 +9,7 @@
         <!-- 本地模型卡片（U30）：两列布局，内容竖向排布以适配半宽；已安装 / 未安装两个分组共用。
              卡片自带 8px 右/下边距即卡片间距，容器用 -8 右边距抵消行尾空白。 -->
         <DataTemplate x:Key="LocalModelCardTemplate" x:DataType="vm:LocalModelViewModel">
-            <Border Classes="model-card" Margin="0,0,8,8">
+            <Border Classes="model-card" Classes.installed="{Binding IsInstalled}" Margin="0,0,8,8">
                 <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                         <Border Classes="model-chip">
@@ -25,14 +25,16 @@
                                 <TextBlock Text="{Binding KindText}" />
                             </Border>
                         </Grid>
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="5"
+                        <Border Grid.Column="2" Classes="state-badge" Classes.installed="{Binding IsInstalled}"
                                     VerticalAlignment="Center">
-                            <Ellipse Width="5" Height="5" VerticalAlignment="Center"
-                                     Fill="{Binding StateBrush}" />
-                            <TextBlock Text="{Binding StatusText}"
-                                       FontSize="{DynamicResource FontSizeCaption}"
-                                       Classes="dim2" VerticalAlignment="Center" />
-                        </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
+                                         Fill="{Binding StateBrush}" />
+                                <TextBlock Text="{Binding StatusText}"
+                                           FontSize="{DynamicResource FontSizeCaption}"
+                                           VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
                     </Grid>
 
                     <!-- 模式 chip 与元信息同排：流式模型才有，非流式时整行只剩语言/体积/量化 -->
@@ -88,7 +90,8 @@
                             <!-- 四种状态各配一个语义图标：下载 → ArrowDownload、取消 → Dismiss、删除 → Delete、重试 → ArrowClockwise -->
                             <!-- 不设 MinWidth：四个状态文案都是 2 字，宽度自然一致；
                                  固定 72px 会把短文案撑成一圈很宽的左右留白，和别的页面按钮不一致 -->
-                            <Button Classes="btn sm" Command="{Binding ToggleCommand}">
+                            <Button Classes="btn sm" Command="{Binding ToggleCommand}"
+                                    IsVisible="{Binding ShowActionButton}">
                                 <StackPanel Orientation="Horizontal" Spacing="5">
                                     <PathIcon Data="{StaticResource Icon.ArrowDownload}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                               IsVisible="{Binding IsNotInstalled}" VerticalAlignment="Center"
@@ -125,6 +128,7 @@
                 <TextBlock Text="{Binding ApiHint}" IsVisible="{Binding IsApiTabActive}"
                            FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                            TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
+
                 <TextBlock Text="{Binding PackageStatus}" IsVisible="{Binding HasPackageStatus}"
                            FontSize="{DynamicResource FontSizeCaption}"
                            Foreground="{DynamicResource AccentTextBrush}"
@@ -133,12 +137,23 @@
 
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8"
                         HorizontalAlignment="Right" VerticalAlignment="Center">
-                <!-- 导入一次只还原一个模型包；导出放在每张模型卡片上，按单个模型进行 -->
+                <!-- 本地模型页：在线下载在前、离线包导入在后；导出放在每张模型卡片上，按单个模型进行 -->
+                <Button Classes="btn sm"
+                        Command="{Binding OpenModelDownloadsCommand}"
+                        IsVisible="{Binding CanOpenModelDownloads}"
+                        ToolTip.Tip="{Binding ModelDownloadsHint}"
+                        AutomationProperties.Name="OpenModelDownloads">
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                        <PathIcon Data="{StaticResource Icon.ArrowDown}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                  VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ModelDownloadsText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
                 <Button Classes="btn sm primary"
-                        Command="{Binding ImportModelCommand}"
+                        Command="{Binding ImportPackageCommand}"
                         IsVisible="{Binding IsLocalTabActive}"
                         ToolTip.Tip="{Binding ImportHint}"
-                        AutomationProperties.Name="ImportLocalModel">
+                        AutomationProperties.Name="ImportPackage">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <PathIcon Data="{StaticResource Icon.ArrowDownload}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                   Foreground="White" VerticalAlignment="Center" />
@@ -159,37 +174,43 @@
         </Grid>
 
         <!-- 两个标签页已提升为侧栏一级菜单（模型管理分组），页内不再重复 tab 列表。 -->
-        <!-- 本地模型是整页长清单；API 是「左列表 + 右表单」，列表与表单各自滚动。 -->
-        <ScrollViewer Grid.Row="1" IsVisible="{Binding IsLocalTabActive}"
-                      HorizontalScrollBarVisibility="Disabled"
-                      VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="12">
-                        <!-- 类型筛选（U30）：芯片可换行，窄窗口下不挤压；「全部」为默认。 -->
-                        <ItemsControl ItemsSource="{Binding LocalFilters}" Margin="0,0,-6,0">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:LocalModelFilterViewModel">
-                                    <Button Classes="filter-chip" Classes.active="{Binding IsSelected}"
-                                            Content="{Binding Label}"
-                                            Command="{Binding SelectCommand}"
-                                            Margin="0,0,6,0" />
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+        <!-- 本地模型按分类切换：左侧分类列表，右侧只渲染当前分类，长清单不再堆叠。 -->
+        <Grid Grid.Row="1" IsVisible="{Binding IsLocalTabActive}"
+              ColumnDefinitions="260,*" ColumnSpacing="14">
+            <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding LocalCategories}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:LocalCategoryViewModel">
+                            <Button Classes="local-category" Classes.active="{Binding IsSelected}"
+                                    Command="{Binding SelectCommand}">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="{Binding Label}" FontWeight="Medium" />
+                                    <TextBlock Text="{Binding CountText}"
+                                               FontSize="{DynamicResource FontSizeCaption}"
+                                               Foreground="{DynamicResource Dim2Brush}" />
+                                </StackPanel>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
 
-                        <!-- 分类分组一：引擎（常驻；已安装时可导出离线包，缺失时高亮提醒） -->
-                        <StackPanel Spacing="8" IsVisible="{Binding ShowEngineGroup}">
-                            <TextBlock Text="{Binding EngineGroupHeader}"
-                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextBrush}" />
-                            <ItemsControl ItemsSource="{Binding EngineCards}">
+            <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="10">
+                    <TextBlock Text="{Binding SelectedCategoryHeader}"
+                               FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextBrush}" />
+                    <TextBlock Text="{Binding SelectedCategoryEmptyText}"
+                               IsVisible="{Binding IsSelectedCategoryEmpty}"
+                               Classes="dim2" TextWrapping="Wrap" />
+<ItemsControl ItemsSource="{Binding EngineCards}"
+                                   IsVisible="{Binding IsEngineCategorySelected}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:EngineInstallCardViewModel">
                                         <Border Classes="card engine" Classes.missing="{Binding IsMissing}"
+                                                Classes.installed="{Binding IsInstalled}"
                                                 Margin="0,0,0,8" Padding="12">
                                             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
                                                 <Ellipse Width="8" Height="8" VerticalAlignment="Top" Margin="0,6,0,0"
@@ -200,6 +221,11 @@
                                                         <Border Classes="model-chip" VerticalAlignment="Center">
                                                             <TextBlock Text="{Binding PurposeText}" />
                                                         </Border>
+                                                        <Border Classes="state-badge" Classes.installed="{Binding IsInstalled}"
+                                                                VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding StatusText}"
+                                                                       FontSize="{DynamicResource FontSizeCaption}" />
+                                                        </Border>
                                                     </StackPanel>
                                                     <TextBlock Text="{Binding InfoText}" Classes="dim2" TextWrapping="Wrap"
                                                                FontSize="{DynamicResource FontSizeCaption}" />
@@ -209,20 +235,7 @@
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8"
                                                             VerticalAlignment="Center">
-                                                    <!-- 离线包：缺失时用来还原，已安装时可覆盖 / 换构建 -->
-                                                    <Button Classes="btn sm primary"
-                                                            Command="{Binding ImportPackageCommand}"
-                                                            IsEnabled="{Binding CanImportPackage}"
-                                                            ToolTip.Tip="{DynamicResource L.Models.Engine.ImportHint}"
-                                                            AutomationProperties.Name="ImportEnginePackage">
-                                                        <StackPanel Orientation="Horizontal" Spacing="5">
-                                                            <PathIcon Data="{StaticResource Icon.ArrowDownload}"
-                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                                                      Foreground="White" VerticalAlignment="Center" />
-                                                            <TextBlock Text="{DynamicResource L.Models.Engine.Import}"
-                                                                       VerticalAlignment="Center" />
-                                                        </StackPanel>
-                                                    </Button>
+
                                                     <Button Classes="btn sm"
                                                             Command="{Binding ExportPackageCommand}"
                                                             IsVisible="{Binding CanExportPackage}"
@@ -270,73 +283,54 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
-                        </StackPanel>
 
-                        <!-- 分类分组二：转写（ASR），每行两张卡片 -->
-                        <StackPanel Spacing="8" IsVisible="{Binding HasTranscriptionGroup}">
-                            <TextBlock Text="{Binding TranscriptionGroupHeader}"
-                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextBrush}" />
-                            <ItemsControl ItemsSource="{Binding TranscriptionModels}"
-                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
-                                          Margin="0,0,-8,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Columns="2" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </StackPanel>
+                    <ItemsControl ItemsSource="{Binding TranscriptionModels}"
+                                  IsVisible="{Binding IsTranscriptionCategorySelected}"
+                                  ItemTemplate="{StaticResource LocalModelCardTemplate}"
+                                  Margin="0,0,-8,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
 
-                        <!-- 分类分组三：配音（TTS） -->
-                        <StackPanel Spacing="8" IsVisible="{Binding HasVoiceGroup}">
-                            <TextBlock Text="{Binding VoiceGroupHeader}"
-                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextBrush}" />
-                            <ItemsControl ItemsSource="{Binding VoiceModels}"
-                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
-                                          Margin="0,0,-8,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Columns="2" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </StackPanel>
+                    <ItemsControl ItemsSource="{Binding VoiceModels}"
+                                  IsVisible="{Binding IsVoiceCategorySelected}"
+                                  ItemTemplate="{StaticResource LocalModelCardTemplate}"
+                                  Margin="0,0,-8,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
 
-                        <!-- 分类分组四：翻译（本地 GGUF，由 llama.cpp 承载） -->
-                        <StackPanel Spacing="8" IsVisible="{Binding HasTranslationGroup}">
-                            <TextBlock Text="{Binding TranslationGroupHeader}"
-                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextBrush}" />
-                            <ItemsControl ItemsSource="{Binding TranslationModels}"
-                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
-                                          Margin="0,0,-8,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Columns="2" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </StackPanel>
+                    <ItemsControl ItemsSource="{Binding TranslationModels}"
+                                  IsVisible="{Binding IsTranslationCategorySelected}"
+                                  ItemTemplate="{StaticResource LocalModelCardTemplate}"
+                                  Margin="0,0,-8,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
 
-                        <!-- 分类分组五：其它（标点 / 对齐 / 增强） -->
-                        <StackPanel Spacing="8" IsVisible="{Binding HasOtherGroup}">
-                            <TextBlock Text="{Binding OtherGroupHeader}"
-                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextBrush}" />
-                            <ItemsControl ItemsSource="{Binding OtherModels}"
-                                          ItemTemplate="{StaticResource LocalModelCardTemplate}"
-                                          Margin="0,0,-8,0">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Columns="2" />
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                            </ItemsControl>
-                        </StackPanel>
-            </StackPanel>
-        </ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding OtherModels}"
+                                  IsVisible="{Binding IsOtherCategorySelected}"
+                                  ItemTemplate="{StaticResource LocalModelCardTemplate}"
+                                  Margin="0,0,-8,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
 
         <!-- 在线模型：左列表选接入，右侧表单只编辑选中的一个 -->
         <Grid Grid.Row="1" IsVisible="{Binding IsApiTabActive}">
@@ -535,5 +529,17 @@
             </Grid>
         </Grid>
 
+        <!-- 拖入离线包时的整页提示：主窗口识别 .zip 后置位，松开即导入 -->
+        <Border Grid.RowSpan="2" IsVisible="{Binding IsPackageDragOver}"
+                IsHitTestVisible="False" Background="{DynamicResource OverlayBrush}"
+                BorderBrush="{DynamicResource AccentDimBrush}" BorderThickness="2" CornerRadius="12">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+                <PathIcon Data="{StaticResource Icon.Models}"
+                          Width="{StaticResource IconSizeDropGlyph}" Height="{StaticResource IconSizeDropGlyph}"
+                          Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" />
+                <TextBlock Text="{Binding PackageDropText}" FontSize="{DynamicResource FontSizeTitle}"
+                           Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" />
+            </StackPanel>
+        </Border>
     </Grid>
 </UserControl>

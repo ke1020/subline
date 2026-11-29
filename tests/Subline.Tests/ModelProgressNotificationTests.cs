@@ -22,7 +22,7 @@ public sealed class ModelProgressNotificationTests
 
         var model = new LocalModelViewModel(descriptor!, new FakeInstaller(),
             new Localizer(new FakeSettingsStore()), new FakeDispatcher(), (_, _) => { }, () => { },
-            _ => Task.CompletedTask);
+            _ => Task.CompletedTask, allowDownload: true);
 
         var raised = new List<string?>();
         model.PropertyChanged += (_, args) => raised.Add(args.PropertyName);
