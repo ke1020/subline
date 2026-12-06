@@ -61,7 +61,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly EngineLocator _crispAsr;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
-    private readonly IPromptLibraryStore _promptLibrary;
     private readonly ModelOptions _modelOptions;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
@@ -305,7 +304,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ISubtitleTranslationService subtitleTranslation, ITtsService ttsService, ICrispAsrTtsHost ttsHost,
         EngineCatalog engines,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
-        IPromptLibraryStore promptLibrary, ModelOptions modelOptions,
+        ModelOptions modelOptions,
         IMergePlanner mergePlanner,
         IUpdateChecker updateChecker, IVideoEncoderProbe encoderProbe,
         IModelPackageService modelPackages, IEnginePackageService enginePackages,
@@ -339,7 +338,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _crispAsr = engines.Locator(EngineSpecs.CrispAsr);
         _punctuationOptions = punctuationOptions;
         _punctuationRestorer = punctuationRestorer;
-        _promptLibrary = promptLibrary;
         _modelOptions = modelOptions;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
@@ -4698,7 +4696,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var request = new SubtitleTranslationRequest(
             sourcePath,
             OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, _settings.Current.OutputDirectory),
-            ResolveTranslatePrompt(settings),
             settings.TargetLanguage,
             settings.ProfileId,
             DebugMode: DebugMode,
@@ -4846,24 +4843,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ShowToast(alignDegraded
             ? Localize("Toast.TtsAlignDegraded", Path.GetFileName(result.AudioPath))
             : Localize("Toast.TtsDone", Path.GetFileName(result.AudioPath)));
-    }
-
-    /// <summary>
-    /// 提示词只能在 <c>%AppData%\Subline\prompts.json</c> 里维护：优先用保存的 id，
-    /// 兼容旧配置；都取不到时返回空串，由服务层落到内置默认翻译提示词。
-    /// 每次执行前重新读盘，编辑 JSON 后无需重启。
-    /// </summary>
-    private string ResolveTranslatePrompt(TranslateSettings settings)
-    {
-        _promptLibrary.Reload();
-
-        var prompts = _promptLibrary.Prompts;
-        var prompt = prompts.FirstOrDefault(candidate =>
-                         !string.IsNullOrWhiteSpace(settings.PromptId)
-                         && string.Equals(candidate.Id, settings.PromptId, StringComparison.Ordinal))
-                     ?? prompts.FirstOrDefault(candidate => candidate.Category == PromptCategory.Translate);
-
-        return prompt is { } found && !string.IsNullOrWhiteSpace(found.Content) ? found.Content : string.Empty;
     }
 
     private int BeginStep(QueueTaskViewModel task, string labelKey)
@@ -5460,7 +5439,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
             else if (definition.OpKey == MediaParameterValues.OpTranslate)
             {
-                // 提示词从 prompts.json 自动取用，面板里只有处理模型。
+                // 面板里只有处理模型；目标语言由参数节提供，提示词不再单独维护。
                 fields = new[] { CreateTranslateModelField() }.Concat(fields);
             }
             else if (definition.OpKey == MediaParameterValues.OpTts)

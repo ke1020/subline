@@ -6,7 +6,6 @@ namespace Subline.Ai.Subtitles;
 public sealed record SubtitleTranslationRequest(
     string SourcePath,
     string OutputDirectory,
-    string Prompt = "",
     string TargetLanguage = "",
     string ProfileId = "",
     bool DebugMode = false,

@@ -35,7 +35,7 @@
 |---|---|
 | **批量转写** | 本地 crispasr 引擎识别音频，输出 SRT / ASS / VTT 与同名 `.txt`；可选断行、标点恢复、语音增强（降噪） |
 | **字幕编辑** | 独立编辑器窗口：时间轴、分句列表、逐句对齐试听（**仅音频播放**，暂无视频画面预览） |
-| **LLM 字幕翻译** | 本机 llama.cpp 按批提交；整批行数不齐时自动二分重试；提示词库可换模板 |
+| **LLM 字幕翻译** | 本机 llama.cpp 按批提交；只发 user 消息，整批行数不齐时自动二分重试 |
 | **AI 配音** | 逐句合成 → 按语速/时长对齐回写时间轴，产出 `{名}.dub.wav`（及需要时 `{名}.dub.srt`） |
 | **转码** | 21 种视频编码（NVENC / QSV / AMF / VideoToolbox / VAAPI 的 H.264+HEVC、软件 H.264/HEVC、VP9、AV1、MPEG-4、ProRes、DNxHR、FFV1），容器与编码自动收敛 |
 | **字幕轨处理** | 复制 / 内嵌（软字幕）/ 烧录（硬字幕）/ 移除；样式与首选项「字幕」页共用 |
@@ -90,7 +90,7 @@ dotnet test  Subline.sln                 # 运行单元测试
 |---|---|
 | **文件分类** | 全部 / 视频 / 音频 / 字幕（`Ctrl+D1`~`Ctrl+D4`） |
 | **工具** | 音视频合并（`Ctrl+D5`） |
-| **模型** | 本地模型与提示词库（`Ctrl+D6`） |
+| **模型** | 本地模型与引擎（`Ctrl+D6`） |
 | **底部** | 首选项（`Ctrl+,`） |
 
 主区随选择切换：文件列表 → 参数面板 → 队列；合并页与模型页是同级页面。状态栏常驻显示任务进度、**配音服务状态**（状态灯 + 文案 + 一键启停图标）、ffmpeg 状态与显卡型号，窄窗口时后三者折到第二行。
@@ -198,7 +198,7 @@ dotnet test  Subline.sln                 # 运行单元测试
 - **用途**：把字幕逐行翻译为目标语言（`translate`）
 - **模型**：只用本机 llama.cpp 模型（在「模型管理 → 本地模型」下载或导入），由 `LlmClientRouter` 以 `local:<模型 id>` 前缀分派到常驻的 `llama-server`；不发任何远程请求
 - **参数**（`LlmOptions`）：`Temperature=0.2`，上下文 16k；字幕按 4000 字符分批提交
-- **提示词库**：默认模板来自 `.res/prompts.default.json`，用户库为 `<用户数据>/prompts.json`；旧版的纠错提示词会被忽略
+- **请求**：只发 user 消息（目标语言 + 行数约束 + 原文），不传 system 提示词，交给模型自带的对话模板
 
 ---
 
@@ -298,7 +298,6 @@ ffprobe 取显式配置值，或与 ffmpeg 同目录。用 `subline probe` 可�
 | 模型清单覆盖 | `<用户数据>/models.json` |
 | 引擎 | 默认 `<应用目录>/tools/<引擎>`（存在则沿用），否则 `<用户数据>/tools/<引擎>`；引擎目录为 `crispasr` 与 `audiocpp` |
 | 输出 | 默认 `<应用目录>/output`（存在则沿用），否则 `<用户数据>/output`；可在首选项「通用」改 |
-| 提示词库 | `<用户数据>/prompts.json`（默认模板见 `.res/prompts.default.json`） |
 | 调试日志 | 开启「调试模式」后每任务写 `{任务输出目录}/{名}.debug.log`；字幕翻译另存 `.llm.txt` |
 | 配音服务 PID | `%LocalAppData%\Subline\tts\service.pid`（crispasr）/ `audiocpp.pid`（audio.cpp） |
 | audio.cpp server 配置 | `%LocalAppData%\Subline\tts\audiocpp-server.json`（每次启动按当前模型重写，同目录留 `.log`） |

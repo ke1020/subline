@@ -201,7 +201,6 @@ public static class MediaParameterResolver
 
         return new TranslateSettings(
             string.IsNullOrWhiteSpace(target) ? "English" : target.Trim(),
-            Value(group, overrides, "translatePrompt"),
             Value(group, overrides, "translateModel"));
     }
 

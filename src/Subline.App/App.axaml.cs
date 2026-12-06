@@ -77,8 +77,6 @@ public partial class App : Application
             options.ModelsRoot = settings.Current.ModelsRoot;
         });
 
-        services.AddSingleton<IPromptLibraryStore, PromptLibraryStore>();
-
         services.AddSingleton<Localizer>();
 
         services.AddSingleton<IUpdateChecker, GiteeUpdateChecker>();

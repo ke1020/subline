@@ -120,7 +120,7 @@ public static class ParamSchema
             hintKey: "Param.SpeechEnhanceHint"));
 
     private static readonly ParamSectionDef TranslateSection = new("translate", "Param.Translate",
-        // 提示词由 prompts.json 自动取用，参数面板只暴露目标语言；处理模型在页面渲染时动态注入。
+        // 翻译模型只发 user 消息；面板只暴露目标语言，处理模型在页面渲染时动态注入。
         Select("translateTarget", "Param.TargetLanguage",
             ("English", "English"), ("简体中文", "简体中文"), ("繁體中文", "繁體中文"),
             ("日本語", "日本語"), ("한국어", "한국어"),

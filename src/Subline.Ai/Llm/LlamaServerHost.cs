@@ -197,21 +197,14 @@ public sealed class LlamaServerHost : ILocalLlmHost
     public async Task<LlmResponse> CompleteAsync(LocalLlmSession session, LlmRequest request,
         CancellationToken cancellationToken)
     {
-        var messages = new List<Dictionary<string, string>>();
-        if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
+        var messages = new List<Dictionary<string, string>>
         {
-            messages.Add(new Dictionary<string, string>
+            new()
             {
-                ["role"] = "system",
-                ["content"] = request.SystemPrompt
-            });
-        }
-
-        messages.Add(new Dictionary<string, string>
-        {
-            ["role"] = "user",
-            ["content"] = request.UserPrompt
-        });
+                ["role"] = "user",
+                ["content"] = request.UserPrompt
+            }
+        };
 
         var body = new Dictionary<string, object?>
         {

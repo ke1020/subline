@@ -10,7 +10,7 @@ namespace Subline.Ai.Subtitles;
 /// <summary>
 /// 字幕翻译策略：
 /// 1) 按「字符预算 + 条数预算」把整份字幕切成若干批，短字幕只有一批即一次性提交；
-/// 2) 每批只提交纯文本行，system 提示词原样取自用户提示词库，代码不追加格式约束；
+/// 2) 每批只提交纯文本行，不传 system 消息，目标语言与格式约束写在 user 消息里；
 /// 3) 模型返回按行对齐，行数不符时追加一次「严格 N 行」要求重试；
 /// 4) 仍对不齐则把该批二分后重试（ASR 字幕常被时间轴切成半句，模型容易合并成整句；
 ///    小批更不容易合并），直到拆到很小仍失败才回退这一小段原文；
@@ -76,7 +76,7 @@ public sealed class SubtitleTranslationService : ISubtitleTranslationService
         trace?.Write($"源文件：{request.SourcePath}");
         trace?.Write($"目标语言：{request.TargetLanguage} · 模型："
             + (string.IsNullOrWhiteSpace(request.ProfileId) ? "(默认)" : request.ProfileId));
-        trace?.Write($"字幕条数：{sourceCues.Count} · system 提示词：{ResolvePrompt(request).Length} 字符");
+        trace?.Write($"字幕条数：{sourceCues.Count}");
 
         var batches = BuildBatches(sourceCues);
         var debug = request.DebugMode ? new StringBuilder() : null;
@@ -213,9 +213,7 @@ public sealed class SubtitleTranslationService : ISubtitleTranslationService
 
         for (var attempt = 0; attempt < attempts; attempt++)
         {
-            var llmRequest = new LlmRequest(
-                BuildUserPrompt(request, lines, strict: attempt > 0),
-                ResolvePrompt(request));
+            var llmRequest = new LlmRequest(BuildUserPrompt(request, lines, strict: attempt > 0));
 
             var stopwatch = Stopwatch.StartNew();
             var response = await _llm.CompleteAsync(llmRequest, request.ProfileId, cancellationToken)
@@ -243,16 +241,6 @@ public sealed class SubtitleTranslationService : ISubtitleTranslationService
         }
 
         return null;
-    }
-
-    private static string ResolvePrompt(SubtitleTranslationRequest request)
-    {
-        if (!string.IsNullOrWhiteSpace(request.Prompt))
-        {
-            return request.Prompt.Trim();
-        }
-
-        return TranslationDefaults.Prompt;
     }
 
     /// <summary>本批字幕逐行提交；首行说明目标语言，重试时追加严格行数要求。</summary>
@@ -383,7 +371,7 @@ public sealed class SubtitleTranslationService : ISubtitleTranslationService
         => "." + NormalizeLanguageTag(request.TargetLanguage);
 
     /// <summary>
-    /// 调试模式：把 system 提示词与每批的请求 / 原始返回写入任务输出目录。
+    /// 调试模式：把每批的 user 消息 / 原始返回写入任务输出目录。
     /// 写盘失败不影响主流程。
     /// </summary>
     private static async Task<string?> WriteDebugAsync(SubtitleTranslationRequest request, StringBuilder? debug,
@@ -409,7 +397,6 @@ public sealed class SubtitleTranslationService : ISubtitleTranslationService
                 .Append(string.IsNullOrWhiteSpace(request.ProfileId) ? "(default)" : request.ProfileId)
                 .Append('\n');
             builder.Append("# batches: ").Append(batchCount).Append('\n');
-            builder.Append("\n===== system prompt =====\n").Append(ResolvePrompt(request)).Append('\n');
             builder.Append(debug);
 
             await File.WriteAllTextAsync(path, builder.ToString(), new UTF8Encoding(false), cancellationToken)

@@ -26,7 +26,6 @@
           Link="subline.$(SublineEdition).json"
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
-    <None Include="..\..\.res\prompts.default.json" Link="prompts.default.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <!-- 切换 SublineEdition 后清掉输出目录里另一版本的配置，避免残留文件让 EditionService 误判。 -->
