@@ -46,6 +46,9 @@ public sealed class ParamFieldDef
     public double Minimum { get; }
     public double Maximum { get; }
     public string? HintKey { get; }
+
+    /// <summary>已经本地化好的标签文本；只为「文案随数据变化」的字段准备（如单模型名）。</summary>
+    public string? LabelText { get; init; }
 }
 
 public sealed class ParamSectionDef
@@ -124,7 +127,10 @@ public static class ParamSchema
         Select("translateTarget", "Param.TargetLanguage",
             ("English", "English"), ("简体中文", "简体中文"), ("繁體中文", "繁體中文"),
             ("日本語", "日本語"), ("한국어", "한국어"),
-            ("Español", "Español"), ("Français", "Français"), ("Deutsch", "Deutsch")));
+            ("Español", "Español"), ("Français", "Français"), ("Deutsch", "Deutsch")),
+        // 下拉里没有的语言走这里输入；留空时仍按上面的选项翻译。
+        new ParamFieldDef("translateTargetCustom", "Param.TargetLanguageCustom", ParamFieldKind.Text,
+            hintKey: "Param.TargetLanguageCustomHint"));
 
     private static readonly ParamSectionDef TtsSection = new("tts", "Param.Tts",
         // 模型在参数面板里选（写入全局设置），参考音色与引擎路径在首选项 → 引擎中维护。

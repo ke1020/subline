@@ -108,6 +108,7 @@
                 <PathIcon Data="{StaticResource Icon.Check}" Width="{StaticResource IconSizeSm}" Height="{StaticResource IconSizeSm}"
                           Foreground="{DynamicResource GreenBrush}" VerticalAlignment="Center" />
                 <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}"
+                           TextWrapping="Wrap"
                            Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
                 <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}"
                          IsVisible="{Binding IsOverridden}" VerticalAlignment="Center" />
@@ -208,7 +209,8 @@
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                     <!-- U15：AccessText 解析 _ 标记并向窗口注册访问键，Alt+A 直接触发命令 -->
                     <Button Classes="tb-btn"
-                            Command="{Binding AddFilesCommand}" VerticalAlignment="Center">
+                            Command="{Binding AddFilesCommand}" VerticalAlignment="Center"
+                            ToolTip.Tip="{DynamicResource L.Top.AddFilesTip}">
                         <StackPanel Orientation="Horizontal" Spacing="5">
                             <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
                             <AccessText Text="{DynamicResource L.Top.AddFilesAccess}" />
@@ -348,7 +350,8 @@
                         <StackPanel Spacing="2" Margin="8,0">
                             <Button Classes="side-btn" Classes.active="{Binding IsModelsLocalActive}"
                                     Command="{Binding OpenModelsPageCommand}"
-                                    AutomationProperties.Name="SideModelsLocal">
+                                    AutomationProperties.Name="SideModelsLocal"
+                                    ToolTip.Tip="{DynamicResource L.Side.ModelsTip}">
                                 <Grid ColumnDefinitions="3,18,*" ColumnSpacing="8">
                                     <Border Width="3" Height="16" CornerRadius="0,3,3,0"
                                             Background="{DynamicResource AccentBrush}"
@@ -366,7 +369,8 @@
                         <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="4,0,4,6" />
                         <Button Classes="side-action" Classes.active="{Binding IsPreferencesOpen}"
                                 Command="{Binding OpenPreferencesCommand}"
-                                AutomationProperties.Name="OpenPreferences">
+                                AutomationProperties.Name="OpenPreferences"
+                                ToolTip.Tip="{DynamicResource L.Side.PreferencesTip}">
                             <Grid ColumnDefinitions="18,*" ColumnSpacing="9">
                                 <!-- 不写死前景色：激活态由 Button.side-action.active 统一换成高对比色 -->
                                 <PathIcon Data="{StaticResource Icon.Settings}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
@@ -416,14 +420,14 @@
                         <Button Classes="side-icon" Classes.active="{Binding IsMergePage}"
                                 Command="{Binding OpenMergePageCommand}"
                                 AutomationProperties.Name="SideIconMerge"
-                                ToolTip.Tip="{DynamicResource L.Merge.Toolbar}">
+                                ToolTip.Tip="{DynamicResource L.Merge.ToolbarTip}">
                             <PathIcon Data="{StaticResource Icon.Video}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                         <Button Classes="side-icon" Classes.active="{Binding IsModelsLocalActive}"
                                 Command="{Binding OpenModelsPageCommand}"
                                 AutomationProperties.Name="SideIconModelsLocal"
-                                ToolTip.Tip="{DynamicResource L.Models.Tab.Local}">
+                                ToolTip.Tip="{DynamicResource L.Side.ModelsTip}">
                             <PathIcon Data="{StaticResource Icon.Models}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
@@ -434,7 +438,7 @@
                         <Button Classes="side-icon" Classes.active="{Binding IsPreferencesOpen}"
                                 Command="{Binding OpenPreferencesCommand}"
                                 AutomationProperties.Name="SideIconPreferences"
-                                ToolTip.Tip="{DynamicResource L.Side.Preferences}">
+                                ToolTip.Tip="{DynamicResource L.Side.PreferencesTip}">
                             <PathIcon Data="{StaticResource Icon.Settings}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
@@ -499,7 +503,8 @@
                             </StackPanel>
                         </Button>
                         <Button Grid.Column="5" Classes="btn sm primary"
-                                Command="{Binding EnqueueSelectedCommand}" VerticalAlignment="Center">
+                                Command="{Binding EnqueueSelectedCommand}" VerticalAlignment="Center"
+                                ToolTip.Tip="{DynamicResource L.Toolbar.EnqueueTip}">
                             <StackPanel Orientation="Horizontal" Spacing="5">
                                 <PathIcon Data="{StaticResource Icon.AddCircle}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                           VerticalAlignment="Center" />
@@ -668,6 +673,38 @@
                             <TextBlock Grid.Row="2" Text="{DynamicResource L.Drop.Label.Subtitle}" Classes="drop-zone-label" />
                             <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding SubtitleFormatsText}" Classes="drop-zone-codes" />
                         </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- 筛选结果为空：列表里仍有文件，只是当前分类没有匹配项。
+                     给出「查看全部」和「添加文件」两个出口，避免用户以为文件丢了。 -->
+                <Border Grid.Row="1" IsVisible="{Binding ShowFilterEmptyState}"
+                        Width="420" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,0,0,48">
+                    <StackPanel Margin="24,20,24,20" Spacing="10">
+                        <Border Width="56" Height="56" CornerRadius="18" HorizontalAlignment="Center"
+                                Background="{DynamicResource Panel2Brush}"
+                                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
+                            <PathIcon Data="{StaticResource Icon.Files}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
+                                      Foreground="{DynamicResource DimBrush}" />
+                        </Border>
+                        <TextBlock Text="{DynamicResource L.Empty.FilterNoFiles}" Margin="0,6,0,0"
+                                   FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" Foreground="{DynamicResource TextBrush}" />
+                        <TextBlock Text="{DynamicResource L.Empty.FilterNoFilesHint}"
+                                   FontSize="{DynamicResource FontSizeBody}" LineHeight="18"
+                                   TextAlignment="Center" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource DimBrush}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center" Margin="0,8,0,0">
+                            <Button Classes="btn sm" Command="{Binding SelectFilterCommand}" CommandParameter="all">
+                                <TextBlock Text="{DynamicResource L.Empty.ShowAll}" />
+                            </Button>
+                            <Button Classes="btn sm primary" Command="{Binding AddFilesCommand}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
+                                    <TextBlock Text="{DynamicResource L.Empty.AddFiles}" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
             </Grid>
@@ -1051,8 +1088,9 @@
                         </Grid>
                     </Border>
 
-                    <ScrollViewer Grid.Row="1" Padding="16,14,16,20" MaxHeight="540" VerticalScrollBarVisibility="Auto">
-                        <StackPanel>
+                    <!-- 队列表格：底部列表用 ListBox 自带滚动，交给虚拟化面板只渲染可见行；
+                         「正在执行」与列头固定在上方，不再跟着整块滚动。 -->
+                    <Grid Grid.Row="1" RowDefinitions="Auto,Auto,*" Margin="16,14,16,20" MaxHeight="540">
                             <Border Classes="now-card" IsVisible="{Binding HasNowTask}">
                                 <StackPanel>
                                     <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="9">
@@ -1096,6 +1134,7 @@
                                 </StackPanel>
                             </Border>
 
+                            <StackPanel Grid.Row="1">
                             <TextBlock Text="{Binding NowEmptyText}" IsVisible="{Binding NowEmptyVisible}"
                                        FontSize="{DynamicResource FontSizeSubtitle}" Foreground="{DynamicResource Dim2Brush}" TextAlignment="Center"
                                        HorizontalAlignment="Center" Margin="0,16" LineHeight="20" />
@@ -1111,9 +1150,19 @@
                                            Classes="dim2" LetterSpacing="0.6" />
                             </Grid>
                             <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,0,0,6" />
+                            </StackPanel>
 
-                            <ItemsControl x:Name="QueueList" ItemsSource="{Binding QueueTasks}">
-                                <ItemsControl.ItemTemplate>
+                            <ListBox Grid.Row="2" x:Name="QueueList" Classes="queue-list"
+                                     ItemsSource="{Binding QueueTasks}"
+                                     Focusable="False"
+                                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel />
+                                    </ItemsPanelTemplate>
+                                </ListBox.ItemsPanel>
+                                <ListBox.ItemTemplate>
                                     <DataTemplate x:DataType="vm:QueueTaskViewModel">
                                         <Border Classes="q-row" Classes.running="{Binding IsRunning}" Classes.done="{Binding IsDone}"
                                                 Classes.dragging="{Binding IsDragging}" Classes.drop-target="{Binding IsDropTarget}">
@@ -1207,10 +1256,9 @@
                                             </Panel>
                                         </Border>
                                     </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </StackPanel>
-                    </ScrollViewer>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                    </Grid>
                 </Grid>
             </Border>
         </Grid>

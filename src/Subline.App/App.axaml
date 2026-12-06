@@ -1343,6 +1343,30 @@
             <Setter Property="BorderBrush" Value="#665B8CFF" />
         </Style>
 
+        <!-- 队列列表：行样式全交给 Border.q-row，ListBoxItem 只当虚拟化容器，去掉它自带的选中/悬停底色。 -->
+        <Style Selector="ListBox.queue-list">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+        </Style>
+
+        <Style Selector="ListBox.queue-list > ListBoxItem">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+
+        <Style Selector="ListBox.queue-list > ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+        </Style>
+
+        <Style Selector="ListBox.queue-list > ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+        </Style>
+
         <Style Selector="Border.ovr-badge">
             <Setter Property="Background" Value="#21F5B942" />
             <Setter Property="BorderBrush" Value="#4DF5B942" />

@@ -209,28 +209,29 @@ public partial class MainWindow : Window
     {
         insertAfter = false;
 
-        var rows = QueueList.GetVisualDescendants()
-            .OfType<Border>()
-            .Where(border => border.Classes.Contains("q-row"))
+        // 列表已虚拟化：只能拿到可见行，所以按「容器 → 数据索引」换算，
+        // 不能用可见行的序号当队列序号（滚动后两者不再一致）。
+        var rows = QueueList.GetRealizedContainers()
+            .OfType<ListBoxItem>()
+            .Select(item => (
+                Index: QueueList.IndexFromContainer(item),
+                Origin: item.TranslatePoint(default, QueueList),
+                Height: item.Bounds.Height))
+            .Where(row => row.Index >= 0 && row.Origin is not null)
+            .OrderBy(row => row.Index)
             .ToList();
 
-        for (var i = 0; i < rows.Count; i++)
+        foreach (var row in rows)
         {
-            if (rows[i].TranslatePoint(default, QueueList) is not { } origin)
+            if (position.Y < row.Origin!.Value.Y + row.Height)
             {
-                continue;
-            }
-
-            var height = rows[i].Bounds.Height;
-            if (position.Y < origin.Y + height)
-            {
-                insertAfter = position.Y > origin.Y + height / 2;
-                return i;
+                insertAfter = position.Y > row.Origin.Value.Y + row.Height / 2;
+                return row.Index;
             }
         }
 
         insertAfter = rows.Count > 0;
-        return Math.Max(0, rows.Count - 1);
+        return rows.Count > 0 ? rows[^1].Index : 0;
     }
 
     private void HideDragOverlay()

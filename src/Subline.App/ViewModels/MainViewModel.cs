@@ -139,7 +139,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [ObservableProperty]
     private bool _isDragOver;
 
-    partial void OnIsDragOverChanged(bool value) => OnPropertyChanged(nameof(ShowEmptyState));
+    partial void OnIsDragOverChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowEmptyState));
+        OnPropertyChanged(nameof(ShowFilterEmptyState));
+    }
 
     /// <summary>首次关闭窗口时的「收进托盘」说明（U2）。</summary>
     [ObservableProperty]
@@ -749,6 +753,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public string Localize(string key, params object?[] args) => _localizer.Format(key, args);
 
+    /// <summary>缺模型 / 引擎的提示：国内版没有在线下载，文案要指向离线包导入。</summary>
+    private string LocalizeByEdition(string downloadKey, string importKey, params object?[] args)
+        => Localize(_edition.AllowsDownloads ? downloadKey : importKey, args);
+
     /// <summary>标题栏主标题：跟随左侧筛选，始终与列表内容一致。</summary>
     public string ProjectTitle => IsPreferencesOpen
         ? Localize("Pref.Title")
@@ -784,6 +792,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// 两层叠着会互相透出来，底部的格式清单正好压在遮罩的格式清单上，谁也看不清。
     /// </summary>
     public bool ShowEmptyState => IsFilesEmpty && !IsDragOver;
+
+    /// <summary>
+    /// 列表里有文件、但当前筛选一条都匹配不到时的空状态。
+    /// 没有这个分支时整页只剩滚动区空白，用户会误以为文件被清空了。
+    /// </summary>
+    public bool ShowFilterEmptyState => _files.Count > 0 && Groups.Count == 0 && !IsDragOver;
 
     public ObservableCollection<FileGroupViewModel> Groups { get; } = new();
     public ObservableCollection<ParamSectionViewModel> Sections { get; } = new();
@@ -1711,8 +1725,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var pending = _queue.Where(q => q.Status == BatchStatus.Pending).ToList();
         if (pending.Count == 0)
         {
-            ShowToast(QueueAllDone ? Localize("Toast.QueueDone") : Localize("Toast.QueueNoPending"),
+            var toast = ShowToast(QueueAllDone ? Localize("Toast.QueueDone") : Localize("Toast.QueueNoPending"),
                 QueueAllDone ? ToastLevel.Success : ToastLevel.Warn);
+
+            // 队列跑完后最可能的下一步是去看结果，顺手给个入口。
+            if (QueueAllDone)
+            {
+                toast.PrimaryActionText = Localize("Toast.Action.OpenOutput");
+                toast.PrimaryActionCommand = OpenOutputFolderCommand;
+            }
+
             return;
         }
 
@@ -2397,7 +2419,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
             var manifest = _engines.Manifest(spec);
             TtsEngineInfoText = manifest.CanDownload && manifest.ForCurrentPlatform().Count > 0
-                ? Localize("Pref.Tts.EngineMissingGoModels", spec.DisplayName)
+                ? LocalizeByEdition("Pref.Tts.EngineMissingGoModels", "Pref.Tts.EngineMissingGoModelsImport",
+                    spec.DisplayName)
                 : Localize("Pref.Tts.EngineNoSource", _engines.Locator(spec)
                     .GetInstallDirectory(spec.VariantPreference.FirstOrDefault() ?? "cpu"));
         }
@@ -4594,14 +4617,16 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var descriptor = ModelCatalog.Find(settings.ModelId);
         if (descriptor is null || descriptor.Kind != ModelKind.Asr)
         {
-            throw new InvalidOperationException(Localize("Toast.AsrModelMissing"));
+            throw new InvalidOperationException(
+                LocalizeByEdition("Toast.AsrModelMissing", "Toast.AsrModelMissingImport"));
         }
 
         var modelDirectory = _modelInstaller.GetModelPath(descriptor);
         if (!_modelInstaller.IsInstalled(descriptor)
             || !_transcription.IsModelAvailable(modelDirectory))
         {
-            throw new InvalidOperationException(Localize("Toast.AsrModelMissing"));
+            throw new InvalidOperationException(
+                LocalizeByEdition("Toast.AsrModelMissing", "Toast.AsrModelMissingImport"));
         }
 
         // 设备选择不仅影响 --no-gpu/-dev，还要决定用哪个构建（cpu / vulkan / cuda …）。
@@ -4690,7 +4715,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         if (string.IsNullOrWhiteSpace(settings.ProfileId))
         {
-            throw new InvalidOperationException(Localize("Toast.TranslateModelMissing"));
+            throw new InvalidOperationException(
+                LocalizeByEdition("Toast.TranslateModelMissing", "Toast.TranslateModelMissingImport"));
         }
 
         var request = new SubtitleTranslationRequest(
@@ -5455,26 +5481,27 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             {
                 var isOverridden = file is not null && file.Overrides.Has(field.Key);
                 var fieldValue = field.Key == "punctWrite" ? punctuationWrite : EffectiveValue(field.Key);
+                var label = field.LabelText ?? Localize(field.LabelKey);
 
                 ParamFieldViewModel fieldModel = field.Kind switch
                 {
                     ParamFieldKind.Select => CreateSelectField(field, isOverridden, fieldValue),
-                    ParamFieldKind.Range => new RangeFieldViewModel(this, field.Key, Localize(field.LabelKey),
+                    ParamFieldKind.Range => new RangeFieldViewModel(this, field.Key, label,
                         isOverridden, field.Minimum, field.Maximum, EffectiveRange(field.Key)),
-                    ParamFieldKind.Toggle => new ToggleFieldViewModel(this, field.Key, Localize(field.LabelKey),
+                    ParamFieldKind.Toggle => new ToggleFieldViewModel(this, field.Key, label,
                         isOverridden, string.Equals(fieldValue, "true", StringComparison.OrdinalIgnoreCase))
                     {
                         Hint = field.HintKey is null ? null : Localize(field.HintKey)
                     },
-                    ParamFieldKind.Note => new NoteFieldViewModel(this, field.Key, Localize(field.LabelKey),
+                    ParamFieldKind.Note => new NoteFieldViewModel(this, field.Key, label,
                         isOverridden),
-                    ParamFieldKind.Text => new PathFieldViewModel(this, field.Key, Localize(field.LabelKey),
+                    ParamFieldKind.Text => new PathFieldViewModel(this, field.Key, label,
                         isOverridden, fieldValue, field.Key == "subtitleFile" ? PickSubtitleFileAsync : null)
                     {
                         Hint = field.HintKey is null ? null : Localize(field.HintKey)
                     },
 
-                    _ => new SegmentsFieldViewModel(this, field.Key, Localize(field.LabelKey),
+                    _ => new SegmentsFieldViewModel(this, field.Key, label,
                         isOverridden, EffectiveSegments(file))
                 };
 
@@ -5812,10 +5839,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         IReadOnlyList<ParamOption> options = GetTranslateModelOptions();
         if (options.Count == 0)
         {
-            options = new[] { new ParamOption(string.Empty, "Param.ProcessingModelNone") };
+            // 没有模型时下拉里只有一句「未安装」，再补一句提示说明去哪装。
+            return new ParamFieldDef("translateModel", "Param.ProcessingModel", ParamFieldKind.Select,
+                new[] { new ParamOption(string.Empty, "Param.ProcessingModelNone") },
+                hintKey: "Param.TranslateModelHintNone");
         }
 
-        return new("translateModel", "Param.ProcessingModel", ParamFieldKind.Select, options);
+        if (options.Count == 1)
+        {
+            // 只装了一个模型时下拉没有可选内容，硬渲染反而让人以为点不开；直接显示模型名。
+            return new ParamFieldDef("translateModel", "Param.ProcessingModel", ParamFieldKind.Note)
+            {
+                LabelText = Localize("Param.ProcessingModelSingle", options[0].LabelKey)
+            };
+        }
+
+        return new ParamFieldDef("translateModel", "Param.ProcessingModel", ParamFieldKind.Select, options);
     }
 
     /// <summary>
@@ -6008,6 +6047,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             group.SyncSelection(ActiveFile is not null && ActiveFile.Type == type ? ActiveFile : null);
             Groups.Add(group);
         }
+
+        OnPropertyChanged(nameof(ShowFilterEmptyState));
     }
 
     private void NotifyGroupCounts()

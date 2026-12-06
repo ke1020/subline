@@ -197,7 +197,9 @@ public static class MediaParameterResolver
 
     public static TranslateSettings ResolveTranslate(ParameterSet group, FileOverrides? overrides)
     {
-        var target = Value(group, overrides, "translateTarget");
+        // 下拉里没有的语言（如「粤语」）用自定义输入补上；留空时回落到下拉选项。
+        var custom = Value(group, overrides, "translateTargetCustom");
+        var target = string.IsNullOrWhiteSpace(custom) ? Value(group, overrides, "translateTarget") : custom;
 
         return new TranslateSettings(
             string.IsNullOrWhiteSpace(target) ? "English" : target.Trim(),

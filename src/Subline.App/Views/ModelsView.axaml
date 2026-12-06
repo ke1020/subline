@@ -151,7 +151,7 @@
                         ToolTip.Tip="{Binding ImportHint}"
                         AutomationProperties.Name="ImportPackage">
                     <StackPanel Orientation="Horizontal" Spacing="5">
-                        <PathIcon Data="{StaticResource Icon.ArrowDownload}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                        <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                   Foreground="White" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding ImportText}" VerticalAlignment="Center" />
                     </StackPanel>
