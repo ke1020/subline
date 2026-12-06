@@ -1,4 +1,4 @@
-﻿<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:Subline.ViewModels"
              x:Class="Subline.Views.ModelsView"
@@ -119,13 +119,10 @@
         <!-- 顶部：与音视频合并同构 —— 主标题 + 当前页说明（Spacing=3），右侧按钮垂直居中对齐。 -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-                <TextBlock Text="{Binding PageTitle}"
+                <TextBlock Text="{Binding LocalTabText}"
                            FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextBrush}" />
-                <TextBlock Text="{Binding LocalHint}" IsVisible="{Binding IsLocalTabActive}"
-                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
-                           TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
-                <TextBlock Text="{Binding ApiHint}" IsVisible="{Binding IsApiTabActive}"
+                <TextBlock Text="{Binding LocalHint}"
                            FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
                            TextWrapping="Wrap" MaxWidth="900" HorizontalAlignment="Left" />
 
@@ -151,7 +148,6 @@
                 </Button>
                 <Button Classes="btn sm primary"
                         Command="{Binding ImportPackageCommand}"
-                        IsVisible="{Binding IsLocalTabActive}"
                         ToolTip.Tip="{Binding ImportHint}"
                         AutomationProperties.Name="ImportPackage">
                     <StackPanel Orientation="Horizontal" Spacing="5">
@@ -160,22 +156,11 @@
                         <TextBlock Text="{Binding ImportText}" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
-                <Button Classes="btn sm primary"
-                        Command="{Binding AddProviderCommand}"
-                        IsVisible="{Binding IsApiTabActive}"
-                        AutomationProperties.Name="AddApiProvider">
-                    <StackPanel Orientation="Horizontal" Spacing="5">
-                        <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                  Foreground="White" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding AddText}" VerticalAlignment="Center" />
-                    </StackPanel>
-                </Button>
             </StackPanel>
         </Grid>
 
-        <!-- 两个标签页已提升为侧栏一级菜单（模型管理分组），页内不再重复 tab 列表。 -->
         <!-- 本地模型按分类切换：左侧分类列表，右侧只渲染当前分类，长清单不再堆叠。 -->
-        <Grid Grid.Row="1" IsVisible="{Binding IsLocalTabActive}"
+        <Grid Grid.Row="1"
               ColumnDefinitions="260,*" ColumnSpacing="14">
             <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
@@ -331,203 +316,6 @@
             </ScrollViewer>
         </Grid>
 
-
-        <!-- 在线模型：左列表选接入，右侧表单只编辑选中的一个 -->
-        <Grid Grid.Row="1" IsVisible="{Binding IsApiTabActive}">
-            <Grid ColumnDefinitions="280,*" ColumnSpacing="12">
-                <!-- 左列表 card 高度贴合条目数；条目过多时由外层 ScrollViewer 滚动，不再拉满整列 -->
-                <ScrollViewer Grid.Column="0" HorizontalScrollBarVisibility="Disabled"
-                              VerticalScrollBarVisibility="Auto">
-                    <Border Classes="card" Padding="10" VerticalAlignment="Top">
-                        <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
-                            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                <TextBlock Text="{DynamicResource L.Models.Api.ListHeader}"
-                                           FontSize="{DynamicResource FontSizeCaption}" FontWeight="Medium"
-                                           Foreground="{DynamicResource DimBrush}" VerticalAlignment="Center" />
-                                <!-- 删除当前选中平台：图标按钮，hover 红底（App.axaml Button.delete-icon） -->
-                                <Button Grid.Column="1" Classes="delete-icon"
-                                        Command="{Binding SelectedApiProvider.DeleteCommand}"
-                                        IsVisible="{Binding HasSelectedApiProvider}"
-                                        ToolTip.Tip="{DynamicResource L.Models.Api.Delete}"
-                                        AutomationProperties.Name="DeleteApiProvider">
-                                    <PathIcon Data="{StaticResource Icon.Delete}"
-                                              Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}" />
-                                </Button>
-                            </Grid>
-                            <ListBox Grid.Row="1" Classes="model-list"
-                                     ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                                     ItemsSource="{Binding ApiProviders}"
-                                     SelectedItem="{Binding SelectedApiProvider, Mode=TwoWay}"
-                                     AutomationProperties.Name="ApiProviderList">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate x:DataType="vm:ApiProviderViewModel">
-                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                        <StackPanel Spacing="2">
-                                            <TextBlock Text="{Binding Name}" FontSize="{DynamicResource FontSizeSubtitle}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
-                                                         Fill="{Binding StateBrush}" />
-                                                <TextBlock Text="{Binding StatusText}"
-                                                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                        <Border Grid.Column="1" Classes="model-chip" IsVisible="{Binding IsActive}"
-                                                VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding ActiveText}" />
-                                        </Border>
-                                    </Grid>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                            </ListBox>
-                        </Grid>
-                    </Border>
-                </ScrollViewer>
-
-                <!-- 右侧表单：高度贴合内容，过长时由外层 ScrollViewer 滚动 -->
-                <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
-                              VerticalScrollBarVisibility="Auto">
-                    <Border Classes="api-card" Padding="16" IsVisible="{Binding HasSelectedApiProvider}"
-                            VerticalAlignment="Top">
-                        <ContentControl Content="{Binding SelectedApiProvider}"
-                                        HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top">
-                            <ContentControl.ContentTemplate>
-                                <DataTemplate x:DataType="vm:ApiProviderViewModel">
-                                    <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="16">
-                                        <!-- 标题行：左侧「接入配置」，右侧保存 / 设为当前 -->
-                                        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                                            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding SectionTitle}"
-                                                           FontSize="{DynamicResource FontSizeTitle}" FontWeight="SemiBold"
-                                                           Foreground="{DynamicResource TextBrush}" />
-                                                <Border Classes="model-chip" IsVisible="{Binding IsActive}"
-                                                        VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding ActiveText}" />
-                                                </Border>
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
-                                                        VerticalAlignment="Center">
-                                                <Button Classes="btn sm" Command="{Binding SaveCommand}"
-                                                        AutomationProperties.Name="SaveApiProvider">
-                                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                                        <PathIcon Data="{StaticResource Icon.Save}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                                                  Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding SaveText}" VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button Classes="btn sm" Command="{Binding ActivateCommand}"
-                                                        IsVisible="{Binding !IsActive}"
-                                                        AutomationProperties.Name="ActivateApiProvider">
-                                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                                        <PathIcon Data="{StaticResource Icon.Check}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                                                  Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding ActivateText}" VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                </Button>
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <!-- 接入信息：平台预设 → 显示名 → 服务端点 → 模型 -->
-                                        <StackPanel Grid.Row="1" Spacing="10" Margin="0,0,6,0">
-                                            <Grid ColumnDefinitions="104,*" ColumnSpacing="12">
-                                                <TextBlock Text="{Binding PresetLabel}" VerticalAlignment="Center"
-                                                           Classes="dim2" />
-                                                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
-                                                          ItemsSource="{Binding Presets}"
-                                                          SelectedItem="{Binding SelectedPlatform, Mode=TwoWay}"
-                                                          AutomationProperties.Name="ApiPlatformPreset">
-                                                    <ComboBox.ItemTemplate>
-                                                        <DataTemplate x:DataType="vm:ApiPlatformOption">
-                                                            <TextBlock Text="{Binding Label}" />
-                                                        </DataTemplate>
-                                                    </ComboBox.ItemTemplate>
-                                                </ComboBox>
-                                            </Grid>
-                                            <Grid ColumnDefinitions="104,*" ColumnSpacing="12">
-                                                <TextBlock Text="{Binding NameLabel}" VerticalAlignment="Center"
-                                                           Classes="dim2" />
-                                                <TextBox Grid.Column="1" Text="{Binding Name, Mode=TwoWay}"
-                                                         AutomationProperties.Name="ApiProviderName" />
-                                            </Grid>
-                                            <Grid ColumnDefinitions="104,*" ColumnSpacing="12">
-                                                <TextBlock Text="{Binding EndpointLabel}" VerticalAlignment="Center"
-                                                           Classes="dim2" />
-                                                <TextBox Grid.Column="1" Text="{Binding Endpoint, Mode=TwoWay}"
-                                                         AutomationProperties.Name="ApiProviderEndpoint" />
-                                            </Grid>
-                                            <Grid ColumnDefinitions="104,*" ColumnSpacing="12">
-                                                <TextBlock Text="{Binding ModelLabel}" VerticalAlignment="Center"
-                                                           Classes="dim2" />
-                                                <TextBox Grid.Column="1" Text="{Binding ModelName, Mode=TwoWay}"
-                                                         AutomationProperties.Name="ApiProviderModel" />
-                                            </Grid>
-                                        </StackPanel>
-
-                                        <!-- 密钥：粘贴即写系统凭证库，不回显；保存 / 清除各自独立 -->
-                                        <StackPanel Grid.Row="2" Spacing="8">
-                                            <Border Height="1" Background="{DynamicResource BorderBrush}" />
-                                            <Grid ColumnDefinitions="104,*,Auto,Auto" ColumnSpacing="8">
-                                                <TextBlock Text="{Binding ApiKeyLabel}" VerticalAlignment="Center"
-                                                           Classes="dim2" />
-                                                <TextBox Grid.Column="1" Text="{Binding ApiKeyDraft, Mode=TwoWay}"
-                                                         PasswordChar="●"
-                                                         PlaceholderText="{Binding KeyPlaceholder}"
-                                                         AutomationProperties.Name="ApiProviderKey" />
-                                                <Button Grid.Column="2" Classes="btn sm" Command="{Binding SaveKeyCommand}"
-                                                        AutomationProperties.Name="SaveApiKey">
-                                                    <StackPanel Orientation="Horizontal" Spacing="5">
-                                                        <PathIcon Data="{StaticResource Icon.Save}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                                                  Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding SaveKeyText}" VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                </Button>
-                                                <Button Grid.Column="3" Classes="btn sm" Command="{Binding ClearKeyCommand}"
-                                                        IsEnabled="{Binding HasKey}"
-                                                        AutomationProperties.Name="ClearApiKey">
-                                                    <TextBlock Text="{Binding ClearKeyText}" VerticalAlignment="Center" />
-                                                </Button>
-                                            </Grid>
-                                            <TextBlock Text="{Binding KeyStateText}" Margin="116,0,0,0"
-                                                       FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
-                                                       TextWrapping="Wrap" />
-                                        </StackPanel>
-
-                                        <!-- 连接状态与测试 -->
-                                        <Grid Grid.Row="3" ColumnDefinitions="104,*,Auto" ColumnSpacing="12">
-                                            <TextBlock Text="{Binding TestText}" VerticalAlignment="Center"
-                                                       Classes="dim2" />
-                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"
-                                                        VerticalAlignment="Center">
-                                                <Ellipse Width="5" Height="5" VerticalAlignment="Center"
-                                                         Fill="{Binding StateBrush}" />
-                                                <TextBlock Text="{Binding StatusText}"
-                                                           FontSize="{DynamicResource FontSizeCaption}" Classes="dim2"
-                                                           VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <Button Grid.Column="2" Classes="btn sm" Command="{Binding TestCommand}"
-                                                    IsEnabled="{Binding !IsTesting}"
-                                                    AutomationProperties.Name="TestApiProvider">
-                                                <StackPanel Orientation="Horizontal" Spacing="5">
-                                                    <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                                              Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
-                                                    <TextBlock Text="{Binding TestText}" VerticalAlignment="Center" />
-                                                </StackPanel>
-                                            </Button>
-                                        </Grid>
-                                    </Grid>
-                                </DataTemplate>
-                            </ContentControl.ContentTemplate>
-                        </ContentControl>
-                    </Border>
-                </ScrollViewer>
-
-                <Border Grid.Column="1" Classes="seg-empty" IsVisible="{Binding !HasSelectedApiProvider}"
-                        VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource L.Models.Api.Empty}" TextWrapping="Wrap"
-                               TextAlignment="Center" />
-                </Border>
-            </Grid>
-        </Grid>
 
         <!-- 拖入离线包时的整页提示：主窗口识别 .zip 后置位，松开即导入 -->
         <Border Grid.RowSpan="2" IsVisible="{Binding IsPackageDragOver}"

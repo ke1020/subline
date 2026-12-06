@@ -2,8 +2,8 @@ namespace Subline.Core;
 
 public enum PromptCategory
 {
-    Proofread,
-    ProofreadTranslate
+    /// <summary>字幕翻译提示词。</summary>
+    Translate
 }
 
 public sealed record PromptTemplate(

@@ -77,7 +77,7 @@ public sealed class AppSettings
 
     /// <summary>
     /// 调试模式：开启后把每个任务的执行细节（参数、ffmpeg 命令行与输出、识别分段、大模型请求与原始返回）
-    /// 写入任务输出目录的 <c>{stem}.debug.log</c>，字幕纠错另存 <c>*.llm.txt</c>。
+    /// 写入任务输出目录的 <c>{stem}.debug.log</c>，字幕翻译另存 <c>*.llm.txt</c>。
     /// </summary>
     public bool DebugMode { get; set; }
 
@@ -87,8 +87,4 @@ public sealed class AppSettings
 
 
     public Dictionary<string, List<string>> SectionOrder { get; set; } = new();
-
-    public List<LlmProviderProfile> ApiProviders { get; set; } = new();
-
-    public string? ActiveApiProviderId { get; set; }
 }

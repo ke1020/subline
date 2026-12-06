@@ -33,7 +33,7 @@ public interface ILocalLlmHost : IDisposable
 
 /// <summary>
 /// llama.cpp <c>llama-server</c> 的进程宿主：常驻加载一个 GGUF，通过
-/// <c>POST /v1/chat/completions</c> 提供与远程平台一致的接口。
+/// <c>POST /v1/chat/completions</c> 提供 OpenAI 兼容的本地推理接口。
 /// 同一时刻只保留一个会话；切换模型或推理设备时终止旧进程。
 /// </summary>
 public sealed class LlamaServerHost : ILocalLlmHost

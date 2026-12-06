@@ -119,12 +119,8 @@ public static class ParamSchema
         new ParamFieldDef("asrEnhance", "Param.SpeechEnhance", ParamFieldKind.Toggle,
             hintKey: "Param.SpeechEnhanceHint"));
 
-    private static readonly ParamSectionDef CorrectTranslateSection = new("translate", "Param.CorrectTranslate",
-        // 提示词只能通过 prompts.json 配置，按处理方式自动取用，参数面板不再暴露选择项。
-        Select("translateMode", "Param.TranslateMode",
-            (MediaParameterValues.TranslateModeProofread, "Opt.ProofreadOnly"),
-            (MediaParameterValues.TranslateModeProofreadTranslate, "Opt.ProofreadTranslate"),
-            (MediaParameterValues.TranslateModeTranslateOnly, "Opt.TranslateOnly")),
+    private static readonly ParamSectionDef TranslateSection = new("translate", "Param.Translate",
+        // 提示词由 prompts.json 自动取用，参数面板只暴露目标语言；处理模型在页面渲染时动态注入。
         Select("translateTarget", "Param.TargetLanguage",
             ("English", "English"), ("简体中文", "简体中文"), ("繁體中文", "繁體中文"),
             ("日本語", "日本語"), ("한국어", "한국어"),
@@ -240,7 +236,7 @@ public static class ParamSchema
 
     private static readonly IReadOnlyList<ParamSectionDef> Subtitle = new[]
     {
-        CorrectTranslateSection,
+        TranslateSection,
         TtsSection
     };
 

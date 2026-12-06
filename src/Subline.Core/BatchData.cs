@@ -87,7 +87,6 @@ public static class BatchData
 
         var subtitle = new ParameterSet();
 
-        Set(subtitle, "translateMode", MediaParameterValues.TranslateModeProofread);
         Set(subtitle, "translateTarget", "English");
         Set(subtitle, "speed", "100");
         Set(subtitle, "alignMode", "混合模式（音频驱动 + 漂移 ≤15%）");

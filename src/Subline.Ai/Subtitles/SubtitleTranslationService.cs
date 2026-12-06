@@ -8,7 +8,7 @@ using Subline.Core.Diagnostics;
 namespace Subline.Ai.Subtitles;
 
 /// <summary>
-/// 字幕纠错 / 翻译策略：
+/// 字幕翻译策略：
 /// 1) 按「字符预算 + 条数预算」把整份字幕切成若干批，短字幕只有一批即一次性提交；
 /// 2) 每批只提交纯文本行，system 提示词原样取自用户提示词库，代码不追加格式约束；
 /// 3) 模型返回按行对齐，行数不符时追加一次「严格 N 行」要求重试；
@@ -16,7 +16,7 @@ namespace Subline.Ai.Subtitles;
 ///    小批更不容易合并），直到拆到很小仍失败才回退这一小段原文；
 /// 5) 时间轴始终沿用源字幕，模型输出只贡献文本，绝不写出错位字幕。
 /// </summary>
-public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
+public sealed class SubtitleTranslationService : ISubtitleTranslationService
 {
     /// <summary>单批文本字符预算，超过即切下一批。</summary>
     private const int BatchCharBudget = 4000;
@@ -35,12 +35,12 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
 
     private readonly ILlmClient _llm;
 
-    public SubtitleCorrectionService(ILlmClient llm)
+    public SubtitleTranslationService(ILlmClient llm)
     {
         _llm = llm;
     }
 
-    public async Task<SubtitleCorrectionResult> CorrectAsync(SubtitleCorrectionRequest request,
+    public async Task<SubtitleTranslationResult> TranslateAsync(SubtitleTranslationRequest request,
         IProgress<double>? progress, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.SourcePath) || !File.Exists(request.SourcePath))
@@ -51,6 +51,11 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
         if (!SubtitleDocumentReader.Supports(request.SourcePath))
         {
             throw new NotSupportedException($"不支持的字幕格式：{Path.GetExtension(request.SourcePath)}");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ProfileId))
+        {
+            throw new InvalidOperationException("未选择本地翻译模型：请先在参数里选一个已安装的本地翻译模型。");
         }
 
         var sourceCues = await SubtitleDocumentReader.ReadAsync(request.SourcePath, cancellationToken)
@@ -67,9 +72,9 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
         var trace = request.Trace;
         var stopwatch = Stopwatch.StartNew();
 
-        trace?.Section("字幕纠错 / 翻译");
+        trace?.Section("字幕翻译");
         trace?.Write($"源文件：{request.SourcePath}");
-        trace?.Write($"模式：{request.Mode} · 目标语言：{request.TargetLanguage} · 模型："
+        trace?.Write($"目标语言：{request.TargetLanguage} · 模型："
             + (string.IsNullOrWhiteSpace(request.ProfileId) ? "(默认)" : request.ProfileId));
         trace?.Write($"字幕条数：{sourceCues.Count} · system 提示词：{ResolvePrompt(request).Length} 字符");
 
@@ -86,7 +91,7 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
             cancellationToken.ThrowIfCancellationRequested();
 
             var (start, lines) = batches[index];
-            var (batchReverted, batchChanged) = await CorrectRangeAsync(request, lines, start, texts, debug,
+            var (batchReverted, batchChanged) = await TranslateRangeAsync(request, lines, start, texts, debug,
                 label: $"{index + 1}/{batches.Count}", depth: 0, cancellationToken).ConfigureAwait(false);
 
             reverted += batchReverted;
@@ -159,13 +164,13 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
     /// 处理一段连续字幕：先整段请求；行数对不齐时二分重试，成功的小段写回目标数组，
     /// 只有拆到 <see cref="MinSplitLines"/> 条以下仍失败才回退这一小段原文。
     /// </summary>
-    private async Task<(int Reverted, int Changed)> CorrectRangeAsync(SubtitleCorrectionRequest request,
+    private async Task<(int Reverted, int Changed)> TranslateRangeAsync(SubtitleTranslationRequest request,
         string[] lines, int offset, string[] destination, StringBuilder? debug, string label, int depth,
         CancellationToken cancellationToken)
     {
         // 整批给两次机会（严格重试一次），拆分后的小段只给一次，避免调用次数爆炸。
         var attempts = depth == 0 ? MaxAlignRetries + 1 : 1;
-        var parsed = await CorrectBatchAsync(request, lines, debug, label, attempts, cancellationToken)
+        var parsed = await TranslateBatchAsync(request, lines, debug, label, attempts, cancellationToken)
             .ConfigureAwait(false);
 
         if (parsed is not null)
@@ -188,9 +193,9 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
             var mid = lines.Length / 2;
             request.Trace?.Write($"batch {label} 行数对不齐，拆成 {mid} + {lines.Length - mid} 行重试");
 
-            var (leftReverted, leftChanged) = await CorrectRangeAsync(request, lines[..mid], offset, destination,
+            var (leftReverted, leftChanged) = await TranslateRangeAsync(request, lines[..mid], offset, destination,
                 debug, label + "a", depth + 1, cancellationToken).ConfigureAwait(false);
-            var (rightReverted, rightChanged) = await CorrectRangeAsync(request, lines[mid..], offset + mid,
+            var (rightReverted, rightChanged) = await TranslateRangeAsync(request, lines[mid..], offset + mid,
                 destination, debug, label + "b", depth + 1, cancellationToken).ConfigureAwait(false);
 
             return (leftReverted + rightReverted, leftChanged + rightChanged);
@@ -201,7 +206,7 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
         return (lines.Length, 0);
     }
 
-    private async Task<string[]?> CorrectBatchAsync(SubtitleCorrectionRequest request, string[] lines,
+    private async Task<string[]?> TranslateBatchAsync(SubtitleTranslationRequest request, string[] lines,
         StringBuilder? debug, string label, int attempts, CancellationToken cancellationToken)
     {
         var trace = request.Trace;
@@ -213,10 +218,8 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
                 ResolvePrompt(request));
 
             var stopwatch = Stopwatch.StartNew();
-            var response = string.IsNullOrWhiteSpace(request.ProfileId)
-                ? await _llm.CompleteAsync(llmRequest, cancellationToken).ConfigureAwait(false)
-                : await _llm.CompleteAsync(llmRequest, request.ProfileId, cancellationToken)
-                    .ConfigureAwait(false);
+            var response = await _llm.CompleteAsync(llmRequest, request.ProfileId, cancellationToken)
+                .ConfigureAwait(false);
             stopwatch.Stop();
 
             debug?.Append("\n===== batch ").Append(label)
@@ -242,25 +245,22 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
         return null;
     }
 
-    private static string ResolvePrompt(SubtitleCorrectionRequest request)
+    private static string ResolvePrompt(SubtitleTranslationRequest request)
     {
         if (!string.IsNullOrWhiteSpace(request.Prompt))
         {
             return request.Prompt.Trim();
         }
 
-        // 仅纠错用纠错提示词；纠错+翻译与仅翻译都走翻译提示词。
-        return request.Mode == TranslateMode.Proofread
-            ? CorrectionTranslationDefaults.ProofreadPrompt
-            : CorrectionTranslationDefaults.TranslatePrompt;
+        return TranslationDefaults.Prompt;
     }
 
-    /// <summary>本批字幕逐行提交；需要翻译时首行说明目标语言，重试时首行追加严格行数要求。</summary>
-    private static string BuildUserPrompt(SubtitleCorrectionRequest request, IReadOnlyList<string> lines, bool strict)
+    /// <summary>本批字幕逐行提交；首行说明目标语言，重试时追加严格行数要求。</summary>
+    private static string BuildUserPrompt(SubtitleTranslationRequest request, IReadOnlyList<string> lines, bool strict)
     {
         var builder = new StringBuilder();
 
-        if (request.Mode != TranslateMode.Proofread && !string.IsNullOrWhiteSpace(request.TargetLanguage))
+        if (!string.IsNullOrWhiteSpace(request.TargetLanguage))
         {
             builder.Append("目标语言：").Append(request.TargetLanguage.Trim()).Append("\n\n");
         }
@@ -362,7 +362,7 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
             : line;
     }
 
-    private static async Task<SubtitleCorrectionResult> WriteAsync(SubtitleCorrectionRequest request,
+    private static async Task<SubtitleTranslationResult> WriteAsync(SubtitleTranslationRequest request,
         IReadOnlyList<SubtitleCue> cues, int changed, string? debugPath, CancellationToken cancellationToken)
     {
         Directory.CreateDirectory(request.OutputDirectory);
@@ -376,19 +376,17 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
         await SubtitleWriter.WriteAsync(subtitlePath, textPath, cues, SubtitleFormat.Srt, cancellationToken)
             .ConfigureAwait(false);
 
-        return new SubtitleCorrectionResult(subtitlePath, textPath, cues.Count, changed, debugPath);
+        return new SubtitleTranslationResult(subtitlePath, textPath, cues.Count, changed, debugPath);
     }
 
-    private static string ResolveSuffix(SubtitleCorrectionRequest request)
-        => request.Mode == TranslateMode.Proofread
-            ? ".corrected"
-            : "." + NormalizeLanguageTag(request.TargetLanguage);
+    private static string ResolveSuffix(SubtitleTranslationRequest request)
+        => "." + NormalizeLanguageTag(request.TargetLanguage);
 
     /// <summary>
     /// 调试模式：把 system 提示词与每批的请求 / 原始返回写入任务输出目录。
     /// 写盘失败不影响主流程。
     /// </summary>
-    private static async Task<string?> WriteDebugAsync(SubtitleCorrectionRequest request, StringBuilder? debug,
+    private static async Task<string?> WriteDebugAsync(SubtitleTranslationRequest request, StringBuilder? debug,
         int batchCount, CancellationToken cancellationToken)
     {
         if (debug is null)
@@ -406,7 +404,7 @@ public sealed class SubtitleCorrectionService : ISubtitleCorrectionService
             var builder = new StringBuilder();
             builder.Append("# ").Append(DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss")).Append('\n');
             builder.Append("# source: ").Append(request.SourcePath).Append('\n');
-            builder.Append("# mode: ").Append(request.Mode).Append('\n');
+            builder.Append("# target: ").Append(request.TargetLanguage).Append('\n');
             builder.Append("# model: ")
                 .Append(string.IsNullOrWhiteSpace(request.ProfileId) ? "(default)" : request.ProfileId)
                 .Append('\n');

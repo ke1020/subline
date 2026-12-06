@@ -76,10 +76,6 @@ public static class MediaParameterValues
     public const string OpTranslate = "translate";
     public const string OpTts = "tts";
 
-    public const string TranslateModeProofread = "proofread";
-    public const string TranslateModeProofreadTranslate = "proofreadTranslate";
-    public const string TranslateModeTranslateOnly = "translateOnly";
-
     public const string TtsAlignHybrid = "hybrid";
     public const string TtsAlignSubtitle = "subtitle";
     public const string TtsAlignAudio = "audio";
@@ -201,17 +197,9 @@ public static class MediaParameterResolver
 
     public static TranslateSettings ResolveTranslate(ParameterSet group, FileOverrides? overrides)
     {
-        var mode = Value(group, overrides, "translateMode") switch
-        {
-            MediaParameterValues.TranslateModeProofreadTranslate => TranslateMode.ProofreadTranslate,
-            MediaParameterValues.TranslateModeTranslateOnly => TranslateMode.TranslateOnly,
-            _ => TranslateMode.Proofread
-        };
-
         var target = Value(group, overrides, "translateTarget");
 
         return new TranslateSettings(
-            mode,
             string.IsNullOrWhiteSpace(target) ? "English" : target.Trim(),
             Value(group, overrides, "translatePrompt"),
             Value(group, overrides, "translateModel"));

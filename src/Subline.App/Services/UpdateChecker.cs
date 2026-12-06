@@ -63,7 +63,7 @@ public sealed class GiteeUpdateChecker : IUpdateChecker
         using var handler = ProxyFactory.CreateHandler(_network);
         using var client = new HttpClient(handler) { Timeout = Timeout };
         using var request = new HttpRequestMessage(HttpMethod.Get,
-            _edition.Links.UpdateApi ?? AboutLinks.LatestReleaseApi);
+            _edition.Links.UpdateManifest ?? AboutLinks.LatestReleaseApi);
         request.Headers.Accept.ParseAdd("application/json");
         request.Headers.UserAgent.ParseAdd(UserAgent);
 
@@ -83,7 +83,7 @@ public sealed class GiteeUpdateChecker : IUpdateChecker
 
         var page = root.TryGetProperty("html_url", out var urlElement) ? urlElement.GetString() : null;
         var pageUrl = string.IsNullOrWhiteSpace(page)
-            ? (_edition.Links.Updates ?? _edition.Links.Website ?? AboutLinks.ReleaseTag(tag))
+            ? (_edition.Links.UpdateManifest ?? _edition.Links.OfficialWebsite ?? AboutLinks.ReleaseTag(tag))
             : page;
 
         // 同一个 release 会同时挂 Windows / macOS / Linux 包，不能直接取第一个。

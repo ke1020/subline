@@ -6,16 +6,13 @@ namespace Subline.Services;
 public sealed class EditionLinks
 {
     /// <summary>官网 / 项目主页。</summary>
-    public string? Website { get; set; }
+    public string? OfficialWebsite { get; set; }
 
-    /// <summary>GitHub 仓库；未配置时不显示「GitHub」入口。</summary>
-    public string? GitHub { get; set; }
-
-    /// <summary>模型下载页；模型页的「模型下载」按钮使用它。</summary>
-    public string? Models { get; set; }
+    /// <summary>模型包下载地址列表页；为空时不显示「模型下载」入口。</summary>
+    public string? ModelPackages { get; set; }
 
     /// <summary>使用文档。</summary>
-    public string? Docs { get; set; }
+    public string? UsageDocs { get; set; }
 
     /// <summary>视频教程；为空时不显示入口。</summary>
     public string? VideoTutorial { get; set; }
@@ -23,9 +20,15 @@ public sealed class EditionLinks
     /// <summary>开发教程；为空时不显示入口。</summary>
     public string? DevTutorial { get; set; }
 
-    /// <summary>发行版 / 更新地址。</summary>
-    public string? Updates { get; set; }
+    /// <summary>赞赏 / 捐助页；为空时不显示入口。</summary>
+    public string? Donation { get; set; }
 
-    /// <summary>更新检查接口（默认 Gitee OpenAPI）；可换成自建或 GitHub API。</summary>
-    public string? UpdateApi { get; set; }
+    /// <summary>版本清单地址：检查更新时 GET 这个 JSON。</summary>
+    public string? UpdateManifest { get; set; }
+
+    /// <summary>GitHub 仓库；未配置时不显示入口。</summary>
+    public string? Github { get; set; }
+
+    /// <summary>Gitee 仓库；未配置时不显示入口。</summary>
+    public string? Gitee { get; set; }
 }

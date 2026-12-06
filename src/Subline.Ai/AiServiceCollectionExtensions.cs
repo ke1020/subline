@@ -36,12 +36,10 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton<SpeechEnhancer>();
         services.AddSingleton<INormalizedAudioCache, FileNormalizedAudioCache>();
         services.AddSingleton<IAudioNormalizer, CachedAudioNormalizer>();
-        services.AddSingleton<ISecretStore, EnvironmentSecretStore>();
-        services.AddSingleton<ILlmProfileStore, SingleProfileStore>();
         services.AddSingleton<IModelInstaller>(provider => new ModelInstaller(
             provider.GetRequiredService<NetworkOptions>(), provider.GetRequiredService<ModelOptions>()));
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
-        services.AddSingleton<ISubtitleCorrectionService, SubtitleCorrectionService>();
+        services.AddSingleton<ISubtitleTranslationService, SubtitleTranslationService>();
         // 引擎注册表：crispasr（识别 + 多数配音）与 audio.cpp（Ming 3.0 TTS 等），
         // 清单/安装器/定位器全部按 EngineSpec 参数化，新增引擎不需要改 DI。
         services.AddSingleton(provider => new EngineCatalog(provider.GetRequiredService<NetworkOptions>()));
@@ -49,13 +47,8 @@ public static class AiServiceCollectionExtensions
         services.AddSingleton<AudioCppTtsHost>();
         services.AddSingleton<ICrispAsrTtsHost, TtsHostRouter>();
         services.AddSingleton<ITtsService, TtsSynthesisService>();
-        services.AddHttpClient<HttpLlmClient>(client =>
-            {
-                client.Timeout = options.Timeout;
-            })
-            .ConfigurePrimaryHttpMessageHandler(() => ProxyFactory.CreateHandler(network));
 
-        // 本地模型（llama.cpp）与远程平台共用 ILlmClient：local: 前缀走本机进程，其余走上面的 HTTP 客户端。
+        // 只用本机 llama.cpp 模型：local: 前缀走本机进程，不存在任何远程平台。
         services.AddSingleton<ILocalLlmHost, LlamaServerHost>();
         services.AddSingleton<ILlmClient, LlmClientRouter>();
 

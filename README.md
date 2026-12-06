@@ -1,6 +1,6 @@
 # Subline · 字幕线
 
-本地离线的批量字幕工具：把视频 / 音频 / 字幕拖进来，一次配置好参数，依次完成**语音转写、LLM 校对翻译、AI 配音、字幕烧录、转码与音视频合并**，全程串行排队，结果按任务落到独立目录。
+本地离线的批量字幕工具：把视频 / 音频 / 字幕拖进来，一次配置好参数，依次完成**语音转写、LLM 字幕翻译、AI 配音、字幕烧录、转码与音视频合并**，全程串行排队，结果按任务落到独立目录。
 
 - **版本**：1.0.0（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
 - **技术栈**：.NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
@@ -17,7 +17,7 @@
 - [3. 界面与工作流](#3-界面与工作流)
 - [4. 支持的格式](#4-支持的格式)
 - [5. 转写（ASR）](#5-转写asr)
-- [6. 字幕校对与翻译（LLM）](#6-字幕校对与翻译llm)
+- [6. 字幕翻译（LLM）](#6-字幕翻译llm)
 - [7. 配音（TTS）](#7-配音tts)
 - [8. 媒体处理与合并](#8-媒体处理与合并)
 - [9. 数据与配置位置](#9-数据与配置位置)
@@ -35,7 +35,7 @@
 |---|---|
 | **批量转写** | 本地 crispasr 引擎识别音频，输出 SRT / ASS / VTT 与同名 `.txt`；可选断行、标点恢复、语音增强（降噪） |
 | **字幕编辑** | 独立编辑器窗口：时间轴、分句列表、逐句对齐试听（**仅音频播放**，暂无视频画面预览） |
-| **LLM 校对 / 翻译** | OpenAI 兼容接口，按批提交；整批行数不齐时自动二分重试；提示词库可按类别选模板 |
+| **LLM 字幕翻译** | 本机 llama.cpp 按批提交；整批行数不齐时自动二分重试；提示词库可换模板 |
 | **AI 配音** | 逐句合成 → 按语速/时长对齐回写时间轴，产出 `{名}.dub.wav`（及需要时 `{名}.dub.srt`） |
 | **转码** | 21 种视频编码（NVENC / QSV / AMF / VideoToolbox / VAAPI 的 H.264+HEVC、软件 H.264/HEVC、VP9、AV1、MPEG-4、ProRes、DNxHR、FFV1），容器与编码自动收敛 |
 | **字幕轨处理** | 复制 / 内嵌（软字幕）/ 烧录（硬字幕）/ 移除；样式与首选项「字幕」页共用 |
@@ -90,7 +90,7 @@ dotnet test  Subline.sln                 # 运行单元测试
 |---|---|
 | **文件分类** | 全部 / 视频 / 音频 / 字幕（`Ctrl+D1`~`Ctrl+D4`） |
 | **工具** | 音视频合并（`Ctrl+D5`） |
-| **模型** | 本地模型 / API 服务 / 提示词库（`Ctrl+D6`） |
+| **模型** | 本地模型与提示词库（`Ctrl+D6`） |
 | **底部** | 首选项（`Ctrl+,`） |
 
 主区随选择切换：文件列表 → 参数面板 → 队列；合并页与模型页是同级页面。状态栏常驻显示任务进度、**配音服务状态**（状态灯 + 文案 + 一键启停图标）、ffmpeg 状态与显卡型号，窄窗口时后三者折到第二行。
@@ -107,7 +107,7 @@ dotnet test  Subline.sln                 # 运行单元测试
 |---|---|
 | 视频 | `extractAudio` 抽取音频 → `asr` 转写 → `transcode` 转码 → `extractSegments` 分段 |
 | 音频 | `asr` 转写 → `transcode` 转码 → `extractSegments` 分段 |
-| 字幕 | `translate` 校对/翻译 → `tts` 配音 |
+| 字幕 | `translate` 字幕翻译 → `tts` 配音 |
 
 文件按类型（视频 / 音频 / 字幕）分组，每组共享同类型参数；未勾选任何操作的任务会被拦下并提示，不会出现"假进度"。跨会话记住的是通用设置（输出目录、字幕样式、水印、TTS 模型与音色、设备等），单次批处理参数不落盘。
 
@@ -193,14 +193,12 @@ dotnet test  Subline.sln                 # 运行单元测试
 
 ---
 
-## 6. 字幕校对与翻译（LLM）
+## 6. 字幕翻译（LLM）
 
-- **用途**：字幕纠错（`Proofread`）、纠错并翻译（`ProofreadTranslate`）；模型页的「API 服务」还提供连通性测试
-- **协议**：OpenAI 兼容 `POST {endpoint}/chat/completions`，可选 `response_format=json_object`；对 qwen/dashscope 追加 `enable_thinking:false`，对 deepseek/volces 追加 `thinking:{type:disabled}`；5xx / 408 / 429 指数退避重试
-- **默认值**（`LlmOptions`）：`Endpoint=https://api.openai.com/v1`、`Model=gpt-4o-mini`、`Timeout=60s`、`MaxRetries=2`、`Temperature=0.2`
-- **多服务商**：`settings.json` 里的 `apiProviders` + `activeApiProviderId`，可在模型页增删端点与模型名
-- **密钥**：按服务商存 `llm.provider.<id>`；未配置时回落到环境变量 `SUBLINE_LLM_API_KEY`。存储方式见 [8. 数据与配置位置](#9-数据与配置位置)
-- **提示词库**：默认模板来自 `.res/prompts.default.json`，用户库为 `<用户数据>/prompts.json`，按 `Proofread` / `ProofreadTranslate` 分类选取
+- **用途**：把字幕逐行翻译为目标语言（`translate`）
+- **模型**：只用本机 llama.cpp 模型（在「模型管理 → 本地模型」下载或导入），由 `LlmClientRouter` 以 `local:<模型 id>` 前缀分派到常驻的 `llama-server`；不发任何远程请求
+- **参数**（`LlmOptions`）：`Temperature=0.2`，上下文 16k；字幕按 4000 字符分批提交
+- **提示词库**：默认模板来自 `.res/prompts.default.json`，用户库为 `<用户数据>/prompts.json`；旧版的纠错提示词会被忽略
 
 ---
 
@@ -296,17 +294,14 @@ ffprobe 取显式配置值，或与 ffmpeg 同目录。用 `subline probe` 可�
 | 内容 | 位置 |
 |---|---|
 | 应用设置 | `<用户数据>/settings.json`（JSON Web 命名 + 缩进） |
-| 密钥 | Windows：`<用户数据>/secrets.json`（DPAPI 加密）<br>macOS / Linux：`secrets.json` + 同目录 `secrets.key`（AES-256-GCM，密钥 32 字节、Unix `0600`、密文前缀 `v1:`） |
 | 模型 | 默认 `<应用目录>/models`（存在则沿用），否则 `<用户数据>/models`；下载暂存 `<模型根>/.downloads` |
 | 模型清单覆盖 | `<用户数据>/models.json` |
 | 引擎 | 默认 `<应用目录>/tools/<引擎>`（存在则沿用），否则 `<用户数据>/tools/<引擎>`；引擎目录为 `crispasr` 与 `audiocpp` |
 | 输出 | 默认 `<应用目录>/output`（存在则沿用），否则 `<用户数据>/output`；可在首选项「通用」改 |
 | 提示词库 | `<用户数据>/prompts.json`（默认模板见 `.res/prompts.default.json`） |
-| 调试日志 | 开启「调试模式」后每任务写 `{任务输出目录}/{名}.debug.log`；字幕纠错另存 `.llm.txt` |
+| 调试日志 | 开启「调试模式」后每任务写 `{任务输出目录}/{名}.debug.log`；字幕翻译另存 `.llm.txt` |
 | 配音服务 PID | `%LocalAppData%\Subline\tts\service.pid`（crispasr）/ `audiocpp.pid`（audio.cpp） |
 | audio.cpp server 配置 | `%LocalAppData%\Subline\tts\audiocpp-server.json`（每次启动按当前模型重写，同目录留 `.log`） |
-
-> 非 Windows 的密钥是「同目录密钥文件 + GCM 密文」，目录被整体拷走时保护力有限（未接入 Keychain / libsecret），这属于已知取舍，见 `docs/features/多分辨率多平台修复清单.md` 的 TASK-007。
 
 ---
 
@@ -321,16 +316,12 @@ subline plan --kind extract-audio --input in.mp4 --output out.wav
 
 # 真正执行
 subline run --kind burn-in --input in.mp4 --output out.mp4 --subtitle sub.ass
-
-# 调用大模型（需已配置密钥）
-subline llm --prompt "把这段字幕翻译成英文" --system "你是字幕翻译"
 ```
 
 | 子命令 | 参数 |
 |---|---|
 | `probe` | 无 |
 | `plan` / `run` | `--input`、`--output`（必填）；`--kind remux\|extract-audio\|burn-in`（默认 `extract-audio`）；`--subtitle`（`burn-in` 用）；`--format wav\|flac\|mp3\|aac`（默认 `wav`）；`--sample-rate`（默认 16000）；`--channels`（默认 1） |
-| `llm` | `--prompt`（必填）、`--system`（可选） |
 
 CLI 只复用 `Core` / `Media` / `Ai` 三个程序集，不依赖 Avalonia，适合放进脚本或 CI。
 
@@ -342,7 +333,6 @@ CLI 只复用 `Core` / `Media` / `Ai` 三个程序集，不依赖 Avalonia，适
 |---|---|---|---|
 | 桌面界面 / 批处理 | ✅ | ✅ | ✅ |
 | 托盘常驻 | ✅ | ❌（关闭即退出） | ❌（关闭即退出） |
-| 密钥存储 | DPAPI | AES-GCM 文件 | AES-GCM 文件 |
 | 编辑器音频播放 | ✅ WASAPI | ❌ | ❌ |
 | 硬件编码 | NVENC / QSV / AMF | VideoToolbox | NVENC / VAAPI / QSV |
 | GPU 探测 | `nvidia-smi` / `rocm-smi` / WMI | `system_profiler` | `nvidia-smi` / `rocm-smi` |
@@ -364,10 +354,10 @@ src/
 ├── Subline.App/     # Avalonia 桌面外壳（唯一 UI 程序集，输出 Subline.exe）
 ├── Subline.Core/    # 领域模型、参数模型、选项对象（零 UI、零 IO）
 ├── Subline.Media/   # ffmpeg 定位、参数构建、进程执行、进度与失败解析
-├── Subline.Ai/      # crispasr 引擎/模型/转写/配音、LLM 客户端、字幕纠错与断行
+├── Subline.Ai/      # crispasr 引擎/模型/转写/配音、LLM 客户端、字幕翻译与断行
 └── Subline.Cli/     # 命令行入口（输出 subline）
 tests/
-└── Subline.Tests/   # xUnit：平台兼容、分辨率换算、密钥存储、配音中断、水印几何等
+└── Subline.Tests/   # xUnit：平台兼容、分辨率换算、配音中断、水印几何等
 docs/                # 设计、功能清单、引擎集成与发布脚本
 .ai/                 # 编码规范、提交约定与排障笔记
 .tmp/                # 调试/测试临时产物（不入版本库）
@@ -381,7 +371,7 @@ docs/                # 设计、功能清单、引擎集成与发布脚本
 dotnet test Subline.sln
 ```
 
-覆盖：分辨率/画幅换算、`SubtitleStyle` 与 `force_style`、水印几何与边距迁移、视频编码器可用性、配音中断与降级、密钥存储往返、平台路径比较与发行资产匹配。
+覆盖：分辨率/画幅换算、`SubtitleStyle` 与 `force_style`、水印几何与边距迁移、视频编码器可用性、配音中断与降级、平台路径比较与发行资产匹配。
 
 ### 12.3 发布
 
@@ -416,7 +406,6 @@ bash docs/crispasr-implementation-order/scripts/publish.sh -r win-x64,linux-x64
 | Ming 3.0 仅英文等七语 | 中英日韩德法西，无中文方言/情感模板入口；单内置音色，音色差异靠参考音频或语言选项 |
 | audio.cpp 无 CUDA 构建 | 应用只收录 vulkan / metal / cpu 便携包：CUDA 版还需额外的 cudart 包（数百 MB），暂不随应用安装 |
 | 「保留 BGM」未实现 | 需人声分离，已明确不做简单 `amix`；参数已从界面移除 |
-| 密钥保护边界 | 非 Windows 为同目录密钥文件，目录整体复制等同泄露 |
 | 仅英文识别 | `parakeet-tdt-0.6b-v2` 固定 en；多语请选 qwen3-asr / sensevoice / cohere |
 
 ---

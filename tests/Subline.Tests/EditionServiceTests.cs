@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Subline.Tests;
 
-/// <summary>版本配置只读应用目录里的 JSON，用例全部落在临时目录，不碰真实安装位置。</summary>
+/// <summary>发行配置只读应用目录里的 JSON，用例全部落在临时目录，不碰真实安装位置。</summary>
 public sealed class EditionServiceTests : IDisposable
 {
     private const string MirrorPrefix = "https://gh-proxy.org/";
@@ -36,11 +36,12 @@ public sealed class EditionServiceTests : IDisposable
     public void Domestic_config_disables_downloads_and_enables_mirror_by_default()
     {
         Write(EditionService.DomesticFileName,
-            """{"edition":"cn","defaultLanguage":"zh-Hans","allowDownloads":false,"githubMirrorEnabled":true,"githubMirrorPrefix":"https://gh-proxy.org/"}""");
+            """{"features":{"enableInstall":false},"downloads":{"enableGithubProxy":true,"githubProxy":"https://gh-proxy.org/"}}""");
 
         var service = new EditionService(_root);
 
         Assert.True(service.IsDomestic);
+        Assert.Equal(EditionService.DomesticEdition, service.Edition);
         Assert.False(service.AllowsDownloads);
         Assert.True(service.GitHubMirrorEnabled);
         Assert.Equal(MirrorPrefix, service.GitHubMirrorPrefix);
@@ -52,7 +53,7 @@ public sealed class EditionServiceTests : IDisposable
     public void Domestic_downloads_follow_the_master_switch()
     {
         Write(EditionService.DomesticFileName,
-            """{"edition":"cn","allowDownloads":true,"githubMirrorEnabled":true,"githubMirrorPrefix":"https://gh-proxy.org/"}""");
+            """{"features":{"enableInstall":true},"downloads":{"enableGithubProxy":true,"githubProxy":"https://gh-proxy.org/"}}""");
 
         var service = new EditionService(_root);
 
@@ -64,11 +65,12 @@ public sealed class EditionServiceTests : IDisposable
     public void International_config_allows_downloads_without_mirror()
     {
         Write(EditionService.InternationalFileName,
-            """{"edition":"intl","defaultLanguage":"en","allowDownloads":true,"githubMirrorEnabled":false}""");
+            """{"features":{"enableInstall":true},"downloads":{"enableGithubProxy":false}}""");
 
         var service = new EditionService(_root);
 
         Assert.False(service.IsDomestic);
+        Assert.Equal(EditionService.InternationalEdition, service.Edition);
         Assert.True(service.AllowsDownloads);
         Assert.False(service.GitHubMirrorEnabled);
         Assert.Null(service.GitHubMirrorPrefix);
@@ -80,7 +82,7 @@ public sealed class EditionServiceTests : IDisposable
     public void Mirror_switch_off_ignores_the_prefix()
     {
         Write(EditionService.DomesticFileName,
-            """{"edition":"cn","allowDownloads":true,"githubMirrorEnabled":false,"githubMirrorPrefix":"https://gh-proxy.org/"}""");
+            """{"features":{"enableInstall":true},"downloads":{"enableGithubProxy":false,"githubProxy":"https://gh-proxy.org/"}}""");
 
         var service = new EditionService(_root);
 
@@ -94,9 +96,9 @@ public sealed class EditionServiceTests : IDisposable
     public void Domestic_file_wins_when_both_exist()
     {
         Write(EditionService.InternationalFileName,
-            """{"edition":"intl","allowDownloads":true}""");
+            """{"features":{"enableInstall":true}}""");
         Write(EditionService.DomesticFileName,
-            """{"edition":"cn","allowDownloads":false}""");
+            """{"features":{"enableInstall":false}}""");
 
         var service = new EditionService(_root);
 
@@ -110,6 +112,7 @@ public sealed class EditionServiceTests : IDisposable
         var service = new EditionService(_root);
 
         Assert.False(service.IsDomestic);
+        Assert.Equal(EditionService.InternationalEdition, service.Edition);
         Assert.True(service.AllowsDownloads);
         Assert.False(service.GitHubMirrorEnabled);
         Assert.Null(service.GitHubMirrorPrefix);
@@ -130,12 +133,12 @@ public sealed class EditionServiceTests : IDisposable
         Assert.Equal(AppLanguage.ZhHans, service.DefaultLanguage);
     }
 
-    /// <summary>旧配置没有 allowDownloads：国内版按默认关闭处理，不因旧细项字段被忽略而放开。</summary>
+    /// <summary>旧配置没有 features：国内版按默认关闭处理，不因旧字段被忽略而放开。</summary>
     [Fact]
     public void Legacy_domestic_config_without_switches_stays_off()
     {
         Write(EditionService.DomesticFileName,
-            """{"edition":"cn","allowModelDownload":false,"allowEngineDownload":false}""");
+            """{"allowDownloads":false,"allowModelDownload":false,"allowEngineDownload":false}""");
 
         var service = new EditionService(_root);
 
@@ -146,7 +149,7 @@ public sealed class EditionServiceTests : IDisposable
     public void Legacy_international_config_without_switches_allows_downloads()
     {
         Write(EditionService.InternationalFileName,
-            """{"edition":"intl","allowModelDownload":true,"allowEngineDownload":true}""");
+            """{"allowDownloads":true,"allowModelDownload":true,"allowEngineDownload":true}""");
 
         var service = new EditionService(_root);
 
@@ -158,7 +161,7 @@ public sealed class EditionServiceTests : IDisposable
     public void Stored_language_is_only_reused_within_the_same_edition()
     {
         Write(EditionService.InternationalFileName,
-            """{"edition":"intl","allowDownloads":true}""");
+            """{"features":{"enableInstall":true}}""");
 
         var service = new EditionService(_root);
 
@@ -167,38 +170,63 @@ public sealed class EditionServiceTests : IDisposable
         Assert.False(service.ShouldUseStoredLanguage(null));
     }
 
-    /// <summary>links 段由发行配置决定；官网 / 更新地址缺省时回退内置默认，GitHub 与模型页留空即不展示。</summary>
+    /// <summary>links 段由发行配置决定；官网 / 文档 / 更新地址缺省时回退内置默认，其它留空即不展示。</summary>
     [Fact]
     public void Links_are_read_from_config()
     {
         Write(EditionService.DomesticFileName,
-            """{"edition":"cn","links":{"website":"https://example.com/site","github":"https://github.com/example/subline","models":"https://example.com/models","updates":"https://example.com/updates","videoTutorial":"https://example.com/video","devTutorial":"https://example.com/dev"}}""");
+            """{"links":{"officialWebsite":"https://example.com/site","github":"https://github.com/example/subline","gitee":"https://gitee.com/example/subline","modelPackages":"https://example.com/models","usageDocs":"https://example.com/docs","updateManifest":"https://example.com/update.json","videoTutorial":"https://example.com/video","devTutorial":"https://example.com/dev","donation":"https://example.com/donate"}}""");
 
         var service = new EditionService(_root);
 
-        Assert.Equal("https://example.com/site", service.Links.Website);
-        Assert.Equal("https://github.com/example/subline", service.Links.GitHub);
-        Assert.Equal("https://example.com/models", service.Links.Models);
-        Assert.Equal("https://example.com/updates", service.Links.Updates);
+        Assert.Equal("https://example.com/site", service.Links.OfficialWebsite);
+        Assert.Equal("https://github.com/example/subline", service.Links.Github);
+        Assert.Equal("https://gitee.com/example/subline", service.Links.Gitee);
+        Assert.Equal("https://example.com/models", service.Links.ModelPackages);
+        Assert.Equal("https://example.com/docs", service.Links.UsageDocs);
+        Assert.Equal("https://example.com/update.json", service.Links.UpdateManifest);
         Assert.Equal("https://example.com/video", service.Links.VideoTutorial);
         Assert.Equal("https://example.com/dev", service.Links.DevTutorial);
+        Assert.Equal("https://example.com/donate", service.Links.Donation);
     }
 
     [Fact]
     public void Missing_links_fall_back_and_empty_github_is_hidden()
     {
-        Write(EditionService.DomesticFileName, """{"edition":"cn","links":{"github":""}}""");
+        Write(EditionService.DomesticFileName, """{"links":{"github":""}}""");
 
         var service = new EditionService(_root);
 
-        Assert.Equal(AboutLinks.Site, service.Links.Website);
-        Assert.Equal(AboutLinks.Docs, service.Links.Docs);
-        Assert.Null(service.Links.Updates);
-        Assert.Equal(AboutLinks.LatestReleaseApi, service.Links.UpdateApi);
-        Assert.Null(service.Links.GitHub);
-        Assert.Null(service.Links.Models);
+        Assert.Equal(AboutLinks.Site, service.Links.OfficialWebsite);
+        Assert.Equal(AboutLinks.Docs, service.Links.UsageDocs);
+        Assert.Equal(AboutLinks.LatestReleaseApi, service.Links.UpdateManifest);
+        Assert.Null(service.Links.Github);
+        Assert.Null(service.Links.Gitee);
+        Assert.Null(service.Links.ModelPackages);
         Assert.Null(service.Links.VideoTutorial);
         Assert.Null(service.Links.DevTutorial);
+        Assert.Null(service.Links.Donation);
+    }
+
+    /// <summary>发行配置是带注释的 JSONC：注释与尾逗号不能把整份配置打成兜底值。</summary>
+    [Fact]
+    public void Config_with_comments_is_parsed()
+    {
+        Write(EditionService.DomesticFileName,
+            """
+            {
+              // 官网
+              "links": { "officialWebsite": "https://example.com/", },
+              "features": { "enableInstall": true },
+              "downloads": { "enableGithubProxy": false }
+            }
+            """);
+
+        var service = new EditionService(_root);
+
+        Assert.Equal("https://example.com/", service.Links.OfficialWebsite);
+        Assert.True(service.AllowsDownloads);
+        Assert.False(service.GitHubMirrorEnabled);
     }
 
     private void Write(string name, string content)

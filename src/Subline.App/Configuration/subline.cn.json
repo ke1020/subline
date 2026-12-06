@@ -1,16 +1,34 @@
 {
-  "edition": "cn",
-  "defaultLanguage": "zh-Hans",
-  "allowDownloads": false,
-  "githubMirrorEnabled": true,
-  "githubMirrorPrefix": "https://gh-proxy.org/",
+  // 国内版全局配置：构建时（-p:SublineEdition=cn，默认）直接嵌入程序集，产物中没有独立的配置文件。
+  // 国际版请改 subline.intl.json；两边字段完全一致，只有地址与开关不同。
   "links": {
-    "website": "https://www.xkapps.cn/",
-    "github": "https://github.com/ke1020/Subline",
-    "models": "https://apps.koudingke.cn/apps/subline/download",
-    "docs": "https://apps.koudingke.cn/apps/subline/docs/usage",
+    "officialWebsite": "https://www.xkapps.cn/",
+    // 模型包下载页：模型页顶部的「模型下载」按钮打开这个地址；留空则不显示该按钮。
+    "modelPackages": "https://www.xkapps.cn/apps/subline/download",
+    // 关于页「相关链接」：只接受 http/https 绝对地址，留空则不显示对应入口。
+    "usageDocs": "https://www.xkapps.cn/apps/subline/docs/usage",
     "videoTutorial": "",
     "devTutorial": "",
-    "updateApi": "https://apps.koudingke.cn/apps/subline/update.json"
+    // 关于页「赞赏」：捐助项目页；留空则不显示该入口。
+    "donation": "",
+    // 版本清单：关于页「检查更新」GET 这个 JSON；留空则回退内置的 Gitee releases 接口。
+    "updateManifest": "https://gitee.com/xkpro/subline/raw/master/update.json",
+    // 关于页的 GitHub / Gitee 入口：留空则不显示。
+    "github": "https://github.com/ke1020/Subline",
+    "gitee": "https://gitee.com/xkpro/subline"
+  },
+  "features": {
+    // 启用安装与下载：为 false 时界面不显示「安装 / 更新 / 取消下载」入口，
+    // 只保留「导入离线包（模型包 / 运行时包）」与「导出」。默认 true。
+    "enableInstall": false
+  },
+  "downloads": {
+    // 启用 GitHub 加速：为 true 时清单里指向 GitHub 的下载地址（runtime / 依赖包等）
+    // 会在前面拼接下面的前缀，形如 https://gh-proxy.org/https://github.com/...；
+    // Hugging Face 等非 GitHub 地址不受影响。国内网络访问 GitHub 不稳定，故默认开启。
+    "enableGithubProxy": true,
+    // 加速前缀（只接受 http/https 绝对地址，可省略 https://）；留空则用默认值
+    // https://gh-proxy.org/。改用其他加速站时填这里的地址即可。
+    "githubProxy": "https://gh-proxy.org/"
   }
 }

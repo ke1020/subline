@@ -53,7 +53,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly IUpdateChecker _updateChecker;
     private readonly IModelInstaller _modelInstaller;
     private readonly ITranscriptionService _transcription;
-    private readonly ISubtitleCorrectionService _subtitleCorrection;
+    private readonly ISubtitleTranslationService _subtitleTranslation;
     private readonly ITtsService _tts;
     private readonly ICrispAsrTtsHost _ttsHost;
     private readonly EngineCatalog _engines;
@@ -61,11 +61,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly EngineLocator _crispAsr;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
-    private readonly ILlmClient _llmClient;
-    private readonly ISecretStore _secrets;
-    private readonly ILlmProfileStore _llmProfiles;
     private readonly IPromptLibraryStore _promptLibrary;
-    private readonly LlmOptions _llmOptions;
     private readonly ModelOptions _modelOptions;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
@@ -306,11 +302,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         Localizer localizer, FfmpegOptions ffmpegOptions, IFFmpegLocator ffmpegLocator, IGpuProbe gpuProbe,
         ISettingsStore settings,
         NetworkOptions network, IModelInstaller modelInstaller, ITranscriptionService transcription,
-        ISubtitleCorrectionService subtitleCorrection, ITtsService ttsService, ICrispAsrTtsHost ttsHost,
+        ISubtitleTranslationService subtitleTranslation, ITtsService ttsService, ICrispAsrTtsHost ttsHost,
         EngineCatalog engines,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
-        ILlmClient llmClient, ISecretStore secrets, ILlmProfileStore llmProfiles,
-        IPromptLibraryStore promptLibrary, LlmOptions llmOptions, ModelOptions modelOptions,
+        IPromptLibraryStore promptLibrary, ModelOptions modelOptions,
         IMergePlanner mergePlanner,
         IUpdateChecker updateChecker, IVideoEncoderProbe encoderProbe,
         IModelPackageService modelPackages, IEnginePackageService enginePackages,
@@ -337,18 +332,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _updateChecker = updateChecker;
         _modelInstaller = modelInstaller;
         _transcription = transcription;
-        _subtitleCorrection = subtitleCorrection;
+        _subtitleTranslation = subtitleTranslation;
         _tts = ttsService;
         _ttsHost = ttsHost;
         _engines = engines;
         _crispAsr = engines.Locator(EngineSpecs.CrispAsr);
         _punctuationOptions = punctuationOptions;
         _punctuationRestorer = punctuationRestorer;
-        _llmClient = llmClient;
-        _secrets = secrets;
-        _llmProfiles = llmProfiles;
         _promptLibrary = promptLibrary;
-        _llmOptions = llmOptions;
         _modelOptions = modelOptions;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
@@ -403,12 +394,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Localize, SelectPreferencesTab));
 
         Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
-            _llmProfiles, _secrets, _llmClient, _llmOptions,
             _engines, _shell, _dialogs, modelPackages, enginePackages, packageImports, edition,
             (message, level) => ShowToast(message, level));
-
-        // 模型页的两个侧栏入口要跟随标签页高亮。
-        Models.PropertyChanged += OnModelsPropertyChanged;
 
         SyncLanguageOptions();
         SyncThemeOptions();
@@ -812,9 +799,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool IsAudioFilter => IsFilePage && Filter == "audio";
     public bool IsSubtitleFilter => IsFilePage && Filter == "subtitle";
 
-    // 模型管理在侧栏是两个一级入口，激活态还要看当前标签页。
-    public bool IsModelsLocalActive => IsModelsPage && Models.IsLocalTabActive;
-    public bool IsModelsApiActive => IsModelsPage && Models.IsApiTabActive;
+    // 模型管理在侧栏只有一个入口：显示模型页时即为激活态。
+    public bool IsModelsLocalActive => IsModelsPage;
 
     public bool IsGroupTabActive => !IsFileMode;
     public bool IsFileTabActive => IsFileMode;
@@ -1523,7 +1509,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         OnParamsEdited();
 
-        if (key is "asrModel" or "translateMode" or "ttsModel")
+        if (key is "asrModel" or "ttsModel")
         {
             _dispatcher.Post(BuildInspector);
         }
@@ -2100,26 +2086,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _ => "subtitle"
     };
 
-    /// <summary>切到「模型管理」页面并选中对应标签页（与合并页、文件列表页互斥）。</summary>
-    /// <param name="tab">local / api，空值按本地模型处理。</param>
+    /// <summary>切到「模型管理」页面（与合并页、文件列表页互斥）。</summary>
     [RelayCommand]
-    private void OpenModelsPage(string? tab)
+    private void OpenModelsPage()
     {
         Models.RefreshStates();
-        Models.SelectTab(tab);
         IsMergePage = false;
         IsPreferencesOpen = false;
         IsModelsPage = true;
-    }
-
-    private void OnModelsPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(ModelsViewModel.IsLocalTabActive)
-            or nameof(ModelsViewModel.IsApiTabActive))
-        {
-            OnPropertyChanged(nameof(IsModelsLocalActive));
-            OnPropertyChanged(nameof(IsModelsApiActive));
-        }
     }
 
     [RelayCommand]
@@ -2254,10 +2228,10 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     [RelayCommand]
-    private void OpenOfficialSite() => OpenExternalLink(_edition.Links.Website ?? string.Empty);
+    private void OpenOfficialSite() => OpenExternalLink(_edition.Links.OfficialWebsite ?? string.Empty);
 
     [RelayCommand]
-    private void OpenDocumentation() => OpenExternalLink(_edition.Links.Docs ?? string.Empty);
+    private void OpenDocumentation() => OpenExternalLink(_edition.Links.UsageDocs ?? string.Empty);
 
     [RelayCommand]
     private void OpenVideoTutorial() => OpenExternalLink(_edition.Links.VideoTutorial ?? string.Empty);
@@ -2271,16 +2245,28 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool CanOpenDevTutorial => !string.IsNullOrWhiteSpace(_edition.Links.DevTutorial);
 
     /// <summary>links.github 配好后才显示 GitHub 入口，避免出现打不开的空链接。</summary>
-    public bool CanOpenGitHub => !string.IsNullOrWhiteSpace(_edition.Links.GitHub);
+    public bool CanOpenGitHub => !string.IsNullOrWhiteSpace(_edition.Links.Github);
 
     [RelayCommand]
-    private void OpenGitHub() => OpenExternalLink(_edition.Links.GitHub ?? string.Empty);
+    private void OpenGitHub() => OpenExternalLink(_edition.Links.Github ?? string.Empty);
+
+    /// <summary>links.gitee 配好后才显示 Gitee 入口。</summary>
+    public bool CanOpenGitee => !string.IsNullOrWhiteSpace(_edition.Links.Gitee);
+
+    [RelayCommand]
+    private void OpenGitee() => OpenExternalLink(_edition.Links.Gitee ?? string.Empty);
+
+    /// <summary>links.donation 配好后才显示「赞赏」入口。</summary>
+    public bool CanOpenDonation => !string.IsNullOrWhiteSpace(_edition.Links.Donation);
+
+    [RelayCommand]
+    private void OpenDonation() => OpenExternalLink(_edition.Links.Donation ?? string.Empty);
 
     [RelayCommand]
     private void OpenLatestRelease()
         => OpenExternalLink(_latestVersionPageUrl
-                            ?? _edition.Links.Updates
-                            ?? _edition.Links.Website
+                            ?? _edition.Links.UpdateManifest
+                            ?? _edition.Links.OfficialWebsite
                             ?? string.Empty);
 
     private void OpenExternalLink(string url)
@@ -3192,7 +3178,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(IsAudioFilter));
         OnPropertyChanged(nameof(IsSubtitleFilter));
         OnPropertyChanged(nameof(IsModelsLocalActive));
-        OnPropertyChanged(nameof(IsModelsApiActive));
         OnPropertyChanged(nameof(ProjectTitle));
         OnPropertyChanged(nameof(ProjectSummary));
 
@@ -4693,7 +4678,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         CompleteStep(task, stepIndex, Path.GetFileName(transcription.SubtitlePath));
     }
 
-    private async Task<SubtitleCorrectionResult> RunTranslateAsync(QueueTaskViewModel task,
+    private async Task<SubtitleTranslationResult> RunTranslateAsync(QueueTaskViewModel task,
         BatchFileItemViewModel file, TranslateSettings settings, DebugTrace? trace,
         CancellationToken cancellationToken)
     {
@@ -4705,17 +4690,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             throw new NotSupportedException(Localize("Toast.SubtitleUnsupported"));
         }
 
-        if (string.IsNullOrWhiteSpace(settings.ProfileId)
-            && !_llmProfiles.Profiles.Any(profile => !string.IsNullOrWhiteSpace(profile.Id))
-            && LocalTranslateModelLocator.ScanInstalled(_modelInstaller).Count == 0)
+        if (string.IsNullOrWhiteSpace(settings.ProfileId))
         {
             throw new InvalidOperationException(Localize("Toast.TranslateModelMissing"));
         }
 
-        var request = new SubtitleCorrectionRequest(
+        var request = new SubtitleTranslationRequest(
             sourcePath,
             OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, _settings.Current.OutputDirectory),
-            settings.Mode,
             ResolveTranslatePrompt(settings),
             settings.TargetLanguage,
             settings.ProfileId,
@@ -4723,11 +4705,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             Trace: trace);
 
         task.AddLog(Localize("TaskLog.TranslateRequest",
-            settings.Translate ? settings.TargetLanguage : Localize("Opt.ProofreadOnly"),
+            settings.TargetLanguage,
             string.IsNullOrWhiteSpace(settings.ProfileId) ? Localize("TaskLog.DefaultModel") : settings.ProfileId));
 
         var progress = new Progress<double>(value => ApplyStepProgress(task, stepIndex, value));
-        var result = await _subtitleCorrection.CorrectAsync(request, progress, cancellationToken)
+        var result = await _subtitleTranslation.TranslateAsync(request, progress, cancellationToken)
             .ConfigureAwait(true);
 
         task.AddLog(Localize("TaskLog.TranslateDone", result.CueCount, result.ChangedCount, result.BatchCount),
@@ -4867,25 +4849,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 提示词只能在 <c>%AppData%\Subline\prompts.json</c> 里维护：按处理方式取同分类的第一条，
-    /// 兼容旧配置里保存的 id；都取不到时返回空串，由服务层落到内置默认提示词。
+    /// 提示词只能在 <c>%AppData%\Subline\prompts.json</c> 里维护：优先用保存的 id，
+    /// 兼容旧配置；都取不到时返回空串，由服务层落到内置默认翻译提示词。
     /// 每次执行前重新读盘，编辑 JSON 后无需重启。
     /// </summary>
     private string ResolveTranslatePrompt(TranslateSettings settings)
     {
         _promptLibrary.Reload();
 
-        // 仅翻译与纠错+翻译共用「翻译」分类，仅纠错用「纠错」分类。
-        var category = settings.Mode == TranslateMode.Proofread
-            ? PromptCategory.Proofread
-            : PromptCategory.ProofreadTranslate;
-
         var prompts = _promptLibrary.Prompts;
         var prompt = prompts.FirstOrDefault(candidate =>
-                         candidate.Category == category
-                         && !string.IsNullOrWhiteSpace(settings.PromptId)
+                         !string.IsNullOrWhiteSpace(settings.PromptId)
                          && string.Equals(candidate.Id, settings.PromptId, StringComparison.Ordinal))
-                     ?? prompts.FirstOrDefault(candidate => candidate.Category == category);
+                     ?? prompts.FirstOrDefault(candidate => candidate.Category == PromptCategory.Translate);
 
         return prompt is { } found && !string.IsNullOrWhiteSpace(found.Content) ? found.Content : string.Empty;
     }
@@ -5440,13 +5416,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var asrModelChanged = _currentType != BatchFileType.Subtitle && SyncAsrModelSelection();
         var translateModelChanged = _currentType == BatchFileType.Subtitle && SyncTranslateModelSelection();
-        var translateMode = _currentType == BatchFileType.Subtitle
-            ? EffectiveValue("translateMode")
-            : string.Empty;
-        // 纠错+翻译、仅翻译都需要目标语言；只有「仅纠错」不显示目标语言。
-        var showTargetLanguage = _currentType == BatchFileType.Subtitle
-                                 && !string.Equals(translateMode,
-                                     MediaParameterValues.TranslateModeProofread, StringComparison.Ordinal);
 
         // 配音模型 / 音色默认值来自全局设置，首次渲染参数面板时回填到分组参数里。
         if (_currentType == BatchFileType.Subtitle)
@@ -5491,7 +5460,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             }
             else if (definition.OpKey == MediaParameterValues.OpTranslate)
             {
-                // 提示词按处理方式从 prompts.json 自动取用，面板里只有处理模型。
+                // 提示词从 prompts.json 自动取用，面板里只有处理模型。
                 fields = new[] { CreateTranslateModelField() }.Concat(fields);
             }
             else if (definition.OpKey == MediaParameterValues.OpTts)
@@ -5529,11 +5498,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     _ => new SegmentsFieldViewModel(this, field.Key, Localize(field.LabelKey),
                         isOverridden, EffectiveSegments(file))
                 };
-
-                if (field.Key == "translateTarget" && !showTargetLanguage)
-                {
-                    fieldModel.IsVisible = false;
-                }
 
                 section.Fields.Add(fieldModel);
             }
@@ -5876,22 +5840,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     }
 
     /// <summary>
-    /// 「处理模型」下拉：已配好密钥的远程平台 + 已安装的本地翻译模型。
-    /// 本地模型用 <c>local:</c> 前缀与远程 profile id 区分，由 <see cref="LlmClientRouter"/> 分派到本机进程。
+    /// 「处理模型」下拉：已安装的本地翻译模型，取值统一用 <c>local:</c> 前缀，
+    /// 由 <see cref="LlmClientRouter"/> 分派到本机 llama-server。
     /// </summary>
     private IReadOnlyList<ParamOption> GetTranslateModelOptions()
     {
-        var hasGlobalKey = _secrets.HasSecret(_llmOptions.ApiKeyEnvironmentVariable);
-
-        var options = _llmProfiles.Profiles
-            .Where(profile => !string.IsNullOrWhiteSpace(profile.Id)
-                              && !string.IsNullOrWhiteSpace(profile.Name)
-                              && !string.IsNullOrWhiteSpace(profile.Endpoint)
-                              && !string.IsNullOrWhiteSpace(profile.Model)
-                              && (hasGlobalKey || _secrets.HasSecret(LlmSecrets.For(profile.Id))))
-            .Select(profile => new ParamOption(profile.Id, $"{profile.Name} · {profile.Model}"))
-            .ToList();
-
+        var options = new List<ParamOption>();
         foreach (var local in LocalTranslateModelLocator.ScanInstalled(_modelInstaller))
         {
             options.Add(new ParamOption(
@@ -5918,8 +5872,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var current = EffectiveValue("translateModel");
         var target = options.FirstOrDefault(option =>
                          string.Equals(option.Value, current, StringComparison.Ordinal))
-                     ?? options.FirstOrDefault(option =>
-                         string.Equals(option.Value, _llmProfiles.Active?.Id, StringComparison.Ordinal))
                      ?? options[0];
 
         if (string.Equals(current, target.Value, StringComparison.Ordinal))
@@ -6505,7 +6457,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>
     /// 恢复默认设置（U18）：先确认，确认后把「可恢复」的设置项写回内置默认值并立即生效，
     /// 同时给一条带「撤销」的提示（撤销写回确认前的快照）。
-    /// 刻意保留 API 平台与密钥、提示词库、检查器分区顺序、托盘说明与窗口尺寸以外的用户数据。
+    /// 刻意保留提示词库、检查器分区顺序、托盘说明与窗口尺寸以外的用户数据。
     /// </summary>
     [RelayCommand]
     private void ConfirmResetSettings()
@@ -6516,8 +6468,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var defaults = new AppSettings
         {
-            ApiProviders = _settings.Current.ApiProviders,
-            ActiveApiProviderId = _settings.Current.ActiveApiProviderId,
             SectionOrder = _settings.Current.SectionOrder,
             TrayHintShown = _settings.Current.TrayHintShown
         };
@@ -6567,8 +6517,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         target.ProxyEnabled = source.ProxyEnabled;
         target.ProxyUrl = source.ProxyUrl;
         target.SectionOrder = source.SectionOrder;
-        target.ApiProviders = source.ApiProviders;
-        target.ActiveApiProviderId = source.ActiveApiProviderId;
 
         _settings.Save();
         ReloadSettingsState();
@@ -6819,7 +6767,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _runCts?.Cancel();
         _runCts?.Dispose();
-        Models.PropertyChanged -= OnModelsPropertyChanged;
         MergePage?.Dispose();
     }
 

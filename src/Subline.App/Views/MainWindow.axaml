@@ -179,7 +179,7 @@
         <KeyBinding Gesture="Ctrl+D4" Command="{Binding SelectFilterCommand}" CommandParameter="subtitle" />
         <!-- 侧栏按钮已排除在 Tab 序之外（U5），页面切换用这两组键补齐键盘通路 -->
         <KeyBinding Gesture="Ctrl+D5" Command="{Binding OpenMergePageCommand}" />
-        <KeyBinding Gesture="Ctrl+D6" Command="{Binding OpenModelsPageCommand}" CommandParameter="local" />
+        <KeyBinding Gesture="Ctrl+D6" Command="{Binding OpenModelsPageCommand}" />
         <!-- U18：F1 直接跳到首选项的「快捷键」页 -->
         <KeyBinding Gesture="F1" Command="{Binding OpenShortcutsCommand}" />
     </Window.KeyBindings>
@@ -342,12 +342,12 @@
                             </Button>
                         </StackPanel>
 
-                        <!-- 模型管理：页面内的三个标签页提到一级菜单 -->
+                        <!-- 模型管理：本地模型页作为一级菜单入口 -->
                         <TextBlock Classes="side-label" Text="{DynamicResource L.Side.ModelsGroup}"
                                    Margin="16,14,0,8" />
                         <StackPanel Spacing="2" Margin="8,0">
                             <Button Classes="side-btn" Classes.active="{Binding IsModelsLocalActive}"
-                                    Command="{Binding OpenModelsPageCommand}" CommandParameter="local"
+                                    Command="{Binding OpenModelsPageCommand}"
                                     AutomationProperties.Name="SideModelsLocal">
                                 <Grid ColumnDefinitions="3,18,*" ColumnSpacing="8">
                                     <Border Width="3" Height="16" CornerRadius="0,3,3,0"
@@ -356,20 +356,6 @@
                                     <PathIcon Grid.Column="1" Data="{StaticResource Icon.Models}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
                                               VerticalAlignment="Center" />
                                     <TextBlock Grid.Column="2" Text="{DynamicResource L.Models.Tab.Local}"
-                                               VerticalAlignment="Center" />
-                                </Grid>
-                            </Button>
-
-                            <Button Classes="side-btn" Classes.active="{Binding IsModelsApiActive}"
-                                    Command="{Binding OpenModelsPageCommand}" CommandParameter="api"
-                                    AutomationProperties.Name="SideModelsApi">
-                                <Grid ColumnDefinitions="3,18,*" ColumnSpacing="8">
-                                    <Border Width="3" Height="16" CornerRadius="0,3,3,0"
-                                            Background="{DynamicResource AccentBrush}"
-                                            IsVisible="{Binding IsModelsApiActive}" />
-                                    <PathIcon Grid.Column="1" Data="{StaticResource Icon.ArrowSwap}" Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}"
-                                              VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="{DynamicResource L.Models.Tab.Api}"
                                                VerticalAlignment="Center" />
                                 </Grid>
                             </Button>
@@ -435,17 +421,10 @@
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                         <Button Classes="side-icon" Classes.active="{Binding IsModelsLocalActive}"
-                                Command="{Binding OpenModelsPageCommand}" CommandParameter="local"
+                                Command="{Binding OpenModelsPageCommand}"
                                 AutomationProperties.Name="SideIconModelsLocal"
                                 ToolTip.Tip="{DynamicResource L.Models.Tab.Local}">
                             <PathIcon Data="{StaticResource Icon.Models}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
-                                      VerticalAlignment="Center" HorizontalAlignment="Center" />
-                        </Button>
-                        <Button Classes="side-icon" Classes.active="{Binding IsModelsApiActive}"
-                                Command="{Binding OpenModelsPageCommand}" CommandParameter="api"
-                                AutomationProperties.Name="SideIconModelsApi"
-                                ToolTip.Tip="{DynamicResource L.Models.Tab.Api}">
-                            <PathIcon Data="{StaticResource Icon.ArrowSwap}" Width="{StaticResource IconSizeLg}" Height="{StaticResource IconSizeLg}"
                                       VerticalAlignment="Center" HorizontalAlignment="Center" />
                         </Button>
                     </StackPanel>

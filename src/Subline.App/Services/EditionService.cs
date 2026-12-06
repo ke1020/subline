@@ -6,31 +6,45 @@ using Subline.Localization;
 namespace Subline.Services;
 
 /// <summary>
-/// 发行版本配置：只决定「能不能在线下载」与「首次启动的默认语言」，
+/// 发行配置：只决定「能不能在线安装」与「首次启动的默认语言」，
 /// 不绑定界面语言本身 —— 用户仍可在首选项里切换到任意受支持语言。
+/// 版本由加载的文件名决定：读到 <c>subline.cn.json</c> 即国内版，读到 <c>subline.intl.json</c> 即国际版。
 /// </summary>
 public sealed class EditionProfile
 {
-    public string Edition { get; set; } = EditionService.InternationalEdition;
+    /// <summary>功能开关（当前只有在线安装总开关）。</summary>
+    public EditionFeatures? Features { get; set; }
 
-    public string DefaultLanguage { get; set; } = "en";
+    /// <summary>下载相关设置（GitHub 加速）。</summary>
+    public EditionDownloads? Downloads { get; set; }
 
-    /// <summary>下载 / 安装总开关（模型与运行时共用）；null 表示旧配置未提供，国内版默认关闭。</summary>
-    public bool? AllowDownloads { get; set; }
-
-    /// <summary>是否给 GitHub 下载地址套镜像前缀；null 表示旧配置未提供，国内版默认开启。</summary>
-    public bool? GitHubMirrorEnabled { get; set; }
-
-    /// <summary>GitHub 资源镜像前缀（如 https://gh-proxy.org/）；开关关闭时不生效。</summary>
-    public string? GitHubMirrorPrefix { get; set; }
-
-    /// <summary>外部链接（官网 / GitHub / 模型下载页 / 更新地址等），国内版与国际版各写一份。</summary>
+    /// <summary>外部链接（官网 / 模型下载页 / 更新地址等），国内版与国际版各写一份。</summary>
     public EditionLinks? Links { get; set; }
+}
+
+/// <summary>发行配置的 features 段。</summary>
+public sealed class EditionFeatures
+{
+    /// <summary>启用在线安装与下载；为 false 时只保留离线包导入 / 导出。null 表示未配置，国内版默认关闭。</summary>
+    public bool? EnableInstall { get; set; }
+}
+
+/// <summary>发行配置的 downloads 段。</summary>
+public sealed class EditionDownloads
+{
+    /// <summary>是否给 GitHub 下载地址套镜像前缀；null 表示未配置，国内版默认开启。</summary>
+    public bool? EnableGithubProxy { get; set; }
+
+    /// <summary>GitHub 加速前缀（如 <c>https://gh-proxy.org/</c>）；开关关闭时不生效。</summary>
+    public string? GithubProxy { get; set; }
 }
 
 public interface IEditionService
 {
     EditionProfile Profile { get; }
+
+    /// <summary>发行版本标识：<c>cn</c> 或 <c>intl</c>，由加载的配置文件名决定。</summary>
+    string Edition { get; }
 
     /// <summary>国内版：默认禁止在线下载与安装，只允许导入、导出离线包；总开关开启后放开。</summary>
     bool IsDomestic { get; }
@@ -70,33 +84,35 @@ public sealed class EditionService : IEditionService
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
-        PropertyNameCaseInsensitive = true
+        PropertyNameCaseInsensitive = true,
+        // 发行配置允许注释与尾逗号，便于随包说明每一项的含义。
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
     };
 
     /// <summary>国内版兜底配置：即使文件损坏也保持「不可下载」，镜像默认开启。</summary>
     private static readonly EditionProfile DomesticFallback = new()
     {
-        Edition = DomesticEdition,
-        DefaultLanguage = "zh-Hans",
-        AllowDownloads = false,
-        GitHubMirrorEnabled = true,
-        GitHubMirrorPrefix = "https://gh-proxy.org/"
+        Features = new EditionFeatures { EnableInstall = false },
+        Downloads = new EditionDownloads
+        {
+            EnableGithubProxy = true,
+            GithubProxy = "https://gh-proxy.org/"
+        }
     };
 
     private static readonly EditionProfile InternationalFallback = new()
     {
-        Edition = InternationalEdition,
-        DefaultLanguage = "en",
-        AllowDownloads = true,
-        GitHubMirrorEnabled = false
+        Features = new EditionFeatures { EnableInstall = true },
+        Downloads = new EditionDownloads { EnableGithubProxy = false }
     };
 
-    /// <summary>配置缺项时的默认链接；GitHub、模型下载页、发行版地址故意留空，由发行配置显式提供。</summary>
+    /// <summary>配置缺项时的默认链接；GitHub / Gitee / 模型下载页故意留空，由发行配置显式提供。</summary>
     private static readonly EditionLinks DefaultLinks = new()
     {
-        Website = AboutLinks.Site,
-        Docs = AboutLinks.Docs,
-        UpdateApi = AboutLinks.LatestReleaseApi
+        OfficialWebsite = AboutLinks.Site,
+        UsageDocs = AboutLinks.Docs,
+        UpdateManifest = AboutLinks.LatestReleaseApi
     };
 
     /// <summary>DI 用：读应用目录。</summary>
@@ -108,37 +124,41 @@ public sealed class EditionService : IEditionService
     /// <summary>单测用：读指定目录，不依赖真实安装位置。</summary>
     public EditionService(string applicationRoot)
     {
-        Profile = Load(applicationRoot);
+        (Profile, Edition) = Load(applicationRoot);
     }
 
     public EditionProfile Profile { get; }
 
-    public bool IsDomestic => string.Equals(Profile.Edition, DomesticEdition, StringComparison.OrdinalIgnoreCase);
+    public string Edition { get; }
 
-    public bool AllowsDownloads => Profile.AllowDownloads ?? !IsDomestic;
+    public bool IsDomestic => string.Equals(Edition, DomesticEdition, StringComparison.OrdinalIgnoreCase);
 
-    public bool GitHubMirrorEnabled => Profile.GitHubMirrorEnabled ?? IsDomestic;
+    public bool AllowsDownloads => Profile.Features?.EnableInstall ?? !IsDomestic;
+
+    public bool GitHubMirrorEnabled => Profile.Downloads?.EnableGithubProxy ?? IsDomestic;
 
     /// <summary>开关关闭时返回 null，下载层据此完全走原网址。</summary>
     public string? GitHubMirrorPrefix
-        => !GitHubMirrorEnabled || string.IsNullOrWhiteSpace(Profile.GitHubMirrorPrefix)
+        => !GitHubMirrorEnabled || string.IsNullOrWhiteSpace(Profile.Downloads?.GithubProxy)
             ? null
-            : Profile.GitHubMirrorPrefix.Trim();
+            : Profile.Downloads!.GithubProxy!.Trim();
 
-    public AppLanguage DefaultLanguage => AppLanguageExtensions.FromCulture(Profile.DefaultLanguage);
+    public AppLanguage DefaultLanguage
+        => IsDomestic ? AppLanguage.ZhHans : AppLanguage.English;
 
     public EditionLinks Links => Merge(Profile.Links, DefaultLinks);
 
     private static EditionLinks Merge(EditionLinks? configured, EditionLinks fallback) => new()
     {
-        Website = Clean(configured?.Website) ?? fallback.Website,
-        GitHub = Clean(configured?.GitHub),
-        Models = Clean(configured?.Models),
-        Docs = Clean(configured?.Docs) ?? fallback.Docs,
+        OfficialWebsite = Clean(configured?.OfficialWebsite) ?? fallback.OfficialWebsite,
+        ModelPackages = Clean(configured?.ModelPackages),
+        UsageDocs = Clean(configured?.UsageDocs) ?? fallback.UsageDocs,
         VideoTutorial = Clean(configured?.VideoTutorial),
         DevTutorial = Clean(configured?.DevTutorial),
-        Updates = Clean(configured?.Updates) ?? fallback.Updates,
-        UpdateApi = Clean(configured?.UpdateApi) ?? fallback.UpdateApi
+        Donation = Clean(configured?.Donation),
+        UpdateManifest = Clean(configured?.UpdateManifest) ?? fallback.UpdateManifest,
+        Github = Clean(configured?.Github),
+        Gitee = Clean(configured?.Gitee)
     };
 
     private static string? Clean(string? value)
@@ -146,25 +166,25 @@ public sealed class EditionService : IEditionService
 
     public bool ShouldUseStoredLanguage(string? savedEdition)
         => !string.IsNullOrWhiteSpace(savedEdition)
-           && string.Equals(savedEdition, Profile.Edition, StringComparison.OrdinalIgnoreCase);
+           && string.Equals(savedEdition, Edition, StringComparison.OrdinalIgnoreCase);
 
-    private static EditionProfile Load(string applicationRoot)
+    private static (EditionProfile Profile, string Edition) Load(string applicationRoot)
     {
         if (string.IsNullOrWhiteSpace(applicationRoot))
         {
-            return InternationalFallback;
+            return (InternationalFallback, InternationalEdition);
         }
 
         var domestic = Path.Combine(applicationRoot, DomesticFileName);
         if (File.Exists(domestic))
         {
-            return ReadOrDefault(domestic, DomesticFallback);
+            return (ReadOrDefault(domestic, DomesticFallback), DomesticEdition);
         }
 
         var international = Path.Combine(applicationRoot, InternationalFileName);
         return File.Exists(international)
-            ? ReadOrDefault(international, InternationalFallback)
-            : InternationalFallback;
+            ? (ReadOrDefault(international, InternationalFallback), InternationalEdition)
+            : (InternationalFallback, InternationalEdition);
     }
 
     private static EditionProfile ReadOrDefault(string path, EditionProfile fallback)

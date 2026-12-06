@@ -5,23 +5,20 @@ using Subline.Ai.Models;
 namespace Subline.Ai;
 
 /// <summary>
-/// 按 profileId 前缀分派请求：<c>local:&lt;模型 id&gt;</c> 走本机 llama-server，
-/// 其余（含空值 = 当前激活平台）沿用 <see cref="HttpLlmClient"/> 的远程调用。
+/// 把「处理模型」下拉里的取值解析成本机 llama-server 请求。
+/// 只支持本地模型：取值统一为 <c>local:&lt;模型 id&gt;</c>。
 /// </summary>
 public sealed class LlmClientRouter : ILlmClient
 {
-    /// <summary>本地模型在「处理模型」下拉里的取值前缀，与远程平台 profile id 互不冲突。</summary>
+    /// <summary>本地模型在「处理模型」下拉里的取值前缀。</summary>
     public const string LocalPrefix = "local:";
 
-    private readonly HttpLlmClient _remote;
     private readonly ILocalLlmHost _local;
     private readonly IModelInstaller _installer;
     private readonly EngineCatalog _engines;
 
-    public LlmClientRouter(HttpLlmClient remote, ILocalLlmHost local, IModelInstaller installer,
-        EngineCatalog engines)
+    public LlmClientRouter(ILocalLlmHost local, IModelInstaller installer, EngineCatalog engines)
     {
-        _remote = remote;
         _local = local;
         _installer = installer;
         _engines = engines;
@@ -44,14 +41,17 @@ public sealed class LlmClientRouter : ILlmClient
         return modelId.Length > 0;
     }
 
-    public Task<LlmResponse> CompleteAsync(LlmRequest request, CancellationToken cancellationToken = default)
-        => _remote.CompleteAsync(request, cancellationToken);
-
     public Task<LlmResponse> CompleteAsync(LlmRequest request, string profileId,
         CancellationToken cancellationToken = default)
-        => TryGetLocalModelId(profileId, out var modelId)
-            ? CompleteLocalAsync(request, modelId, cancellationToken)
-            : _remote.CompleteAsync(request, profileId, cancellationToken);
+    {
+        if (!TryGetLocalModelId(profileId, out var modelId))
+        {
+            throw new InvalidOperationException(
+                $"未指定本地翻译模型：{profileId}。请在「模型管理 → 本地模型」下载后再试。");
+        }
+
+        return CompleteLocalAsync(request, modelId, cancellationToken);
+    }
 
     private async Task<LlmResponse> CompleteLocalAsync(LlmRequest request, string modelId,
         CancellationToken cancellationToken)

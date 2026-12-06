@@ -1321,6 +1321,15 @@
                                             <TextBlock Text="{DynamicResource L.Pref.About.Link.GitHub}" />
                                         </StackPanel>
                                     </Button>
+                                    <Button Classes="btn sm ghost" Command="{Binding OpenGiteeCommand}"
+                                            IsVisible="{Binding CanOpenGitee}"
+                                            AutomationProperties.Name="OpenGitee">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource Icon.ArrowRight}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      Foreground="{DynamicResource DimBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Pref.About.Link.Gitee}" />
+                                        </StackPanel>
+                                    </Button>
                                     <Button Classes="btn sm ghost" Command="{Binding OpenDocumentationCommand}"
                                             AutomationProperties.Name="OpenDocumentation">
                                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1345,6 +1354,15 @@
                                             <PathIcon Data="{StaticResource Icon.ArrowRight}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                                       Foreground="{DynamicResource DimBrush}" />
                                             <TextBlock Text="{DynamicResource L.Pref.About.Link.DevTutorial}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button Classes="btn sm ghost" Command="{Binding OpenDonationCommand}"
+                                            IsVisible="{Binding CanOpenDonation}"
+                                            AutomationProperties.Name="OpenDonation">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <PathIcon Data="{StaticResource Icon.ArrowRight}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      Foreground="{DynamicResource DimBrush}" />
+                                            <TextBlock Text="{DynamicResource L.Pref.About.Link.Donation}" />
                                         </StackPanel>
                                     </Button>
                                 </StackPanel>

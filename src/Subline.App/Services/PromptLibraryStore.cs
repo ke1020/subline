@@ -119,8 +119,14 @@ public sealed class PromptLibraryStore : IPromptLibraryStore
                     ? $"未命名提示词 {index + 1}"
                     : entry.Name.Trim();
                 var category = ParseCategory(entry.Category);
+                if (category is null)
+                {
+                    // 旧版「仅纠错」提示词已无对应功能，读取时直接跳过。
+                    continue;
+                }
+
                 var id = string.IsNullOrWhiteSpace(entry.Id)
-                    ? CreateStableId(name, category, index)
+                    ? CreateStableId(name, category.Value, index)
                     : entry.Id.Trim();
 
                 if (!usedIds.Add(id))
@@ -129,7 +135,7 @@ public sealed class PromptLibraryStore : IPromptLibraryStore
                     usedIds.Add(id);
                 }
 
-                prompts.Add(new PromptTemplate(id, name, category, entry.Content ?? string.Empty));
+                prompts.Add(new PromptTemplate(id, name, category.Value, entry.Content ?? string.Empty));
             }
 
             return prompts;
@@ -142,10 +148,8 @@ public sealed class PromptLibraryStore : IPromptLibraryStore
 
     private static List<PromptTemplate> CreateFallbackDefaults() => new()
     {
-        new PromptTemplate("default-proofread", "默认纠错", PromptCategory.Proofread,
-            CorrectionTranslationDefaults.ProofreadPrompt),
-        new PromptTemplate("default-proofread-translate", "默认纠错+翻译",
-            PromptCategory.ProofreadTranslate, CorrectionTranslationDefaults.TranslatePrompt)
+        new PromptTemplate("default-translate", "默认翻译", PromptCategory.Translate,
+            TranslationDefaults.Prompt)
     };
 
     private static string CreateStableId(string name, PromptCategory category, int index)
@@ -154,18 +158,21 @@ public sealed class PromptLibraryStore : IPromptLibraryStore
         return $"prompt-{Convert.ToHexString(hash)[..12].ToLowerInvariant()}";
     }
 
-    private static string CategoryKey(PromptCategory category)
-        => category == PromptCategory.ProofreadTranslate ? "proofreadTranslate" : "proofread";
+    private static string CategoryKey(PromptCategory category) => "translate";
 
-    private static PromptCategory ParseCategory(string? category)
+    /// <summary>
+    /// 旧配置里的「纠错+翻译」归入翻译；「仅纠错」没有对应功能，返回 null 由调用方跳过。
+    /// 缺省分类按翻译处理，方便用户手写 prompts.json 时省略该字段。
+    /// </summary>
+    private static PromptCategory? ParseCategory(string? category)
     {
         var value = category?.Trim();
-        return string.Equals(value, "proofreadTranslate", StringComparison.OrdinalIgnoreCase)
-               || string.Equals(value, "proofread+translate", StringComparison.OrdinalIgnoreCase)
-               || string.Equals(value, "ProofreadTranslate", StringComparison.OrdinalIgnoreCase)
-               || string.Equals(value, "纠错+翻译", StringComparison.OrdinalIgnoreCase)
-            ? PromptCategory.ProofreadTranslate
-            : PromptCategory.Proofread;
+        return value?.ToLowerInvariant() switch
+        {
+            null or "" => PromptCategory.Translate,
+            "proofread" or "correction" or "纠错" => null,
+            _ => PromptCategory.Translate
+        };
     }
 
     private sealed class PromptDto

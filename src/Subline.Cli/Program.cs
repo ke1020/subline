@@ -26,9 +26,6 @@ switch (command)
     case "run":
         return await PlanAsync(provider, options, dryRun: false);
 
-    case "llm":
-        return await CompleteAsync(provider, options);
-
     case "help":
     default:
         PrintHelp();
@@ -109,29 +106,6 @@ static async Task<int> PlanAsync(IServiceProvider provider, Dictionary<string, s
     return result.Succeeded ? 0 : 1;
 }
 
-static async Task<int> CompleteAsync(IServiceProvider provider, Dictionary<string, string> options)
-{
-    if (!options.TryGetValue("prompt", out var prompt))
-    {
-        Console.WriteLine("缺少参数：--prompt 为必填。");
-        return 2;
-    }
-
-    var client = provider.GetRequiredService<ILlmClient>();
-    try
-    {
-        var response = await client.CompleteAsync(new LlmRequest(prompt, options.GetValueOrDefault("system")));
-        Console.WriteLine($"model  : {response.Model}");
-        Console.WriteLine(response.Content);
-        return 0;
-    }
-    catch (Exception exception)
-    {
-        Console.WriteLine($"调用失败：{exception.Message}");
-        return 1;
-    }
-}
-
 static Dictionary<string, string> ParseOptions(IEnumerable<string> tokens)
 {
     var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -171,7 +145,6 @@ static void PrintHelp()
     Console.WriteLine("  probe                            探测 ffmpeg/ffprobe 路径与版本");
     Console.WriteLine("  plan  --input <f> --output <f>   仅打印将要执行的 ffmpeg 参数");
     Console.WriteLine("  run   --input <f> --output <f>   执行 ffmpeg 并打印进度");
-    Console.WriteLine("  llm   --prompt <text>            调用大模型（需配置密钥环境变量）");
     Console.WriteLine();
     Console.WriteLine("  通用选项：--kind remux|extract-audio|burn-in --subtitle <ass>");
     Console.WriteLine("            --format wav|flac|mp3|aac --sample-rate 16000 --channels 1");

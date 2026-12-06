@@ -118,7 +118,7 @@ public sealed class Localizer
         if (persist)
         {
             _settings.Current.Language = language.ToCultureName();
-            _settings.Current.LanguageEdition = _edition?.Profile.Edition;
+            _settings.Current.LanguageEdition = _edition?.Edition;
             _settings.Save();
         }
 

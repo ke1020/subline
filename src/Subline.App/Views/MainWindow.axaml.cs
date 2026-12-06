@@ -625,7 +625,7 @@ public partial class MainWindow : Window
 
         // 模型页拖入 .zip：按离线包导入处理，不显示「添加媒体」的全窗口遮罩。
         var paths = GetDroppedPaths(e);
-        var packageDrop = accepted && vm.IsModelsPage && vm.Models.IsLocalTabActive
+        var packageDrop = accepted && vm.IsModelsPage
                           && paths.Count > 0 && paths.All(IsPackageFile);
 
         if (vm.Models.IsPackageDragOver != packageDrop)
@@ -668,7 +668,7 @@ public partial class MainWindow : Window
         }
 
         // 模型页拖入的 .zip 是离线包，交给模型页自动识别模型 / 引擎。
-        if (vm.IsModelsPage && vm.Models.IsLocalTabActive && paths.All(IsPackageFile))
+        if (vm.IsModelsPage && paths.All(IsPackageFile))
         {
             try
             {

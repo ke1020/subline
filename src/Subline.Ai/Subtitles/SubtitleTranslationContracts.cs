@@ -1,13 +1,11 @@
-using Subline.Core;
 using Subline.Core.Diagnostics;
 
 namespace Subline.Ai.Subtitles;
 
-/// <summary>字幕纠错 / 纠错+翻译的输入契约。</summary>
-public sealed record SubtitleCorrectionRequest(
+/// <summary>字幕翻译的输入契约。</summary>
+public sealed record SubtitleTranslationRequest(
     string SourcePath,
     string OutputDirectory,
-    TranslateMode Mode,
     string Prompt = "",
     string TargetLanguage = "",
     string ProfileId = "",
@@ -15,10 +13,10 @@ public sealed record SubtitleCorrectionRequest(
     IDebugTrace? Trace = null);
 
 /// <summary>
-/// 字幕纠错 / 翻译的产物：SRT 与纯文本各一份；调试模式下另有大模型原始返回。
+/// 字幕翻译的产物：SRT 与纯文本各一份；调试模式下另有大模型原始返回。
 /// <paramref name="RevertedCount"/> 为行数对不齐而被回退原文的字幕条数，<paramref name="BatchCount"/> 为分批数。
 /// </summary>
-public sealed record SubtitleCorrectionResult(
+public sealed record SubtitleTranslationResult(
     string SubtitlePath,
     string TextPath,
     int CueCount,
@@ -27,10 +25,10 @@ public sealed record SubtitleCorrectionResult(
     int RevertedCount = 0,
     int BatchCount = 0);
 
-public interface ISubtitleCorrectionService
+public interface ISubtitleTranslationService
 {
-    Task<SubtitleCorrectionResult> CorrectAsync(
-        SubtitleCorrectionRequest request,
+    Task<SubtitleTranslationResult> TranslateAsync(
+        SubtitleTranslationRequest request,
         IProgress<double>? progress,
         CancellationToken cancellationToken);
 }

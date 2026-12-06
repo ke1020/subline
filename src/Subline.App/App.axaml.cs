@@ -77,9 +77,6 @@ public partial class App : Application
             options.ModelsRoot = settings.Current.ModelsRoot;
         });
 
-        // 密钥存储按平台选择：Windows 用 DPAPI，macOS / Linux 用 AES-GCM 文件（DPAPI 在那两个平台不存在）。
-        services.AddSingleton<ISecretStore>(SecretStores.CreateDefault());
-        services.AddSingleton<ILlmProfileStore, SettingsLlmProfileStore>();
         services.AddSingleton<IPromptLibraryStore, PromptLibraryStore>();
 
         services.AddSingleton<Localizer>();
