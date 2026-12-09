@@ -409,8 +409,8 @@
       ]
     },
     {
-      "id": "hy-mt2-1.8b-q4_k_m",
-      "name": "Hy-MT2 1.8B Q4_K_M",
+      "id": "hy-mt3-1.8b-q4_k_m",
+      "name": "Hy-MT3 1.8B Q4_K_M",
       "kind": "translate",
       "engine": "llamacpp",
       "subdirectory": "translate",
@@ -418,17 +418,17 @@
       "languages": ["zh", "en", "ja", "ko", "yue", "es", "de", "fr", "ru", "pt", "it", "ar", "vi", "th", "id", "tr"],
       "isStreaming": false,
       "quantization": "q4_k_m",
-      "sizeBytes": 1133080448,
-      "fileName": "Hy-MT2-1.8B-Q4_K_M.gguf",
+      "sizeBytes": 1348432160,
+      "fileName": "Hy-MT3-1.8B-Q4_K_M.gguf",
       "archive": "gguf",
       "description": {
-        "zh-Hans": "腾讯混元 Hy-MT2 1.8B 的 Q4_K_M 量化版：面向逐句字幕翻译的轻量多语种模型，覆盖中英日韩等 30 余种语言。本机推理，字幕不入第三方接口；需搭配 llama.cpp 引擎（应用内下载），纯 CPU 即可运行。",
-        "en": "Q4_K_M build of Tencent Hunyuan Hy-MT2 1.8B: a small multilingual model tuned for sentence-by-sentence subtitle translation across 30+ languages. Runs fully offline, so subtitles never leave the machine; requires the llama.cpp engine (in-app download) and works on CPU alone.",
-        "ja": "Tencent Hunyuan Hy-MT2 1.8B の Q4_K_M 量子化版。文単位の字幕翻訳に特化した軽量多言語モデルで、中英日韓など 30 以上の言語に対応します。推論はすべてローカルで字幕が外部に送られません。llama.cpp エンジン（アプリ内でダウンロード）が必要で、CPU のみでも動作します。"
+        "zh-Hans": "腾讯混元 Hy-MT3 1.8B 的 Q4_K_M 量化版：第三代字幕翻译模型，语种从 Hy-MT2 的 38 种扩到 102 种，真实场景误译减少 43%、漏译增译减少 74%。本机推理，字幕不入第三方接口；需搭配 llama.cpp 引擎（应用内下载），纯 CPU 即可运行。",
+        "en": "Q4_K_M build of Tencent Hunyuan Hy-MT3 1.8B: the third-generation subtitle translation model, covering 102 languages (up from 38 in Hy-MT2) with 43% fewer mistranslations and 74% fewer omissions/additions on real-world data. Runs fully offline, so subtitles never leave the machine; requires the llama.cpp engine (in-app download) and works on CPU alone.",
+        "ja": "Tencent Hunyuan Hy-MT3 1.8B の Q4_K_M 量子化版。第 3 世代の字幕翻訳モデルで、対応言語は Hy-MT2 の 38 から 102 に拡大し、実データでの誤訳が 43%、脱落・付加が 74% 減少します。推論はすべてローカルで字幕が外部に送られません。llama.cpp エンジン（アプリ内でダウンロード）が必要で、CPU のみでも動作します。"
       },
       "downloadUrls": [
-        "https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf?download=true",
-        "https://hf-mirror.com/tencent/Hy-MT2-1.8B-GGUF/resolve/main/Hy-MT2-1.8B-Q4_K_M.gguf?download=true"
+        "https://huggingface.co/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf?download=true",
+        "https://hf-mirror.com/tencent/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_K_M.gguf?download=true"
       ]
     }
   ]

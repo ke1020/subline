@@ -1,5 +1,6 @@
 using System.Text.Json;
 
+using Subline.Ai.Downloads;
 using Subline.Core;
 using Subline.Localization;
 
@@ -137,11 +138,23 @@ public sealed class EditionService : IEditionService
 
     public bool GitHubMirrorEnabled => Profile.Downloads?.EnableGithubProxy ?? IsDomestic;
 
-    /// <summary>开关关闭时返回 null，下载层据此完全走原网址。</summary>
+    /// <summary>
+    /// 开关开启时返回生效的镜像前缀：配置了 <c>githubProxy</c> 用配置值，留空回落到
+    /// <see cref="GitHubMirror.DefaultPrefix"/>；开关关闭时返回 null，下载层完全走原网址。
+    /// </summary>
     public string? GitHubMirrorPrefix
-        => !GitHubMirrorEnabled || string.IsNullOrWhiteSpace(Profile.Downloads?.GithubProxy)
-            ? null
-            : Profile.Downloads!.GithubProxy!.Trim();
+    {
+        get
+        {
+            if (!GitHubMirrorEnabled)
+            {
+                return null;
+            }
+
+            var configured = Profile.Downloads?.GithubProxy?.Trim();
+            return string.IsNullOrWhiteSpace(configured) ? GitHubMirror.DefaultPrefix : configured;
+        }
+    }
 
     public AppLanguage DefaultLanguage
         => IsDomestic ? AppLanguage.ZhHans : AppLanguage.English;

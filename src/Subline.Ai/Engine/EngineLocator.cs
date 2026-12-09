@@ -370,22 +370,53 @@ public sealed partial class EngineLocator
                 return null;
             }
 
-            var output = await process.StandardOutput.ReadToEndAsync(timeout.Token).ConfigureAwait(false);
+            var stdoutTask = process.StandardOutput.ReadToEndAsync(timeout.Token);
+            var stderrTask = process.StandardError.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
 
-            var match = VersionPattern().Match(output);
-            if (match.Success)
+            // llama.cpp 把 --version 打到 stderr，必须两路都读，否则永远拿不到版本。
+            var output = (await stdoutTask.ConfigureAwait(false)) + "\n"
+                + (await stderrTask.ConfigureAwait(false));
+
+            // llama.cpp 同时打上游语义化版本和构建号（如「version: 0.9.0-dev (build 12182, commit ...)」），
+            // 用户关心的是 b12182 这种构建号，所以先认 build 关键字。
+            var build = BuildKeywordPattern().Match(output);
+            if (build.Success)
             {
-                return match.Groups[1].Value;
+                return $"b{build.Groups[1].Value}";
             }
 
-            return null;
+            // 再认带 version 标签的语义化版本，避免把「built with Clang 20.1.8」的编译器版本当成引擎版本。
+            var labeled = VersionLabeledPattern().Match(output);
+            if (labeled.Success)
+            {
+                return labeled.Groups[1].Value;
+            }
+
+            // 最后兼容只写「version: 12182」或「b12182」的构建。
+            var buildNumber = BuildNumberPattern().Match(output);
+            if (buildNumber.Success)
+            {
+                return $"b{buildNumber.Groups[1].Value}";
+            }
+
+            var match = VersionPattern().Match(output);
+            return match.Success ? match.Groups[1].Value : null;
         }
         catch (Exception ex) when (ex is OperationCanceledException or IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             return null;
         }
     }
+
+    [GeneratedRegex(@"(?im)\bbuild\s*[:=]?\s*b?(\d{3,7})\b", RegexOptions.CultureInvariant)]
+    private static partial Regex BuildKeywordPattern();
+
+    [GeneratedRegex(@"(?im)\bversion\s*[:=]\s*v?(\d+\.\d+\.\d+)", RegexOptions.CultureInvariant)]
+    private static partial Regex VersionLabeledPattern();
+
+    [GeneratedRegex(@"(?im)\b(?:version|build)\s*[:=]?\s*b?(\d{3,7})\b", RegexOptions.CultureInvariant)]
+    private static partial Regex BuildNumberPattern();
 
     [GeneratedRegex(@"(\d+\.\d+\.\d+)", RegexOptions.CultureInvariant)]
     private static partial Regex VersionPattern();

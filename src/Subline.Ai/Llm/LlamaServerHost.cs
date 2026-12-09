@@ -39,8 +39,8 @@ public interface ILocalLlmHost : IDisposable
 public sealed class LlamaServerHost : ILocalLlmHost
 {
     /// <summary>
-    /// 上下文长度：字幕按 4000 字符分批，翻译后长度可能接近原文，16k 才留得住输入 + 输出；
-    /// 1.8B 模型的 KV cache 在这个长度上约 1 GB，端侧可接受。
+    /// 上下文长度：字幕逐条请求很短，但手动提示词可能较长、模型输出也可能发散，
+    /// 16k 才留得住输入 + 输出；1.8B 模型的 KV cache 在这个长度上约 1 GB，端侧可接受。
     /// </summary>
     private const int ContextSize = 16384;
 
@@ -114,11 +114,11 @@ public sealed class LlamaServerHost : ILocalLlmHost
                 "-m", model.ModelPath,
                 "--host", "127.0.0.1",
                 "--port", port.ToString(CultureInfo.InvariantCulture),
-                // 用 GGUF 内嵌的 Jinja 模板渲染对话：Hy-MT2 这类翻译模型依赖它。
+                // 用 GGUF 内嵌的 Jinja 模板渲染对话：Hy-MT3 这类翻译模型依赖它。
                 "--jinja",
                 "-c", ContextSize.ToString(CultureInfo.InvariantCulture),
                 "-t", Math.Max(2, Environment.ProcessorCount / 2).ToString(CultureInfo.InvariantCulture),
-                // 字幕是逐批串行请求，多 slot 只会翻倍占用 KV cache。
+                // 字幕是串行请求，多 slot 只会翻倍占用 KV cache。
                 "-np", "1",
                 // CPU 构建传 0 即无 GPU 层；vulkan / metal 构建按需全部卸载到显存。
                 "-ngl", useGpu ? "99" : "0"

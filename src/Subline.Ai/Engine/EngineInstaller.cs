@@ -47,6 +47,27 @@ public sealed class EngineInstaller
     public bool IsInstalled(EngineAsset asset)
         => File.Exists(Path.Combine(GetTargetDirectory(asset), _spec.ExecutableName));
 
+    /// <summary>
+    /// 卸载整个引擎目录（该引擎下所有 RID / 构建），返回失败原因，成功时为 null。
+    /// 直接删 <see cref="ToolsRoot"/>：只删当前构建会留下别的变体，卡片依旧显示「已安装」。
+    /// </summary>
+    public string? Uninstall()
+    {
+        try
+        {
+            if (Directory.Exists(ToolsRoot))
+            {
+                Directory.Delete(ToolsRoot, recursive: true);
+            }
+
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex.Message;
+        }
+    }
+
     public async Task<EngineRuntime> InstallAsync(EngineAsset asset, IProgress<EngineInstallProgress>? progress,
         CancellationToken cancellationToken)
     {

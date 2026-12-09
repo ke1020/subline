@@ -76,14 +76,22 @@ public sealed partial class ModelsViewModel : ObservableObject
     {
         foreach (var spec in EngineSpecs.All)
         {
+            // 卡片上要写清这个引擎是给哪些模型用的，否则用户不知道缺的是哪一环。
+            var usedBy = ModelCatalog.All
+                .Where(model => model.EngineId == spec.Id)
+                .Select(model => model.Name)
+                .ToList();
+
             var card = new EngineInstallCardViewModel(spec, _engines, _localizer, _shell, _dialogs,
-                _enginePackages, _dispatcher, _notify, _edition.AllowsDownloads);
+                _enginePackages, _dispatcher, _notify, usedBy, _edition.AllowsDownloads);
             card.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == nameof(EngineInstallCardViewModel.IsMissing))
                 {
                     OnPropertyChanged(nameof(HasMissingEngines));
                     OnPropertyChanged(nameof(EngineGroupHeader));
+                    // 引擎装上 / 卸载后分类里的「已安装 / 总数」要跟着变。
+                    UpdateLocalCategories();
                 }
             };
 
@@ -116,7 +124,6 @@ public sealed partial class ModelsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsTranslationCategorySelected))]
     [NotifyPropertyChangedFor(nameof(IsOtherCategorySelected))]
     [NotifyPropertyChangedFor(nameof(IsEngineCategorySelected))]
-    [NotifyPropertyChangedFor(nameof(SelectedCategoryHeader))]
     [NotifyPropertyChangedFor(nameof(IsSelectedCategoryEmpty))]
     private LocalModelCategory _selectedCategory = LocalModelCategory.Transcription;
 
@@ -130,9 +137,6 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public bool IsEngineCategorySelected => SelectedCategory == LocalModelCategory.Engine;
 
-    public string SelectedCategoryHeader =>
-        _localizer.Format(CategoryHeaderKey(SelectedCategory), SelectedCategoryCount);
-
     public bool IsSelectedCategoryEmpty => SelectedCategoryCount == 0;
 
     public string SelectedCategoryEmptyText => _localizer.Get("Models.Category.Empty");
@@ -145,15 +149,6 @@ public sealed partial class ModelsViewModel : ObservableObject
         LocalModelCategory.Other => OtherModels.Count,
         LocalModelCategory.Engine => EngineCards.Count,
         _ => 0
-    };
-
-    private static string CategoryHeaderKey(LocalModelCategory category) => category switch
-    {
-        LocalModelCategory.Transcription => "Models.Local.Group.Transcription",
-        LocalModelCategory.Voice => "Models.Local.Group.Voice",
-        LocalModelCategory.Translation => "Models.Local.Group.Translate",
-        LocalModelCategory.Engine => "Models.Local.Group.Engine",
-        _ => "Models.Local.Group.Other"
     };
 
     /// <summary>分类分组：引擎单列一组，模型按转写 / 配音 / 翻译 / 其它分四组（都受当前筛选影响）。</summary>
@@ -171,16 +166,11 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public string LocalTabText => _localizer.Get("Models.Tab.Local");
 
-    public string LocalHint => IsDomesticEdition && !_edition.AllowsDownloads
-        ? _localizer.Format("Models.Local.HintDomestic", _installer.ModelsRoot)
-        : _localizer.Format("Models.Local.Hint", _installer.ModelsRoot);
+    public string LocalHint => _localizer.Get("Models.Local.Hint");
 
     public string ImportText => _localizer.Get("Models.Import.Package");
 
     public string ImportHint => _localizer.Get("Models.Import.PackageHint");
-
-    /// <summary>国内版：页头安装提示与下载入口都按此开关收敛。</summary>
-    public bool IsDomesticEdition => _edition.IsDomestic;
 
     /// <summary>导入 / 导出跑大文件时禁用相关按钮，避免并发写同一批权重。</summary>
     [ObservableProperty]
@@ -200,12 +190,6 @@ public sealed partial class ModelsViewModel : ObservableObject
     private string? _packageStatus;
 
     public bool HasPackageStatus => !string.IsNullOrEmpty(PackageStatus);
-
-    /// <summary>拖入离线包时显示整页提示；由主窗口在拖拽阶段设置。</summary>
-    [ObservableProperty]
-    private bool _isPackageDragOver;
-
-    public string PackageDropText => _localizer.Get("Models.Import.DropHint");
 
     /// <summary>只有发行配置里配好模型下载页时才显示「下载模型」入口。</summary>
     public bool CanOpenModelDownloads => !string.IsNullOrWhiteSpace(_edition.Links.ModelPackages);
@@ -345,9 +329,13 @@ public sealed partial class ModelsViewModel : ObservableObject
             return;
         }
 
+        var name = result.Kind == PackageKind.Engine && !string.IsNullOrWhiteSpace(result.Version)
+            ? $"{result.Name} {result.Version}"
+            : result.Name;
+
         Notify(result.Kind == PackageKind.Engine
-            ? _localizer.Format("Models.Engine.Package.Imported", result.Name, result.Variant)
-            : _localizer.Format("Models.Package.Imported", result.Name));
+            ? _localizer.Format("Models.Engine.Package.Imported", name, result.Variant)
+            : _localizer.Format("Models.Package.Imported", name));
     }
 
     /// <summary>把卡片上这一个已安装模型打包成 zip，供离线转移到另一台机器。</summary>
@@ -472,18 +460,21 @@ public sealed partial class ModelsViewModel : ObservableObject
     private void BuildLocalCategories()
     {
         LocalCategories.Clear();
-        LocalCategories.Add(new LocalCategoryViewModel(this, LocalModelCategory.Transcription,
-            () => _localizer.Get("Models.Category.Transcription")));
+
+        // 引擎是模型的运行前提，排在分类首位。
+        LocalCategories.Add(new LocalCategoryViewModel(this, LocalModelCategory.Engine,
+            () => _localizer.Get("Models.Category.Engine")));
+        var transcription = new LocalCategoryViewModel(this, LocalModelCategory.Transcription,
+            () => _localizer.Get("Models.Category.Transcription"));
+        LocalCategories.Add(transcription);
         LocalCategories.Add(new LocalCategoryViewModel(this, LocalModelCategory.Voice,
             () => _localizer.Get("Models.Category.Voice")));
         LocalCategories.Add(new LocalCategoryViewModel(this, LocalModelCategory.Translation,
             () => _localizer.Get("Models.Category.Translation")));
         LocalCategories.Add(new LocalCategoryViewModel(this, LocalModelCategory.Other,
             () => _localizer.Get("Models.Category.Other")));
-        LocalCategories.Add(new LocalCategoryViewModel(this, LocalModelCategory.Engine,
-            () => _localizer.Get("Models.Category.Engine")));
 
-        LocalCategories[0].IsSelected = true;
+        transcription.IsSelected = true;
         SelectedCategory = LocalModelCategory.Transcription;
     }
 
@@ -556,7 +547,6 @@ public sealed partial class ModelsViewModel : ObservableObject
             category.Total = total;
         }
 
-        OnPropertyChanged(nameof(SelectedCategoryHeader));
         OnPropertyChanged(nameof(IsSelectedCategoryEmpty));
     }
 
@@ -576,18 +566,11 @@ public sealed partial class ModelsViewModel : ObservableObject
         return (installed, total);
     }
 
-    internal string FormatCategoryCount(int installed, int total)
-        => _localizer.Format("Models.Category.Count", installed, total);
+    internal string FormatCategoryInstalled(int installed)
+        => _localizer.Format("Models.Category.Installed", installed);
 
-    internal static string KindKey(ModelKind kind) => kind switch
-    {
-        ModelKind.Punctuation => "Models.Kind.Punctuation",
-        ModelKind.Tts => "Models.Kind.Tts",
-        ModelKind.Translate => "Models.Kind.Translate",
-        ModelKind.Aligner => "Models.Kind.Aligner",
-        ModelKind.Enhance => "Models.Kind.Enhance",
-        _ => "Models.Kind.Asr"
-    };
+    internal string FormatCategoryTotal(int total)
+        => _localizer.Format("Models.Category.Total", total);
 
     private void NotifyLocalGroups()
     {
@@ -642,12 +625,10 @@ public sealed partial class ModelsViewModel : ObservableObject
         OnPropertyChanged(nameof(Subtitle));
         OnPropertyChanged(nameof(LocalTabText));
         OnPropertyChanged(nameof(LocalHint));
-        OnPropertyChanged(nameof(SelectedCategoryHeader));
         OnPropertyChanged(nameof(SelectedCategoryEmptyText));
         OnPropertyChanged(nameof(ImportText));
         OnPropertyChanged(nameof(ImportHint));
 
-        OnPropertyChanged(nameof(PackageDropText));
         OnPropertyChanged(nameof(EngineGroupHeader));
         NotifyLocalGroups();
 
@@ -719,16 +700,24 @@ public sealed partial class LocalCategoryViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSelected;
 
-    public string CountText => _owner.FormatCategoryCount(Installed, Total);
+    public string TotalText => _owner.FormatCategoryTotal(Total);
 
-    partial void OnInstalledChanged(int value) => OnPropertyChanged(nameof(CountText));
+    /// <summary>已安装数量单独一行，总数量在菜单右侧。</summary>
+    public string InstalledText => _owner.FormatCategoryInstalled(Installed);
 
-    partial void OnTotalChanged(int value) => OnPropertyChanged(nameof(CountText));
+    partial void OnInstalledChanged(int value)
+    {
+        OnPropertyChanged(nameof(TotalText));
+        OnPropertyChanged(nameof(InstalledText));
+    }
+
+    partial void OnTotalChanged(int value) => OnPropertyChanged(nameof(TotalText));
 
     public void NotifyLanguageChanged()
     {
         OnPropertyChanged(nameof(Label));
-        OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(TotalText));
+        OnPropertyChanged(nameof(InstalledText));
     }
 
     [RelayCommand]
@@ -815,8 +804,6 @@ public sealed partial class LocalModelViewModel : ObservableObject
     public string SizeText => ModelsViewModel.FormatSize(_descriptor.SizeBytes);
 
     public bool IsStreaming => _descriptor.IsStreaming;
-
-    public string KindText => _localizer.Get(ModelsViewModel.KindKey(_descriptor.Kind));
 
     public string ModeText => _localizer.Get(_descriptor.IsStreaming
         ? "Models.Kind.Streaming"
@@ -1025,7 +1012,6 @@ public sealed partial class LocalModelViewModel : ObservableObject
 
     public void NotifyLanguageChanged()
     {
-        OnPropertyChanged(nameof(KindText));
         OnPropertyChanged(nameof(ModeText));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(ActionText));

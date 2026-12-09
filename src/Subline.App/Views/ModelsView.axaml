@@ -9,22 +9,16 @@
         <!-- 本地模型卡片（U30）：两列布局，内容竖向排布以适配半宽；已安装 / 未安装两个分组共用。
              卡片自带 8px 右/下边距即卡片间距，容器用 -8 右边距抵消行尾空白。 -->
         <DataTemplate x:Key="LocalModelCardTemplate" x:DataType="vm:LocalModelViewModel">
-            <Border Classes="model-card" Classes.installed="{Binding IsInstalled}" Margin="0,0,8,8">
+            <Border Classes="model-card" Margin="0,0,8,8">
                 <Grid RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8">
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
                         <Border Classes="model-chip">
                             <TextBlock Text="{Binding Priority}" />
                         </Border>
-                        <!-- 类型标签紧跟名称：内层 Grid 而非 StackPanel，名称过长时截断而不是把标签顶出列宽 -->
-                        <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto" ColumnSpacing="6"
-                              VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Name}"
-                                       FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="Medium"
-                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            <Border Grid.Column="1" Classes="model-chip kind">
-                                <TextBlock Text="{Binding KindText}" />
-                            </Border>
-                        </Grid>
+                        <!-- 名称过长时截断，状态徽标固定在右侧 -->
+                        <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                   FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="Medium"
+                                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                         <Border Grid.Column="2" Classes="state-badge" Classes.installed="{Binding IsInstalled}"
                                     VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" Spacing="5">
@@ -169,12 +163,18 @@
                         <DataTemplate x:DataType="vm:LocalCategoryViewModel">
                             <Button Classes="local-category" Classes.active="{Binding IsSelected}"
                                     Command="{Binding SelectCommand}">
-                                <StackPanel Spacing="3">
-                                    <TextBlock Text="{Binding Label}" FontWeight="Medium" />
-                                    <TextBlock Text="{Binding CountText}"
+                                <Grid RowDefinitions="Auto,Auto" RowSpacing="3">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBlock Text="{Binding Label}" FontWeight="Medium" />
+                                        <TextBlock Grid.Column="1" Text="{Binding TotalText}"
+                                                   FontSize="{DynamicResource FontSizeCaption}"
+                                                   Foreground="{DynamicResource Dim2Brush}"
+                                                   VerticalAlignment="Center" />
+                                    </Grid>
+                                    <TextBlock Grid.Row="1" Text="{Binding InstalledText}"
                                                FontSize="{DynamicResource FontSizeCaption}"
                                                Foreground="{DynamicResource Dim2Brush}" />
-                                </StackPanel>
+                                </Grid>
                             </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
@@ -184,9 +184,6 @@
             <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
                 <StackPanel Spacing="10">
-                    <TextBlock Text="{Binding SelectedCategoryHeader}"
-                               FontSize="{DynamicResource FontSizeSubtitle}" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextBrush}" />
                     <TextBlock Text="{Binding SelectedCategoryEmptyText}"
                                IsVisible="{Binding IsSelectedCategoryEmpty}"
                                Classes="dim2" TextWrapping="Wrap" />
@@ -214,6 +211,30 @@
                                                     </StackPanel>
                                                     <TextBlock Text="{Binding InfoText}" Classes="dim2" TextWrapping="Wrap"
                                                                FontSize="{DynamicResource FontSizeCaption}" />
+                                                    <!-- 构建选择：同一平台下 cuda / vulkan / cpu 等，硬件不匹配时只在下方提示，不禁止安装 -->
+                                                    <StackPanel Orientation="Horizontal" Spacing="8"
+                                                                IsVisible="{Binding ShowVariantPicker}">
+                                                        <TextBlock Text="{DynamicResource L.Models.Engine.Variant}"
+                                                                   Classes="dim2" VerticalAlignment="Center"
+                                                                   FontSize="{DynamicResource FontSizeCaption}" />
+                                                        <ComboBox Classes="param" MinWidth="120"
+                                                                  ItemsSource="{Binding Variants}"
+                                                                  SelectedItem="{Binding SelectedVariant}"
+                                                                  AutomationProperties.Name="EngineVariant">
+                                                            <ComboBox.ItemTemplate>
+                                                                <DataTemplate x:DataType="vm:EngineVariantOption">
+                                                                    <TextBlock Text="{Binding Label}" />
+                                                                </DataTemplate>
+                                                            </ComboBox.ItemTemplate>
+                                                        </ComboBox>
+                                                    </StackPanel>
+                                                    <TextBlock Text="{Binding VariantWarningText}"
+                                                               IsVisible="{Binding ShowVariantWarning}"
+                                                               Foreground="{DynamicResource AmberBrush}" TextWrapping="Wrap"
+                                                               FontSize="{DynamicResource FontSizeCaption}" />
+                                                    <TextBlock Text="{Binding UsedByText}" IsVisible="{Binding HasUsedBy}"
+                                                               Classes="dim2" TextWrapping="Wrap"
+                                                               FontSize="{DynamicResource FontSizeCaption}" />
                                                     <ProgressBar IsVisible="{Binding ShowProgress}"
                                                                  Value="{Binding Progress}" Maximum="100" Height="3"
                                                                  Margin="0,2,0,0" />
@@ -231,6 +252,19 @@
                                                                       Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
                                                                       Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
                                                             <TextBlock Text="{DynamicResource L.Models.Engine.Export}"
+                                                                       VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Button>
+                                                    <Button Classes="btn sm"
+                                                            Command="{Binding UninstallCommand}"
+                                                            IsVisible="{Binding CanUninstall}"
+                                                            ToolTip.Tip="{DynamicResource L.Models.Engine.UninstallHint}"
+                                                            AutomationProperties.Name="UninstallEngine">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <PathIcon Data="{StaticResource Icon.Delete}"
+                                                                      Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                                      Foreground="{DynamicResource TextBrush}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{DynamicResource L.Models.Engine.Uninstall}"
                                                                        VerticalAlignment="Center" />
                                                         </StackPanel>
                                                     </Button>
@@ -315,19 +349,5 @@
                 </StackPanel>
             </ScrollViewer>
         </Grid>
-
-
-        <!-- 拖入离线包时的整页提示：主窗口识别 .zip 后置位，松开即导入 -->
-        <Border Grid.RowSpan="2" IsVisible="{Binding IsPackageDragOver}"
-                IsHitTestVisible="False" Background="{DynamicResource OverlayBrush}"
-                BorderBrush="{DynamicResource AccentDimBrush}" BorderThickness="2" CornerRadius="12">
-            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
-                <PathIcon Data="{StaticResource Icon.Models}"
-                          Width="{StaticResource IconSizeDropGlyph}" Height="{StaticResource IconSizeDropGlyph}"
-                          Foreground="{DynamicResource AccentTextBrush}" HorizontalAlignment="Center" />
-                <TextBlock Text="{Binding PackageDropText}" FontSize="{DynamicResource FontSizeTitle}"
-                           Foreground="{DynamicResource TextBrush}" HorizontalAlignment="Center" />
-            </StackPanel>
-        </Border>
     </Grid>
 </UserControl>

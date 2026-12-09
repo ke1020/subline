@@ -9,7 +9,7 @@
         x:Class="Subline.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Subline · 声刻"
-        Width="1440" Height="900"
+        Width="1280" Height="800"
         MinWidth="1080" MinHeight="680"
         WindowDecorations="None"
         TransparencyLevelHint="Transparent"
@@ -26,6 +26,8 @@
                 </StackPanel>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                     <TextBox Classes="param" Text="{Binding Text, Mode=TwoWay}" FontSize="{DynamicResource FontSizeCaption}"
+                             AcceptsReturn="{Binding IsMultiline}" TextWrapping="Wrap"
+                             MinHeight="{Binding InputMinHeight}"
                              ToolTip.Tip="{Binding Hint}" />
                     <Button Grid.Column="1" Classes="btn sm" IsVisible="{Binding CanBrowse}"
                             Content="{DynamicResource L.Pref.Video.Browse}"
@@ -65,6 +67,65 @@
                     </ComboBox.ItemTemplate>
                 </ComboBox>
                 <!-- 会静默降级的选项在这里常驻标注（T10），不依赖悬停提示 -->
+                <TextBlock Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Margin="0,4,0,0"
+                           TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource AmberBrush}" />
+            </StackPanel>
+        </DataTemplate>
+
+        <!-- 可搜索下拉：选项上百条（如目标语言 102 种）时，普通下拉翻不动。
+             输入框边输边过滤，右侧下拉按钮点开就是完整列表（不输入也能浏览）。 -->
+        <DataTemplate DataType="{x:Type vm:SearchFieldViewModel}" x:DataType="vm:SearchFieldViewModel">
+            <StackPanel Margin="0,0,0,9" IsVisible="{Binding IsVisible}">
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
+                    <TextBlock Text="{Binding Label}" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource DimBrush}"
+                               ToolTip.Tip="{Binding Hint}" />
+                    <Ellipse Width="5" Height="5" Fill="{DynamicResource AmberBrush}" IsVisible="{Binding IsOverridden}" />
+                </StackPanel>
+                <!-- 外观与 ComboBox.param 对齐：圆角描边容器里放搜索框与箭头，
+                     悬停 / 聚焦改的都是这一个容器，而不是内部输入框。
+                     展开候选走窗口级的 PointerPressed（整块字段按下即展开），箭头只负责画图标，
+                     因此这里不再挂 Command：Click 依赖按下先落到按钮上，第一次常常落空。 -->
+                <Border x:Name="TargetLangField" Classes="lang-field">
+                    <Grid ColumnDefinitions="*,Auto,Auto">
+                        <TextBox x:Name="TargetLangInput" Classes="lang-input" Text="{Binding Text, Mode=TwoWay}"
+                                 PlaceholderText="{DynamicResource L.Param.TargetLanguageSearch}"
+                                 ToolTip.Tip="{Binding Hint}" />
+                        <!-- 清除当前选择：移除本文件的覆盖 / 分组取值，回落到默认语言 -->
+                        <Button Grid.Column="1" Classes="lang-clear" Focusable="False" IsTabStop="False"
+                                IsVisible="{Binding HasSelection}"
+                                Command="{Binding ClearSelectionCommand}"
+                                ToolTip.Tip="{DynamicResource L.Param.TargetLanguageClear}">
+                            <PathIcon Data="{StaticResource Icon.DismissCircle}"
+                                      Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
+                                      Foreground="{DynamicResource DimBrush}" />
+                        </Button>
+                        <Button Grid.Column="2" Classes="lang-chevron" Focusable="False" IsTabStop="False"
+                                ToolTip.Tip="{Binding Label}">
+                            <PathIcon Data="{StaticResource Icon.ArrowDown}"
+                                      Width="{StaticResource IconSizeXs}" Height="{StaticResource IconSizeXs}"
+                                      Foreground="{DynamicResource DimBrush}" />
+                        </Button>
+                    </Grid>
+                </Border>
+                <!-- 候选浮层：点选即写回参数并收起；点外面（IsLightDismissEnabled）也会收起 -->
+                <Popup IsOpen="{Binding IsDropDownOpen, Mode=TwoWay}"
+                       PlacementTarget="{Binding #TargetLangField}" Placement="Bottom"
+                       VerticalOffset="4" IsLightDismissEnabled="True">
+                    <Border Background="{DynamicResource Panel2Brush}" BorderBrush="{DynamicResource BorderLightBrush}"
+                            BorderThickness="1" CornerRadius="7" Padding="4"
+                            MinWidth="{Binding #TargetLangField.Bounds.Width}"
+                            BoxShadow="0 8 24 0 #66000000">
+                        <ListBox ItemsSource="{Binding Suggestions}"
+                                 SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
+                                 MaxHeight="260" Background="Transparent" BorderThickness="0">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ParamOptionViewModel">
+                                    <TextBlock Text="{Binding Display}" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </Popup>
                 <TextBlock Text="{Binding Warning}" IsVisible="{Binding HasWarning}" Margin="0,4,0,0"
                            TextWrapping="Wrap" FontSize="{DynamicResource FontSizeCaption}" Foreground="{DynamicResource AmberBrush}" />
             </StackPanel>
@@ -1320,23 +1381,31 @@
 
         <!-- ==================== 拖拽提示 ==================== -->
         <!-- U34：遮罩几乎不透明（OverlayStrongBrush），否则底下同位置的文字会透上来；
-             空状态在 IsDragOver 时本来就收起（ShowEmptyState），两层不再打架。 -->
-        <Border Grid.RowSpan="3" IsVisible="{Binding IsDragOver}" IsHitTestVisible="False"
+             空状态在 IsDragOver 时本来就收起（ShowEmptyState），两层不再打架。
+             媒体文件、模型包与引擎包共用这一层：文案随拖入内容切换。 -->
+        <Border Grid.RowSpan="3" IsVisible="{Binding ShowDropOverlay}" IsHitTestVisible="False"
                 Background="{DynamicResource OverlayStrongBrush}" CornerRadius="12">
             <Border Classes="dropzone" BorderBrush="{DynamicResource AccentBrush}"
                     Background="#145B8CFF" Margin="18">
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10">
                     <Border Classes="dz-icon">
-                        <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeDropGlyph}" Height="{StaticResource IconSizeDropGlyph}"
-                                  Foreground="{DynamicResource AccentBrush}" />
+                        <Panel>
+                            <PathIcon Data="{StaticResource Icon.Add}" Width="{StaticResource IconSizeDropGlyph}" Height="{StaticResource IconSizeDropGlyph}"
+                                      IsVisible="{Binding !IsPackageDragOver}"
+                                      Foreground="{DynamicResource AccentBrush}" />
+                            <PathIcon Data="{StaticResource Icon.Models}" Width="{StaticResource IconSizeDropGlyph}" Height="{StaticResource IconSizeDropGlyph}"
+                                      IsVisible="{Binding IsPackageDragOver}"
+                                      Foreground="{DynamicResource AccentBrush}" />
+                        </Panel>
                     </Border>
-                    <TextBlock Text="{DynamicResource L.Drop.Title}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Medium"
+                    <TextBlock Text="{Binding DropOverlayTitle}" FontSize="{DynamicResource FontSizeTitle}" FontWeight="Medium"
                                HorizontalAlignment="Center" />
                     <!-- 提示与格式清单抬到 dim（#8B93A4）：压在遮罩上时 dim2 的小字读起来太吃力 -->
-                    <TextBlock Text="{DynamicResource L.Drop.Hint}" FontSize="{DynamicResource FontSizeBody}"
+                    <TextBlock Text="{Binding DropOverlayHint}" FontSize="{DynamicResource FontSizeBody}"
                                Classes="dim" HorizontalAlignment="Center" />
                     <!-- U3：放下之前就能预期「哪些能收」，不必等导入后的 Toast -->
-                    <TextBlock Text="{Binding SupportedFormatsText}" FontSize="{DynamicResource FontSizeCaption}" LineHeight="17"
+                    <TextBlock Text="{Binding SupportedFormatsText}" IsVisible="{Binding ShowSupportedFormats}"
+                               FontSize="{DynamicResource FontSizeCaption}" LineHeight="17"
                                MaxWidth="480" TextWrapping="Wrap" TextAlignment="Center"
                                Classes="dim" HorizontalAlignment="Center" Margin="0,4,0,0" />
                 </StackPanel>
@@ -1428,12 +1497,6 @@
                 </StackPanel>
             </Border>
         </Grid>
-
-        <!-- 应用外框：叠一层不吃命中的 1px 描边，和桌面 / 同色应用区分开（规范 §16.1）。
-             圆角由 UpdateFrameCorner 与 RootFrame 同步，最大化时一起归零。 -->
-        <Border Name="RootBorder" Grid.RowSpan="3"
-                BorderBrush="{DynamicResource WindowBorderBrush}" BorderThickness="1"
-                CornerRadius="12" IsHitTestVisible="False" />
 
         <!-- 无边框窗口的边缘拖拽改尺寸：贴四边/四角的 6~12px 命中区 -->
         <controls:WindowResizeGrips Grid.RowSpan="3" />

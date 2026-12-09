@@ -11,7 +11,7 @@
     <AssemblyName>Subline</AssemblyName>
     <RootNamespace>Subline</RootNamespace>
     <!-- 首选项「关于」页展示的版本号；改版本只改这里 -->
-    <Version>1.0.0</Version>
+    <Version>0.1.0</Version>
     <!-- 发行版本：cn = 国内版（禁止在线下载模型 / 引擎），intl = 国际版（默认）。
          切换：dotnet build/publish -p:SublineEdition=cn -->
     <SublineEdition Condition="'$(SublineEdition)' == ''">intl</SublineEdition>

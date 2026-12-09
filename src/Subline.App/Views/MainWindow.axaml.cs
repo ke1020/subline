@@ -20,6 +20,7 @@ namespace Subline.Views;
 
 public partial class MainWindow : Window
 {
+    private readonly ISettingsStore? _settings;
     private readonly DispatcherTimer _hideDragOverlayTimer;
     private bool _queueDragActive;
     private bool _sectionDragActive;
@@ -29,8 +30,13 @@ public partial class MainWindow : Window
     /// <summary>托盘是否可用；不可用时关闭/最小化退回系统默认行为。</summary>
     public bool TrayAvailable { get; set; } = true;
 
-    public MainWindow()
+    public MainWindow() : this(null)
     {
+    }
+
+    public MainWindow(ISettingsStore? settings)
+    {
+        _settings = settings;
         InitializeComponent();
 
         _hideDragOverlayTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
@@ -53,6 +59,40 @@ public partial class MainWindow : Window
         SectionList.AddHandler(PointerMovedEvent, OnSectionPointerMoved, RoutingStrategies.Tunnel, handledEventsToo: true);
         SectionList.AddHandler(PointerReleasedEvent, OnSectionPointerReleased, RoutingStrategies.Tunnel, handledEventsToo: true);
         SectionList.PointerCaptureLost += OnSectionPointerCaptureLost;
+
+        // 参数区里的可搜索下拉（目标语言）：按下整块字段就展开候选，不等按钮的 Click。
+        // 输入框与按钮都会把 PointerPressed 标成已处理，所以挂在隧道阶段。
+        SectionList.AddHandler(PointerPressedEvent, OnSearchFieldPointerPressed, RoutingStrategies.Tunnel,
+            handledEventsToo: true);
+    }
+
+    /// <summary>
+    /// 「目标语言」这类可搜索下拉：按在字段的任意位置（输入框、右侧箭头、内边距）都直接展开 / 收起候选。
+    /// 仅靠按钮的 Click 触发时，第一次按下经常不生效，表现为「要点好几次才弹出」。
+    /// </summary>
+    private void OnSearchFieldPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (!e.GetCurrentPoint(SectionList).Properties.IsLeftButtonPressed || e.Source is not Visual source)
+        {
+            return;
+        }
+
+        foreach (var ancestor in source.GetSelfAndVisualAncestors())
+        {
+            // 「清除选择」按钮自己处理点击，不要顺带把候选浮层展开。
+            if (ancestor is Button clearButton && clearButton.Classes.Contains("lang-clear"))
+            {
+                return;
+            }
+
+            if (ancestor is Border border
+                && border.Classes.Contains("lang-field")
+                && border.DataContext is SearchFieldViewModel field)
+            {
+                field.ToggleDropDown();
+                return;
+            }
+        }
     }
 
     private void OnSectionHandlePointerPressed(object? sender, PointerPressedEventArgs e)
@@ -245,9 +285,9 @@ public partial class MainWindow : Window
                 vm.IsDragOver = false;
             }
 
-            if (vm.Models.IsPackageDragOver)
+            if (vm.IsPackageDragOver)
             {
-                vm.Models.IsPackageDragOver = false;
+                vm.IsPackageDragOver = false;
             }
         }
     }
@@ -256,6 +296,7 @@ public partial class MainWindow : Window
     {
         base.OnOpened(e);
 
+        ApplySavedWindowSize();
         UpdateFrameCorner();
 
         if (OperatingSystem.IsMacOS())
@@ -283,6 +324,50 @@ public partial class MainWindow : Window
         {
             buttons.IsVisible = false;
         }
+    }
+
+    /// <summary>
+    /// 恢复上次关闭时的窗口尺寸（不恢复位置，交给 <see cref="FitToWorkArea"/> 兜底）。
+    /// 没有记录或记录异常时沿用 XAML 里的默认尺寸。
+    /// </summary>
+    private void ApplySavedWindowSize()
+    {
+        var settings = _settings?.Current;
+        if (settings is null)
+        {
+            return;
+        }
+
+        if (settings.WindowWidthPx > 0 && settings.WindowHeightPx > 0)
+        {
+            Width = Math.Max(MinWidth, settings.WindowWidthPx);
+            Height = Math.Max(MinHeight, settings.WindowHeightPx);
+        }
+
+        if (settings.WindowMaximized)
+        {
+            WindowState = WindowState.Maximized;
+        }
+    }
+
+    /// <summary>把当前尺寸写回设置；最大化 / 最小化时只记标志，正常尺寸保留上一次的值。</summary>
+    private void SaveWindowSize()
+    {
+        var settings = _settings?.Current;
+        if (settings is null)
+        {
+            return;
+        }
+
+        settings.WindowMaximized = WindowState == WindowState.Maximized;
+
+        if (WindowState == WindowState.Normal && Bounds.Width > 0 && Bounds.Height > 0)
+        {
+            settings.WindowWidthPx = Bounds.Width;
+            settings.WindowHeightPx = Bounds.Height;
+        }
+
+        _settings!.Save();
     }
 
     /// <summary>
@@ -337,6 +422,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        SaveWindowSize();
         base.OnClosing(e);
     }
 
@@ -364,6 +450,8 @@ public partial class MainWindow : Window
 
     private void HideToTray()
     {
+        // 关闭按钮最常见的结果是「收进托盘」，尺寸要在这里就落盘，等 OnClosing 太晚。
+        SaveWindowSize();
         HideDragOverlay();
         Hide();
     }
@@ -624,14 +712,13 @@ public partial class MainWindow : Window
             return;
         }
 
-        // 模型页拖入 .zip：按离线包导入处理，不显示「添加媒体」的全窗口遮罩。
+        // 拖入 .zip：媒体文件与离线包共用同一层遮罩，只切换文案；任何页面都按离线包导入。
         var paths = GetDroppedPaths(e);
-        var packageDrop = accepted && vm.IsModelsPage
-                          && paths.Count > 0 && paths.All(IsPackageFile);
+        var packageDrop = accepted && paths.Count > 0 && paths.All(IsPackageFile);
 
-        if (vm.Models.IsPackageDragOver != packageDrop)
+        if (vm.IsPackageDragOver != packageDrop)
         {
-            vm.Models.IsPackageDragOver = packageDrop;
+            vm.IsPackageDragOver = packageDrop;
         }
 
         if (vm.IsDragOver != (accepted && !packageDrop))
@@ -660,7 +747,7 @@ public partial class MainWindow : Window
         }
 
         vm.IsDragOver = false;
-        vm.Models.IsPackageDragOver = false;
+        vm.IsPackageDragOver = false;
 
         var paths = GetDroppedPaths(e);
         if (paths.Count == 0)
@@ -668,8 +755,8 @@ public partial class MainWindow : Window
             return;
         }
 
-        // 模型页拖入的 .zip 是离线包，交给模型页自动识别模型 / 引擎。
-        if (vm.IsModelsPage && paths.All(IsPackageFile))
+        // 离线包（模型 / 引擎共用格式）交给模型页自动识别，不按媒体文件处理。
+        if (paths.All(IsPackageFile))
         {
             try
             {
@@ -763,12 +850,6 @@ public partial class MainWindow : Window
         if (this.FindControl<Border>("RootFrame") is { } frame)
         {
             frame.CornerRadius = radius;
-        }
-
-        // 自绘外框跟内容层同圆角：最大化时一起归零，否则贴屏幕边缘会留一圈圆角亮线。
-        if (this.FindControl<Border>("RootBorder") is { } border)
-        {
-            border.CornerRadius = radius;
         }
     }
 

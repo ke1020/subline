@@ -66,6 +66,15 @@ public sealed class AppSettings
     /// <summary>侧栏宽度（像素），由分隔条拖拽写入；0 表示用默认值（U9）。</summary>
     public double SidebarWidthPx { get; set; }
 
+    /// <summary>主窗口在正常状态下的宽度（像素）；0 表示用内置默认尺寸。</summary>
+    public double WindowWidthPx { get; set; }
+
+    /// <summary>主窗口在正常状态下的高度（像素）；0 表示用内置默认尺寸。</summary>
+    public double WindowHeightPx { get; set; }
+
+    /// <summary>上次退出时窗口是否最大化；最大化时尺寸仍保留 <see cref="WindowWidthPx"/> 等正常值。</summary>
+    public bool WindowMaximized { get; set; }
+
     /// <summary>检查器宽度（像素），同上。</summary>
     public double InspectorWidthPx { get; set; }
 

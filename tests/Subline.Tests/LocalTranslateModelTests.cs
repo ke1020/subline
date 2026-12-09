@@ -12,7 +12,7 @@ namespace Subline.Tests;
 /// </summary>
 public sealed class LocalTranslateModelTests
 {
-    private const string ModelId = "hy-mt2-1.8b-q4_k_m";
+    private const string ModelId = "hy-mt3-1.8b-q4_k_m";
 
     [Fact]
     public void 翻译模型按清单声明由_llamacpp_承载()
@@ -23,8 +23,8 @@ public sealed class LocalTranslateModelTests
         Assert.Equal(ModelKind.Translate, descriptor!.Kind);
         Assert.Equal(EngineSpecs.LlamaCppId, descriptor.EngineId);
         Assert.Equal("translate", descriptor.Subdirectory);
-        Assert.Equal("Hy-MT2-1.8B-Q4_K_M.gguf", descriptor.FileName);
-        Assert.Equal(1133080448, descriptor.SizeBytes);
+        Assert.Equal("Hy-MT3-1.8B-Q4_K_M.gguf", descriptor.FileName);
+        Assert.Equal(1348432160, descriptor.SizeBytes);
         // 主源 + hf-mirror 镜像，下载器会按延迟择优。
         Assert.Equal(2, descriptor.DownloadUrls.Count);
         Assert.Contains(descriptor.DownloadUrls, url => url.Contains("huggingface.co", StringComparison.Ordinal));
@@ -55,7 +55,7 @@ public sealed class LocalTranslateModelTests
     }
 
     [Theory]
-    [InlineData("local:hy-mt2-1.8b-q4_k_m", "hy-mt2-1.8b-q4_k_m")]
+    [InlineData("local:hy-mt3-1.8b-q4_k_m", "hy-mt3-1.8b-q4_k_m")]
     [InlineData("LOCAL:foo", "foo")]
     public void 本地模型_id_前缀可解析(string profileId, string expected)
     {
@@ -81,7 +81,7 @@ public sealed class LocalTranslateModelTests
         var installer = new FakeInstaller(workspace.Path);
 
         Directory.CreateDirectory(Path.Combine(workspace.Path, ModelId));
-        File.WriteAllText(Path.Combine(workspace.Path, ModelId, "Hy-MT2-1.8B-Q4_K_M.gguf"), "stub");
+        File.WriteAllText(Path.Combine(workspace.Path, ModelId, "Hy-MT3-1.8B-Q4_K_M.gguf"), "stub");
 
         var installed = LocalTranslateModelLocator.ScanInstalled(installer);
 
@@ -91,7 +91,7 @@ public sealed class LocalTranslateModelTests
         Assert.True(File.Exists(model.ModelPath));
 
         // 文件被删掉后不能再被选中，否则翻译时会以「未安装」失败。
-        File.Delete(Path.Combine(workspace.Path, ModelId, "Hy-MT2-1.8B-Q4_K_M.gguf"));
+        File.Delete(Path.Combine(workspace.Path, ModelId, "Hy-MT3-1.8B-Q4_K_M.gguf"));
         Assert.Empty(LocalTranslateModelLocator.ScanInstalled(installer));
         Assert.Null(LocalTranslateModelLocator.FindInstalled(installer, ModelId));
     }

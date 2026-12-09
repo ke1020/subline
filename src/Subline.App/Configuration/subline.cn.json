@@ -20,7 +20,7 @@
   "features": {
     // 启用安装与下载：为 false 时界面不显示「安装 / 更新 / 取消下载」入口，
     // 只保留「导入离线包（模型包 / 运行时包）」与「导出」。默认 true。
-    "enableInstall": false
+    "enableInstall": true
   },
   "downloads": {
     // 启用 GitHub 加速：为 true 时清单里指向 GitHub 的下载地址（runtime / 依赖包等）

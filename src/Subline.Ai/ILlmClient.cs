@@ -1,7 +1,7 @@
 namespace Subline.Ai;
 
 /// <summary>
-/// 单次本地推理请求。只发 user 消息：翻译模型（如 Hy-MT2）依赖自带的对话模板，
+/// 单次本地推理请求。只发 user 消息：翻译模型（如 Hy-MT3）依赖自带的对话模板，
 /// 不需要额外的 system 提示词。
 /// </summary>
 public sealed record LlmRequest(

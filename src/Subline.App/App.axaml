@@ -1179,11 +1179,6 @@
             <Setter Property="Padding" Value="12" />
         </Style>
 
-        <!-- 已安装模型：绿色描边，与「未安装」的灰边拉开差距（排序上已安装也排前面） -->
-        <Style Selector="Border.model-card.installed">
-            <Setter Property="BorderBrush" Value="{DynamicResource GreenBorderBrush}" />
-        </Style>
-
         <!-- 安装状态胶囊：默认灰底灰字，已安装转绿，替代原来只靠一个小圆点提示 -->
         <Style Selector="Border.state-badge">
             <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
@@ -1279,7 +1274,7 @@
             <Setter Property="Padding" Value="12,10" />
             <Setter Property="Margin" Value="0,0,0,8" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Left" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
 
         <Style Selector="Button.local-category /template/ ContentPresenter#PART_ContentPresenter">
@@ -1696,6 +1691,87 @@
             <Setter Property="CornerRadius" Value="6" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+
+        <!-- 可搜索下拉（目标语言）：尺寸与配色跟 ComboBox.param 对齐。
+             底色与 1px 描边由外层 Border 统一绘制，内部输入框和展开箭头都不再自带边框，
+             hover / focus 只改这一个容器，看上去就是一个普通下拉框。 -->
+        <Style Selector="Border.lang-field">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Border.lang-field:pointerover">
+            <Setter Property="Background" Value="{DynamicResource Panel4Brush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderLightBrush}" />
+        </Style>
+
+        <Style Selector="Border.lang-field:focus-within">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentDimBrush}" />
+        </Style>
+
+        <!-- 容器内的输入框：自身（含 hover / focus 态）必须是透明的，否则会出现双层框 -->
+        <Style Selector="TextBox.lang-input">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="TextBox.lang-input /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <Style Selector="TextBox.lang-input:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <Style Selector="TextBox.lang-input:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+
+        <!-- 右侧展开箭头：无底无描边，尺寸贴住容器内缘 -->
+        <Style Selector="Button.lang-chevron">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="22" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Button.lang-chevron:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
+        </Style>
+
+        <Style Selector="Button.lang-clear">
+            <Setter Property="Background" Value="{StaticResource ClearBrush}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Width" Value="18" />
+            <Setter Property="Height" Value="18" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+        </Style>
+
+        <Style Selector="Button.lang-clear:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource Panel3Brush}" />
         </Style>
 
         <!-- 紧凑滑块：不要在这里锁 Height/MinHeight。Fluent 模板内容高度 = 上留白 + 手柄 + 下留白，

@@ -197,13 +197,13 @@ public static class MediaParameterResolver
 
     public static TranslateSettings ResolveTranslate(ParameterSet group, FileOverrides? overrides)
     {
-        // 下拉里没有的语言（如「粤语」）用自定义输入补上；留空时回落到下拉选项。
-        var custom = Value(group, overrides, "translateTargetCustom");
-        var target = string.IsNullOrWhiteSpace(custom) ? Value(group, overrides, "translateTarget") : custom;
+        // 下拉存的是语言编码；提示词里一律用语言全称（Hy-MT3 模型卡推荐）。
+        var target = Value(group, overrides, "translateTarget");
 
         return new TranslateSettings(
-            string.IsNullOrWhiteSpace(target) ? "English" : target.Trim(),
-            Value(group, overrides, "translateModel"));
+            TargetLanguages.ToPromptName(target),
+            Value(group, overrides, "translateModel"),
+            Value(group, overrides, "translatePrompt"));
     }
 
     public static TtsSettings ResolveTts(ParameterSet group, FileOverrides? overrides)

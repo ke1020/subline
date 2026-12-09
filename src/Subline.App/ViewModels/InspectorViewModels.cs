@@ -26,6 +26,9 @@ public sealed class ParamOptionViewModel
     public string? ToolTip { get; }
 
     public bool HasHint => !string.IsNullOrWhiteSpace(Hint);
+
+    /// <summary>可搜索下拉控件选中后会用 ToString 回填文本框，这里直接给显示名。</summary>
+    public override string ToString() => Display;
 }
 
 public abstract partial class ParamFieldViewModel : ObservableObject
@@ -198,7 +201,137 @@ public sealed partial class SelectFieldViewModel : ParamFieldViewModel
     }
 }
 
-/// <summary>路径 / 自由文本字段：可直接编辑，右侧带「浏览」按钮。</summary>
+/// <summary>
+/// 可输入搜索的下拉：选项多时（如 102 种目标语言）边输边过滤，选中才写回参数。
+/// 只输入不选中的文本不会落盘，避免把半截关键词当成目标语言。
+/// </summary>
+public sealed partial class SearchFieldViewModel : ParamFieldViewModel
+{
+    private readonly IReadOnlyList<ParamOptionViewModel> _all;
+
+    [ObservableProperty]
+    private ParamOptionViewModel? _selectedOption;
+
+    [ObservableProperty]
+    private string _text;
+
+    /// <summary>候选浮层的展开状态：输入时自动展开，也可以点右侧的下拉按钮手动展开。</summary>
+    [ObservableProperty]
+    private bool _isDropDownOpen;
+
+    public SearchFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden,
+        IReadOnlyList<ParamOption> options, string value)
+        : base(owner, key, label, isOverridden)
+    {
+        _all = options
+            .Select(option => new ParamOptionViewModel(option.Value, owner.Localize(option.LabelKey)))
+            .ToList();
+
+        _selectedOption = _all.FirstOrDefault(option =>
+            string.Equals(option.Value, value, StringComparison.OrdinalIgnoreCase));
+        _text = _selectedOption?.Display ?? value;
+        RefillSuggestions(_text);
+    }
+
+    /// <summary>输入框当前展示的候选（按输入过滤后的结果）。</summary>
+    public ObservableCollection<ParamOptionViewModel> Suggestions { get; } = new();
+
+    public override string DisplayText => string.IsNullOrWhiteSpace(Text) ? "—" : Text;
+
+    /// <summary>输入框里有内容时才显示「清除选择」按钮。</summary>
+    public bool HasSelection => !string.IsNullOrWhiteSpace(Text);
+
+    partial void OnTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSelection));
+
+        // 选中项回填文本时会再触发一次这里；此时候选项不需要重算，
+        // 清空重填会让列表控件以为选中项被移出候选而把选择丢掉。
+        if (SelectedOption is not null
+            && string.Equals(value, SelectedOption.Display, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        RefillSuggestions(value);
+        IsDropDownOpen = Suggestions.Count > 0;
+    }
+
+    partial void OnSelectedOptionChanged(ParamOptionViewModel? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        Text = value.Display;
+        IsDropDownOpen = false;
+        Owner.ApplyParam(Key, value.Value);
+    }
+
+    /// <summary>
+    /// 展开 / 收起完整候选清单。整块字段按下时由窗口（MainWindow）调用，输入框和右侧箭头都算，
+    /// 不再依赖按钮的 Click——之前靠 Click 触发时，第一次按下常常没有落到候选浮层上，要连点几次。
+    /// 展开时给完整清单：输入框里显示的是选中项名称，不该据此过滤。
+    /// </summary>
+    public void ToggleDropDown()
+    {
+        if (IsDropDownOpen)
+        {
+            IsDropDownOpen = false;
+            return;
+        }
+
+        // 候选列表第一次创建时，会把当前的 SelectedItem 回填成一次「改选」：
+        // 参数被写回（文件模式就会冒出黄色覆盖点），浮层刚展开又被收起，
+        // 表现就是第一下点击只多了个黄点、第二下才真正展开。
+        // 展开前先断开当前选中项，列表里就不会带回旧值。
+        SelectedOption = null;
+
+        RefillSuggestions(null);
+        IsDropDownOpen = Suggestions.Count > 0;
+    }
+
+    /// <summary>
+    /// 清除已选语言：移除本文件覆盖 / 分组取值，回落到默认语言，输入框同步显示回落后的语言。
+    /// </summary>
+    [RelayCommand]
+    private void ClearSelection()
+    {
+        var fallback = Owner.ClearParam(Key);
+
+        SelectedOption = null;
+        IsDropDownOpen = false;
+        Text = _all.FirstOrDefault(option =>
+            string.Equals(option.Value, fallback, StringComparison.OrdinalIgnoreCase))?.Display ?? string.Empty;
+        IsDropDownOpen = false;
+    }
+
+    private void RefillSuggestions(string? query)
+    {
+        var keyword = query?.Trim() ?? string.Empty;
+
+        // 输入框里显示的就是当前选中项时等同于「没输入关键词」，否则候选只剩这一条。
+        if (SelectedOption is not null
+            && string.Equals(keyword, SelectedOption.Display, StringComparison.OrdinalIgnoreCase))
+        {
+            keyword = string.Empty;
+        }
+
+        Suggestions.Clear();
+        foreach (var option in _all)
+        {
+            if (keyword.Length == 0
+                || option.Display.Contains(keyword, StringComparison.OrdinalIgnoreCase)
+                || option.Value.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            {
+                Suggestions.Add(option);
+            }
+        }
+    }
+}
+
+/// <summary>路径 / 自由文本字段：可直接编辑，右侧带「浏览」按钮；提示词这类长文本用多行输入。</summary>
 public sealed partial class PathFieldViewModel : ParamFieldViewModel
 {
     private readonly Func<CancellationToken, Task<string?>>? _picker;
@@ -208,14 +341,20 @@ public sealed partial class PathFieldViewModel : ParamFieldViewModel
     private string _text;
 
     public PathFieldViewModel(MainViewModel owner, string key, string label, bool isOverridden, string value,
-        Func<CancellationToken, Task<string?>>? picker = null)
+        Func<CancellationToken, Task<string?>>? picker = null, bool isMultiline = false)
         : base(owner, key, label, isOverridden)
     {
         _picker = picker;
         _text = value;
+        IsMultiline = isMultiline;
     }
 
     public bool CanBrowse => _picker is not null;
+
+    public bool IsMultiline { get; }
+
+    /// <summary>多行输入框的最小高度；单行路径框保持默认行高。</summary>
+    public double InputMinHeight => IsMultiline ? 72 : 0;
 
     public override string DisplayText
     {
@@ -224,6 +363,13 @@ public sealed partial class PathFieldViewModel : ParamFieldViewModel
             if (string.IsNullOrWhiteSpace(Text))
             {
                 return "—";
+            }
+
+            if (IsMultiline)
+            {
+                // 折叠状态下只露出开头，避免整段提示词挤进参数节标题。
+                var prompt = Text.ReplaceLineEndings(" ").Trim();
+                return prompt.Length <= 20 ? prompt : prompt[..20] + "…";
             }
 
             var name = Path.GetFileName(Text);

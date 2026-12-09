@@ -143,7 +143,30 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     {
         OnPropertyChanged(nameof(ShowEmptyState));
         OnPropertyChanged(nameof(ShowFilterEmptyState));
+        OnPropertyChanged(nameof(ShowDropOverlay));
     }
+
+    /// <summary>拖入的是离线包（.zip）：与媒体文件共用同一个遮罩，只切换文案。</summary>
+    [ObservableProperty]
+    private bool _isPackageDragOver;
+
+    partial void OnIsPackageDragOverChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowDropOverlay));
+        OnPropertyChanged(nameof(DropOverlayTitle));
+        OnPropertyChanged(nameof(DropOverlayHint));
+        OnPropertyChanged(nameof(ShowSupportedFormats));
+    }
+
+    /// <summary>文件与离线包共用一层拖拽遮罩。</summary>
+    public bool ShowDropOverlay => IsDragOver || IsPackageDragOver;
+
+    public string DropOverlayTitle => Localize(IsPackageDragOver ? "Models.Import.DropHint" : "Drop.Title");
+
+    public string DropOverlayHint => Localize(IsPackageDragOver ? "Drop.PackageHint" : "Drop.Hint");
+
+    /// <summary>离线包拖拽时不列媒体格式，避免误导成「只能拖媒体文件进来」。</summary>
+    public bool ShowSupportedFormats => !IsPackageDragOver;
 
     /// <summary>首次关闭窗口时的「收进托盘」说明（U2）。</summary>
     [ObservableProperty]
@@ -696,7 +719,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             if (encodersResolved)
             {
                 // 参数区先按全量建过一次，拿到探测结果后重建，把本机用不了的硬件编码选项摘掉。
-                BuildInspector();
+                // 只有面板里确实有视频编码字段时才重建：字幕 / 音频参数没有这一项，
+                // 重建会连用户刚展开的分组和正在输入的目标语言一起清掉（看起来像「点了没反应」）。
+                if (Sections.Any(section => section.Fields.Any(field => field.Key == "vcodec")))
+                {
+                    BuildInspector();
+                }
 
                 // 合并页可能是探测结束前打开的（那时按全量显示），这里补一次收敛。
                 MergePage?.ApplySupportedEncoders(encoders);
@@ -1537,6 +1565,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         {
             _groupParams[_currentType].Values[key] = value;
         }
+    }
+
+    /// <summary>清除某个参数的显式取值（文件覆盖 / 分组取值），回落到默认值并返回回落后的值。</summary>
+    public string ClearParam(string key)
+    {
+        var removed = IsFileMode && ActiveFile is not null
+            ? ActiveFile.Overrides.Values.Remove(key)
+            : _groupParams[_currentType].Values.Remove(key);
+
+        if (removed)
+        {
+            OnParamsEdited();
+        }
+
+        var value = EffectiveValue(key);
+
+        // 目标语言清空后按默认语言显示，输入框不会空着但引擎仍在用默认值。
+        return key == "translateTarget" && string.IsNullOrWhiteSpace(value)
+            ? TargetLanguages.DefaultCode
+            : value;
     }
 
     public void ApplySegments(string key, IReadOnlyList<SegmentRange> segments)
@@ -4160,6 +4208,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         OnPropertyChanged(nameof(GpuBadgeText));
         OnPropertyChanged(nameof(TaskLogSubtitle));
         OnPropertyChanged(nameof(SupportedFormatsText));
+        OnPropertyChanged(nameof(DropOverlayTitle));
+        OnPropertyChanged(nameof(DropOverlayHint));
         OnPropertyChanged(nameof(VideoFormatsText));
         OnPropertyChanged(nameof(AudioFormatsText));
         OnPropertyChanged(nameof(SubtitleFormatsText));
@@ -4724,6 +4774,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, _settings.Current.OutputDirectory),
             settings.TargetLanguage,
             settings.ProfileId,
+            Prompt: settings.Prompt,
             DebugMode: DebugMode,
             Trace: trace);
 
@@ -4735,7 +4786,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var result = await _subtitleTranslation.TranslateAsync(request, progress, cancellationToken)
             .ConfigureAwait(true);
 
-        task.AddLog(Localize("TaskLog.TranslateDone", result.CueCount, result.ChangedCount, result.BatchCount),
+        task.AddLog(Localize("TaskLog.TranslateDone", result.CueCount, result.ChangedCount, result.RequestCount),
             result.RevertedCount > 0 ? TaskLogLevel.Warn : TaskLogLevel.Success);
 
         if (result.RevertedCount > 0)
@@ -5480,12 +5531,19 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             foreach (var field in fields)
             {
                 var isOverridden = file is not null && file.Overrides.Has(field.Key);
-                var fieldValue = field.Key == "punctWrite" ? punctuationWrite : EffectiveValue(field.Key);
+                var fieldValue = field.Key switch
+                {
+                    "punctWrite" => punctuationWrite,
+                    // 旧版本的目标语言存的是「简体中文 / 日本語」这类标签，渲染前归一成语言编码。
+                    "translateTarget" => TargetLanguages.NormalizeCode(EffectiveValue(field.Key)),
+                    _ => EffectiveValue(field.Key)
+                };
                 var label = field.LabelText ?? Localize(field.LabelKey);
 
                 ParamFieldViewModel fieldModel = field.Kind switch
                 {
                     ParamFieldKind.Select => CreateSelectField(field, isOverridden, fieldValue),
+                    ParamFieldKind.AutoComplete => CreateSearchField(field, isOverridden, fieldValue),
                     ParamFieldKind.Range => new RangeFieldViewModel(this, field.Key, label,
                         isOverridden, field.Minimum, field.Maximum, EffectiveRange(field.Key)),
                     ParamFieldKind.Toggle => new ToggleFieldViewModel(this, field.Key, label,
@@ -5496,7 +5554,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                     ParamFieldKind.Note => new NoteFieldViewModel(this, field.Key, label,
                         isOverridden),
                     ParamFieldKind.Text => new PathFieldViewModel(this, field.Key, label,
-                        isOverridden, fieldValue, field.Key == "subtitleFile" ? PickSubtitleFileAsync : null)
+                        isOverridden, fieldValue, field.Key == "subtitleFile" ? PickSubtitleFileAsync : null,
+                        field.IsMultiline)
                     {
                         Hint = field.HintKey is null ? null : Localize(field.HintKey)
                     },
@@ -5554,6 +5613,27 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             model.Hint = GetVideoEncoderSummary() ?? model.Hint;
         }
         else if (field.HintKey is not null && field.Key != "asrModel")
+        {
+            model.Hint = Localize(field.HintKey);
+        }
+
+        return model;
+    }
+
+    /// <summary>
+    /// 可搜索下拉字段：选项在这里动态生成（目标语言来自 <see cref="TargetLanguages"/>），
+    /// 避免把 102 项写死在参数表里。
+    /// </summary>
+    private SearchFieldViewModel CreateSearchField(ParamFieldDef field, bool isOverridden, string value)
+    {
+        var options = TargetLanguages.All
+            .Select(language => new ParamOption(language.Code, language.Display))
+            .ToList();
+
+        var model = new SearchFieldViewModel(this, field.Key, Localize(field.LabelKey), isOverridden,
+            options, value);
+
+        if (field.HintKey is not null)
         {
             model.Hint = Localize(field.HintKey);
         }

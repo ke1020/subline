@@ -3,6 +3,9 @@ namespace Subline.Core;
 public enum ParamFieldKind
 {
     Select,
+
+    /// <summary>可输入搜索的下拉（选项多时用，如 102 种目标语言）。</summary>
+    AutoComplete,
     Range,
     Segments,
     Toggle,
@@ -49,6 +52,9 @@ public sealed class ParamFieldDef
 
     /// <summary>已经本地化好的标签文本；只为「文案随数据变化」的字段准备（如单模型名）。</summary>
     public string? LabelText { get; init; }
+
+    /// <summary>Text 字段是否多行输入（提示词等长文本用；路径仍用单行）。</summary>
+    public bool IsMultiline { get; init; }
 }
 
 public sealed class ParamSectionDef
@@ -123,14 +129,14 @@ public static class ParamSchema
             hintKey: "Param.SpeechEnhanceHint"));
 
     private static readonly ParamSectionDef TranslateSection = new("translate", "Param.Translate",
-        // 翻译模型只发 user 消息；面板只暴露目标语言，处理模型在页面渲染时动态注入。
-        Select("translateTarget", "Param.TargetLanguage",
-            ("English", "English"), ("简体中文", "简体中文"), ("繁體中文", "繁體中文"),
-            ("日本語", "日本語"), ("한국어", "한국어"),
-            ("Español", "Español"), ("Français", "Français"), ("Deutsch", "Deutsch")),
-        // 下拉里没有的语言走这里输入；留空时仍按上面的选项翻译。
-        new ParamFieldDef("translateTargetCustom", "Param.TargetLanguageCustom", ParamFieldKind.Text,
-            hintKey: "Param.TargetLanguageCustomHint"));
+        // 翻译模型只发 user 消息；面板暴露目标语言与手动提示词，处理模型在页面渲染时动态注入。
+        // 语言清单由 TargetLanguages 在渲染时注入（102 种，可输入搜索 + 下拉按钮展开）。
+        new ParamFieldDef("translateTarget", "Param.TargetLanguage", ParamFieldKind.AutoComplete),
+        new ParamFieldDef("translatePrompt", "Param.TranslatePrompt", ParamFieldKind.Text,
+            hintKey: "Param.TranslatePromptHint")
+        {
+            IsMultiline = true
+        });
 
     private static readonly ParamSectionDef TtsSection = new("tts", "Param.Tts",
         // 模型在参数面板里选（写入全局设置），参考音色与引擎路径在首选项 → 引擎中维护。

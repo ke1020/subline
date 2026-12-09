@@ -42,17 +42,19 @@ public enum PackageImportStage
 public sealed record PackageImportProgress(
     PackageImportStage Stage, string Current, int Done, int Total, double Percent);
 
-/// <summary>一次统一导入的结果；<see cref="Variant"/> 只对引擎包有意义。</summary>
+/// <summary>一次统一导入的结果；<see cref="Variant"/> / <see cref="Version"/> 只对引擎包有意义。</summary>
 public sealed record PackageImportResult(
     bool Success,
     PackageKind Kind,
     string Name,
     string Variant,
     PackageImportError Error,
-    string? Detail = null)
+    string? Detail = null,
+    string? Version = null)
 {
-    public static PackageImportResult Ok(PackageKind kind, string name, string variant = "")
-        => new(true, kind, name, variant, PackageImportError.None);
+    public static PackageImportResult Ok(PackageKind kind, string name, string variant = "",
+        string? version = null)
+        => new(true, kind, name, variant, PackageImportError.None, null, version);
 
     public static PackageImportResult Fail(PackageKind kind, PackageImportError error, string? detail = null)
         => new(false, kind, string.Empty, string.Empty, error, detail);
@@ -156,7 +158,7 @@ public sealed class PackageImportService : IPackageImportService
                     .ImportAsync(packagePath, Relay<EnginePackageProgress>(progress, MapEngineStage), cancellationToken)
                     .ConfigureAwait(false);
                 return new PackageImportResult(result.Success, PackageKind.Engine, result.EngineName,
-                    result.Variant, MapEngineError(result.Error), result.Detail);
+                    result.Variant, MapEngineError(result.Error), result.Detail, result.Version);
             }
 
             default:

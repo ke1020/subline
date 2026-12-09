@@ -41,10 +41,11 @@ public sealed record EnginePackageResult(
     string EngineName,
     string Variant,
     long Bytes,
-    string? Detail = null)
+    string? Detail = null,
+    string? Version = null)
 {
-    public static EnginePackageResult Ok(string engineName, string variant, long bytes)
-        => new(true, EnginePackageErrorCode.None, engineName, variant, bytes);
+    public static EnginePackageResult Ok(string engineName, string variant, long bytes, string? version = null)
+        => new(true, EnginePackageErrorCode.None, engineName, variant, bytes, null, version);
 
     public static EnginePackageResult Fail(EnginePackageErrorCode code, string? detail = null)
         => new(false, code, string.Empty, string.Empty, 0, detail);
@@ -74,14 +75,17 @@ public sealed class EnginePackageService : IEnginePackageService
     public const int FormatVersion = 1;
     public const string PackageExtension = ".zip";
 
-    /// <summary>另存对话框的默认文件名：带上引擎、平台与变体，避免不同构建互相覆盖。</summary>
+    /// <summary>另存对话框的默认文件名：带上引擎、平台、变体与版本，避免不同构建互相覆盖。</summary>
     public static string SuggestedFileName(EngineRuntime runtime)
     {
         var invalid = Path.GetInvalidFileNameChars();
         string Sanitize(string value) => new string(value
             .Select(character => invalid.Contains(character) || character is '/' or '\\' ? '-' : character)
             .ToArray()).Trim();
-        return $"{Sanitize(runtime.Spec.Id)}-{Sanitize(runtime.Spec.Rid)}-{Sanitize(runtime.Variant)}{PackageExtension}";
+        var version = string.IsNullOrWhiteSpace(runtime.Version)
+            ? string.Empty
+            : $"-{Sanitize(runtime.Version)}";
+        return $"{Sanitize(runtime.Spec.Id)}-{Sanitize(runtime.Spec.Rid)}-{Sanitize(runtime.Variant)}{version}{PackageExtension}";
     }
 
     private const string PartSuffix = ".part";
@@ -193,7 +197,8 @@ public sealed class EnginePackageService : IEnginePackageService
             File.Move(part, destinationPath, overwrite: true);
             progress?.Report(new EnginePackageProgress(EnginePackageStage.Done, runtime.Spec.Id,
                 files.Count, files.Count, 100));
-            return EnginePackageResult.Ok(runtime.Spec.DisplayName, runtime.Variant, totalBytes);
+            return EnginePackageResult.Ok(runtime.Spec.DisplayName, runtime.Variant, totalBytes,
+                runtime.Version);
         }
         catch (OperationCanceledException)
         {
@@ -329,7 +334,8 @@ public sealed class EnginePackageService : IEnginePackageService
             EngineLocator.EnsureExecutable(Path.Combine(target, spec.ExecutableName));
 
             progress?.Report(new EnginePackageProgress(EnginePackageStage.Done, spec.DisplayName, 1, 1, 100));
-            return EnginePackageResult.Ok(spec.DisplayName, manifest.Variant, importedBytes);
+            return EnginePackageResult.Ok(spec.DisplayName, manifest.Variant, importedBytes,
+                manifest.VersionText);
         }
         catch (OperationCanceledException)
         {
