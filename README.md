@@ -465,7 +465,7 @@ Linux 包安装到 `/opt/subline`，不再内置引擎；在应用内安装的�
 
 #### GitHub 自动发布
 
-推送 `vX.Y.Z` tag（必须与 csproj 的 `<Version>` 一致）触发 `.github/workflows/release.yml`；也可在 Actions 里手动运行并指定版本 / 发行版 / 是否创建 Release。流水线先用 `scripts/release/fetch_models.py` 下载并校验三个内置模型，再构建 Windows zip 与 Linux deb / rpm，汇总 `SHA256SUMS.txt` 后创建或更新 GitHub Release（`--generate-notes`）。
+推送 `vX.Y.Z` tag（必须与 csproj 的 `<Version>` 一致）触发 `.github/workflows/release.yml`；也可在 Actions 里手动运行并指定版本 / 是否创建 Release。流水线先用 `scripts/release/fetch_models.py` 下载并校验三个内置模型，再同时构建国际版与中国版：Windows 2 个 zip、Linux 2 个 deb + 2 个 rpm，汇总 `SHA256SUMS.txt` 后创建或更新 GitHub Release（`--generate-notes`）。
 
 ```bash
 git tag v0.1.0

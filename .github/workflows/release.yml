@@ -2,9 +2,10 @@
 #
 # 触发：
 #   1. push tag（形如 v0.1.0）——tag 必须与 csproj 的 <Version> 一致；
-#   2. Actions 手动运行（可指定版本 / 发行版 / 是否发布）。
+#   2. Actions 手动运行（可指定版本 / 是否发布）。
 #
-# 引擎：按 src/Subline.Ai/Engine/engines.crispasr.json 下载并校验 CPU 构建后内置到包里。
+# 每次同时构建国际版（intl）与中国版（cn）：Windows 2 个 zip，Linux 2 个 deb + 2 个 rpm。
+# 模型：由 scripts/release/fetch_models.py 下载并校验三个内置模型；不内置引擎。
 name: release
 
 on:
@@ -15,11 +16,6 @@ on:
       version:
         description: '版本号（X.Y.Z；留空取 csproj 的 <Version>）'
         required: false
-      edition:
-        description: '发行版本'
-        type: choice
-        options: [intl, cn]
-        default: intl
       publish:
         description: '创建或更新 GitHub Release'
         type: boolean
@@ -38,7 +34,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.meta.outputs.version }}
-      edition: ${{ steps.meta.outputs.edition }}
       tag: ${{ steps.meta.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +42,6 @@ jobs:
         shell: bash
         env:
           INPUT_VERSION: ${{ inputs.version }}
-          INPUT_EDITION: ${{ inputs.edition }}
         run: |
           set -euo pipefail
           version="${INPUT_VERSION:-}"
@@ -58,7 +52,6 @@ jobs:
             echo "::error::版本号必须是 X.Y.Z：$version"
             exit 1
           fi
-          edition="${INPUT_EDITION:-intl}"
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
             if [ "$GITHUB_REF_NAME" != "v$version" ]; then
               echo "::error::tag $GITHUB_REF_NAME 与版本 v$version 不一致"
@@ -69,9 +62,8 @@ jobs:
             tag="v$version"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "edition=$edition" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "release: $tag ($edition)"
+          echo "release: $tag (intl + cn)"
 
   windows:
     name: Windows 便携包
@@ -93,13 +85,16 @@ jobs:
         shell: bash
         run: python scripts/release/fetch_models.py --dest tools/models
 
-      - name: 构建 Windows 发布包
+      - name: 构建 Windows 发布包（intl + cn）
         shell: pwsh
         run: |
-          pwsh scripts/release/release.ps1 `
-            -Version '${{ needs.prepare.outputs.version }}' `
-            -Edition '${{ needs.prepare.outputs.edition }}' `
-            -OutputRoot artifacts
+          foreach ($edition in @('intl', 'cn')) {
+            pwsh scripts/release/release.ps1 `
+              -Version '${{ needs.prepare.outputs.version }}' `
+              -Edition $edition `
+              -OutputRoot artifacts
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
 
       - uses: actions/upload-artifact@v4
         with:
@@ -130,14 +125,16 @@ jobs:
       - name: 下载内置模型
         run: python scripts/release/fetch_models.py --dest tools/models
 
-      - name: 构建 deb 与 rpm
+      - name: 构建 deb 与 rpm（intl + cn）
         shell: bash
         run: |
           set -euo pipefail
-          bash scripts/release/release.sh \
-            --version '${{ needs.prepare.outputs.version }}' \
-            --edition '${{ needs.prepare.outputs.edition }}' \
-            --output-root artifacts
+          for edition in intl cn; do
+            bash scripts/release/release.sh \
+              --version '${{ needs.prepare.outputs.version }}' \
+              --edition "$edition" \
+              --output-root artifacts
+          done
 
       - uses: actions/upload-artifact@v4
         with:
