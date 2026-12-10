@@ -11,11 +11,11 @@
     "devTutorial": "",
     // 关于页「赞赏」：捐助项目页；留空则不显示该入口。
     "donation": "",
-    // 版本清单：关于页「检查更新」GET 这个 JSON；留空则回退内置的 Gitee releases 接口。
+    // 版本清单：关于页「检查更新」GET 这个 JSON；留空则回退内置的发行版更新接口。
     "updateManifest": "https://api.github.com/repos/ke1020/subline/releases/latest",
-    // 关于页的 GitHub / Gitee 入口：留空则不显示。
+    // 关于页的代码仓库入口：留空则不显示。
     "github": "https://github.com/ke1020/Subline",
-    "gitee": "https://gitee.com/xkpro/subline"
+    "gitee": ""
   },
   "features": {
     // 启用安装与下载：为 false 时界面不显示「安装 / 更新 / 取消下载」入口，

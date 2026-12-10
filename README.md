@@ -90,10 +90,12 @@ dotnet build Subline.sln                          # 国际版（默认）
 
 | 版本 | 参数 | 默认界面语言 | 外部链接与更新源 | 捐助入口 |
 |---|---|---|---|---|
-| **中国版** | `SublineEdition=cn` | 简体中文 | xkapps.cn、Gitee；GitHub 下载默认走 `gh-proxy.org` 加速 | 支付宝 / 微信二维码 |
-| **国际版** | `SublineEdition=intl`（默认） | 英文 | xkapp.dev、GitHub | Ko-fi |
+| **中国版** | `SublineEdition=cn` | 简体中文 | xkapps.cn；安装包与模型 / 运行时离线包经夸克、百度网盘分发；应用内下载默认走 `gh-proxy.org` 加速 | 支付宝 / 微信二维码 |
+| **国际版** | `SublineEdition=intl`（默认） | 英文 | xkapp.dev；安装包与模型 / 运行时经 GitHub Releases 分发 | Ko-fi |
 
 两个版本由随包配置 `subline.cn.json` / `subline.intl.json` 区分：构建只会把对应版本的一份配置复制到输出目录，**请勿把两份配置混放或改名**。在线安装 / 下载总开关与镜像前缀由配置里的 `features` / `downloads` 控制。用户仍可在首选项切换界面语言，版本只决定默认值。
+
+中国版安装包与模型 / 运行时离线包通过官网下载页（`xkapps.cn/apps/subline/download`）提供的夸克网盘、百度网盘链接分发；国际版通过 GitHub Releases 分发。CI 的 GitHub Release 仍同时保留两版安装包，便于留档与海外用户直接下载。
 
 > 文档、界面与发布产物统一使用「**中国版**」「**国际版**」两个称呼，不使用其它叫法。完整差异与选择建议见 [docs/editions.md](docs/editions.md)。
 

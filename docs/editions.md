@@ -2,14 +2,14 @@
 
 > 两个版本功能完全相同，只在下表列出的几处不同。切换版本不会改变数据目录，已安装的模型、引擎与任务记录可以继续使用。
 >
-> Both editions share the same feature set. They differ only in download mirrors, the update channel and the default UI language. Your models, engines and task data are reused when switching editions.
+> Both editions share the same feature set. They differ only in distribution channels, the update channel and the default UI language. Your models, engines and task data are reused when switching editions.
 
 ## 如何选择 / Which one should I use?
 
-- **中国大陆用户**：建议使用**中国版**（文件名带 `cn`）。GitHub 下载自动走镜像，更新检查走 Gitee，默认界面为简体中文。
-- **其他地区用户**：建议使用**国际版**（文件名带 `intl`）。更新检查走 GitHub Releases，默认界面为英文。
-- **Mainland China**: choose the **China edition** (`cn` in the filename). GitHub downloads go through a mirror, updates are checked against Gitee, and the UI defaults to Simplified Chinese.
-- **Elsewhere**: choose the **International edition** (`intl`). Updates are checked against GitHub Releases and the UI defaults to English.
+- **中国大陆用户**：建议使用**中国版**（文件名带 `cn`）。安装包与模型、运行时离线包从官网下载页提供的**夸克网盘 / 百度网盘**获取，默认界面为简体中文。
+- **其他地区用户**：建议使用**国际版**（文件名带 `intl`）。安装包与模型、运行时从 **GitHub Releases** 获取，默认界面为英文。
+- **Mainland China**: choose the **China edition** (`cn` in the filename). Installers and offline model/runtime packages are distributed through **Quark** and **Baidu Netdisk** (links on the official download page); the UI defaults to Simplified Chinese.
+- **Elsewhere**: choose the **International edition** (`intl`). Installers and model/runtime packages are distributed through **GitHub Releases**; the UI defaults to English.
 
 ## 对比 / Comparison
 
@@ -18,9 +18,10 @@
 | 安装包文件名 | `Subline-<version>-intl-win-x64.zip`、`subline_<version>_amd64.deb`、`subline-<version>-1.x86_64.rpm` | `Subline-<version>-cn-win-x64.zip`、`subline-cn_<version>_amd64.deb`、`subline-cn-<version>-1.x86_64.rpm` |
 | 默认界面语言 | 英文 | 简体中文 |
 | 官网 | `https://www.xkapp.dev/` | `https://www.xkapps.cn/` |
-| 模型下载页 | `https://www.xkapp.dev/apps/subline/download` | `https://www.xkapps.cn/apps/subline/download` |
+| 应用下载 | GitHub Releases | 夸克网盘 / 百度网盘（入口：`xkapps.cn/apps/subline/download`） |
+| 模型 / 运行时下载 | GitHub Releases、Hugging Face（应用内下载） | 夸克网盘 / 百度网盘离线包（入口同上）；应用内下载仍可用 |
 | 使用文档 | `https://www.xkapp.dev/apps/subline/docs/usage` | `https://www.xkapps.cn/apps/subline/docs/usage` |
-| 检查更新 | GitHub Releases API | Gitee `update.json` |
+| 检查更新 | GitHub Releases API | 官方更新清单 |
 | GitHub 下载加速 | 关闭，直连 GitHub | 开启，GitHub 地址自动拼接 `https://gh-proxy.org/` |
 | 内置模型 | SenseVoice Small Q4、ct-transformer 标点、GTCRN | 同左 |
 | 内置引擎 | 无，首次使用时下载 | 同左 |
@@ -37,7 +38,7 @@ The China edition rewrites only `github.com` and `*.githubusercontent.com` downl
 
 ### 检查更新 / Update check
 
-国际版读取 GitHub 最新 Release（含预发布过滤逻辑）；中国版读取 Gitee 上的 `update.json`。两边的版本号规则一致，离线安装包也可以跨版本使用。
+国际版读取 GitHub 最新 Release（含预发布过滤逻辑）；中国版读取官方维护的更新清单。两边的版本号规则一致，离线安装包也可以跨版本使用。
 
 ### 数据目录 / Data location
 
