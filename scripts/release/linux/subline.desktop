@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Subline
+Name[zh_CN]=字幕线
+Name[zh_TW]=字幕線
+GenericName=Subtitle Workbench
+GenericName[zh_CN]=字幕工具
+Comment=Extract, translate, edit and dub subtitles
+Comment[zh_CN]=字幕提取、翻译、编辑与配音
+Exec=/opt/subline/Subline %U
+Icon=subline
+Terminal=false
+Categories=AudioVideo;Video;AudioVideoEditing;
+Keywords=subtitle;caption;srt;ass;asr;tts;
+StartupWMClass=Subline

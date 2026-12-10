@@ -2,9 +2,10 @@
 
 本地离线的批量字幕工具：把视频 / 音频 / 字幕拖进来，一次配置好参数，依次完成**语音转写、LLM 字幕翻译、AI 配音、字幕烧录、转码与音视频合并**，全程串行排队，结果按任务落到独立目录。
 
-- **版本**：1.0.0（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
+- **版本**：0.1.0（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
 - **技术栈**：.NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
 - **形态**：Windows 桌面应用（托盘常驻）+ 命令行工具 `subline`；macOS / Linux 可构建运行，部分能力降级（见 [平台支持](#11-平台支持)）
+- **发行版本**：**中国版** / **国际版**（构建时通过 `-p:SublineEdition` 选择，见 [2.4](#24-中国版与国际版)）
 
 > 本 README 描述的是当前代码行为，与实现冲突时以代码为准；未完成的功能点集中记录在 [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md)。
 
@@ -77,6 +78,24 @@ dotnet test  Subline.sln                 # 运行单元测试
 | 手动放置 | 引擎放到 `tools/<引擎>/<rid>/<variant>/`（crispasr 放 `crispasr[.exe]`，audio.cpp 放 `audiocpp_server[.exe]` 及其同目录运行库；或放到 `<用户数据>/tools/...`），模型放到模型根目录下的 `<id>/`，然后在「模型管理 → 本地模型」顶部的引擎卡片里点「重新检测」 |
 
 发布包里引擎通常已内置到 `tools/crispasr/<rid>/`（见 [发布脚本](#123-发布)）。
+
+### 2.4 中国版与国际版
+
+应用提供**中国版**与**国际版**两个发行版本，共用同一套代码与界面，仅在默认界面语言、外部链接与捐助入口上不同。版本在构建时通过 MSBuild 属性 `SublineEdition` 选择：
+
+```bash
+dotnet build Subline.sln -p:SublineEdition=cn     # 中国版
+dotnet build Subline.sln                          # 国际版（默认）
+```
+
+| 版本 | 参数 | 默认界面语言 | 外部链接与更新源 | 捐助入口 |
+|---|---|---|---|---|
+| **中国版** | `SublineEdition=cn` | 简体中文 | xkapps.cn、Gitee；GitHub 下载默认走 `gh-proxy.org` 加速 | 支付宝 / 微信二维码 |
+| **国际版** | `SublineEdition=intl`（默认） | 英文 | xkapp.dev、GitHub | Ko-fi |
+
+两个版本由随包配置 `subline.cn.json` / `subline.intl.json` 区分：构建只会把对应版本的一份配置复制到输出目录，**请勿把两份配置混放或改名**。在线安装 / 下载总开关与镜像前缀由配置里的 `features` / `downloads` 控制。用户仍可在首选项切换界面语言，版本只决定默认值。
+
+> 文档、界面与发布产物统一使用「**中国版**」「**国际版**」两个称呼，不使用其它叫法。
 
 ---
 
@@ -375,22 +394,57 @@ dotnet test Subline.sln
 
 ### 12.3 发布
 
-```bash
-# Windows PowerShell
-pwsh docs/crispasr-implementation-order/scripts/publish.ps1 -Runtimes win-x64,linux-x64
+#### 本地打包
 
-# macOS / Linux
-bash docs/crispasr-implementation-order/scripts/publish.sh -r win-x64,linux-x64
+```powershell
+# Windows：便携 zip（默认国际版 / win-x64 / 内置 crispasr CPU 变体）
+pwsh scripts/release/release.ps1
+
+# 指定版本与发行版；-EngineVariant none 表示不内置引擎
+pwsh scripts/release/release.ps1 -Version 0.2.0 -Edition cn -EngineVariant none
+```
+
+```bash
+# Linux：.deb + .rpm（需要 dpkg-deb 与 rpmbuild）
+bash scripts/release/release.sh
+
+# 只出 deb；或跳过内置引擎
+bash scripts/release/release.sh --formats deb
+bash scripts/release/release.sh --skip-engine
 ```
 
 | 参数（ps1 / sh） | 默认值 | 说明 |
 |---|---|---|
-| `-Configuration` / `-c` | `Release` | 构建配置 |
-| `-Runtimes` / `-r` | `win-x64,linux-x64,osx-arm64,osx-x64` | 逗号分隔的目标 RID |
-| `-EngineVariant` / `-e` | `cpu` | 内置的 crispasr 变体，`all` 表示全部 |
-| `-OutputRoot` / `-o` | `<repo>/artifacts` | 每个 RID 一个子目录 |
+| `-Version` / `--version` | csproj 的 `<Version>` | 发布版本，必须是 `X.Y.Z` |
+| `-Edition` / `--edition` | `intl` | `intl` 国际版 / `cn` 中国版 |
+| `-Runtime` / `--runtime` | `win-x64` / `linux-x64` | 目标 RID |
+| `-EngineVariant` / `--engine-variant` | `cpu` | 内置的 crispasr 变体，`all` 全部、`none` 不内置 |
+| `-EngineDir` / `--engine-dir` | `tools/crispasr/<rid>` | 引擎根目录（内含 `<variant>/`） |
+| `-OutputRoot` / `--output-root` | `<repo>/artifacts` | 产物目录 |
+| `--formats` | `deb,rpm` | Linux 打包格式 |
+| `-SkipEngine` / `--skip-engine` | 否 | 不内置引擎，首次运行时下载 |
 
-发布为自包含（`--self-contained true`），引擎二进制按 `tools/crispasr/<rid>/<variant>` 一并复制，Unix RID 会补可执行位。
+产物：`artifacts/win/Subline-<version>-<edition>-<rid>.zip`、`artifacts/linux/subline[-cn]_<version>_<arch>.deb`、`artifacts/linux/subline[-cn]-<version>-1.<arch>.rpm`，每个包旁有 `.sha256`。发布包会随附 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES.txt` 与 `licenses/`。
+
+Linux 包安装到 `/opt/subline`，内置的 crispasr 可直接使用；应用内在线安装其它引擎会写入 `/opt/subline/tools`，需要管理员权限（或提前把引擎放进该目录）。
+
+引擎二进制可按清单下载并校验（地址与 sha256 均来自 `engines.crispasr.json`）：
+
+```bash
+python scripts/release/fetch_engine.py --engine crispasr --rid linux-x64 --variant cpu \
+    --dest tools/crispasr/linux-x64/cpu
+```
+
+> 旧的 `docs/crispasr-implementation-order/scripts/publish.{ps1,sh}` 只输出自包含目录、不打安装包；日常发布请用 `scripts/release/`。
+
+#### GitHub 自动发布
+
+推送 `vX.Y.Z` tag（必须与 csproj 的 `<Version>` 一致）触发 `.github/workflows/release.yml`；也可在 Actions 里手动运行并指定版本 / 发行版 / 是否创建 Release。流水线会按 `engines.crispasr.json` 下载并校验 crispasr CPU 构建，构建 Windows zip 与 Linux deb / rpm，汇总 `SHA256SUMS.txt` 后创建或更新 GitHub Release（`--generate-notes`）。
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
 
 ---
 
@@ -429,4 +483,6 @@ bash docs/crispasr-implementation-order/scripts/publish.sh -r win-x64,linux-x64
 
 ## 15. 许可
 
-仓库当前**未包含 LICENSE 文件**，默认保留所有权利。如需对外分发，请先补充许可证声明。
+本项目以 **Apache License 2.0** 发布，版权归 Subline contributors；完整许可文本见 [`LICENSE`](LICENSE)，归属声明见 [`NOTICE`](NOTICE)。
+
+发布产物随附 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES.txt` 与 `licenses/` 目录（各第三方组件的完整许可文本）。新增或升级依赖、变更随包二进制时，请同步更新 `THIRD-PARTY-NOTICES.txt` 与 `licenses/`。

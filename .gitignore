@@ -63,3 +63,11 @@ $RECYCLE.BIN/
 *.msix
 *.appx
 *.pkg
+
+# ---------- 发布脚本（避免被上面的 [Rr]elease/ 构建目录规则误伤） ----------
+!scripts/release/
+!scripts/release/**
+
+# ---------- Python ----------
+__pycache__/
+*.pyc

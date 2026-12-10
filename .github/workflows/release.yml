@@ -1,0 +1,199 @@
+# 发布流水线：Windows 便携包 + Linux .deb / .rpm，并创建 GitHub Release。
+#
+# 触发：
+#   1. push tag（形如 v0.1.0）——tag 必须与 csproj 的 <Version> 一致；
+#   2. Actions 手动运行（可指定版本 / 发行版 / 是否发布）。
+#
+# 引擎：按 src/Subline.Ai/Engine/engines.crispasr.json 下载并校验 CPU 构建后内置到包里。
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '版本号（X.Y.Z；留空取 csproj 的 <Version>）'
+        required: false
+      edition:
+        description: '发行版本'
+        type: choice
+        options: [intl, cn]
+        default: intl
+      publish:
+        description: '创建或更新 GitHub Release'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: 解析版本
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      edition: ${{ steps.meta.outputs.edition }}
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_EDITION: ${{ inputs.edition }}
+        run: |
+          set -euo pipefail
+          version="${INPUT_VERSION:-}"
+          if [ -z "$version" ]; then
+            version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' src/Subline.App/Subline.App.csproj | head -n1)
+          fi
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::版本号必须是 X.Y.Z：$version"
+            exit 1
+          fi
+          edition="${INPUT_EDITION:-intl}"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              echo "::error::tag $GITHUB_REF_NAME 与版本 v$version 不一致"
+              exit 1
+            fi
+            tag="$GITHUB_REF_NAME"
+          else
+            tag="v$version"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "edition=$edition" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release: $tag ($edition)"
+
+  windows:
+    name: Windows 便携包
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 下载 crispasr CPU 构建
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/release/fetch_engine.py \
+            --engine crispasr --rid win-x64 --variant cpu \
+            --dest "$RUNNER_TEMP/engine/win-x64/cpu"
+
+      - name: 构建 Windows 发布包
+        shell: pwsh
+        run: |
+          pwsh scripts/release/release.ps1 `
+            -Version '${{ needs.prepare.outputs.version }}' `
+            -Edition '${{ needs.prepare.outputs.edition }}' `
+            -EngineDir "$env:RUNNER_TEMP\engine\win-x64" `
+            -OutputRoot artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: artifacts/win/*.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  linux:
+    name: Linux 安装包
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 安装打包工具
+        run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev
+
+      - name: 下载 crispasr CPU 构建
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/release/fetch_engine.py \
+            --engine crispasr --rid linux-x64 --variant cpu \
+            --dest "$RUNNER_TEMP/engine/linux-x64/cpu"
+
+      - name: 构建 deb 与 rpm
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash scripts/release/release.sh \
+            --version '${{ needs.prepare.outputs.version }}' \
+            --edition '${{ needs.prepare.outputs.edition }}' \
+            --engine-dir "$RUNNER_TEMP/engine/linux-x64" \
+            --output-root artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            artifacts/linux/*.deb
+            artifacts/linux/*.rpm
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: GitHub Release
+    needs: [prepare, windows, linux]
+    if: github.event_name == 'push' || inputs.publish == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 生成 SHA256SUMS
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd dist
+          shopt -s nullglob
+          files=( *.zip *.deb *.rpm )
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::没有发布产物"
+            exit 1
+          fi
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: 创建或更新 Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            gh release create "$TAG" dist/* \
+              --title "Subline $VERSION" \
+              --generate-notes
+          else
+            gh release create "$TAG" dist/* \
+              --title "Subline $VERSION" \
+              --generate-notes \
+              --target "$GITHUB_SHA"
+          fi

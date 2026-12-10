@@ -1,0 +1,116 @@
+Subline · 字幕线 — 第三方组件与许可声明
+Third-Party Components and Licenses
+====================================
+
+本文件列出 Subline 发布产物中随附的第三方组件及其许可信息。
+本文件随发布包一同分发；各组件的完整许可文本位于同目录 licenses/ 下。
+发布包同时附带本项目自身的 LICENSE（Apache-2.0）与 NOTICE。
+
+1. Avalonia / Avalonia.Desktop / Avalonia.Themes.Fluent / Avalonia.Win32 /
+   Avalonia.X11 / Avalonia.FreeDesktop / Avalonia.Native / Avalonia.Skia /
+   Avalonia.HarfBuzz / Avalonia.Remote.Protocol
+   License: MIT
+   Copyright: Copyright (c) AvaloniaUI OÜ
+   https://github.com/AvaloniaUI/Avalonia
+   许可文本: licenses/Avalonia-MIT.txt
+   Note: AvaloniaUI.DiagnosticsSupport 仅用于调试构建，不随发布包分发。
+
+2. Avalonia.Fonts.Inter（Inter 字体）
+   License: MIT（NuGet 包）/ SIL Open Font License 1.1（Inter 字体本身）
+   Copyright: Copyright (c) AvaloniaUI OÜ; Copyright (c) 2016 The Inter Project Authors
+   https://github.com/AvaloniaUI/Avalonia
+   https://github.com/rsms/inter
+   许可文本: licenses/Avalonia-MIT.txt、licenses/Inter-OFL-1.1.txt
+
+3. SkiaSharp / Skia（随包原生渲染库）
+   License: MIT（SkiaSharp）/ BSD-3-Clause（Skia）
+   Copyright: Copyright (c) 2015-2016 Xamarin, Inc.;
+              Copyright (c) 2017-2018 Microsoft Corporation;
+              Copyright (c) 2011 Google Inc.
+   https://github.com/mono/SkiaSharp
+   https://skia.org
+   许可文本: licenses/SkiaSharp-MIT.txt、licenses/Skia-BSD-3-Clause.txt
+
+4. HarfBuzzSharp / HarfBuzz（随包文本排版库）
+   License: MIT（HarfBuzzSharp）/ Old MIT（HarfBuzz）
+   Copyright: Copyright (c) 2015-2016 Xamarin, Inc.;
+              Copyright (c) 2017-2018 Microsoft Corporation;
+              Copyright © 2010-2022 Google, Inc.;
+              Copyright © 2015-2020 Ebrahim Byagowi;
+              Copyright © 2019,2020 Facebook, Inc.
+   https://github.com/mono/SkiaSharp
+   https://github.com/harfbuzz/harfbuzz
+   许可文本: licenses/SkiaSharp-MIT.txt、licenses/HarfBuzz-Old-MIT.txt
+
+5. ANGLE（Avalonia.Angle.Windows.Natives，Windows 版随包）
+   License: BSD-3-Clause
+   Copyright: Copyright 2018 The ANGLE Project Authors
+   https://github.com/google/angle
+   许可文本: licenses/ANGLE-BSD-3-Clause.txt
+
+6. MicroCom.Runtime（macOS 版随包）
+   License: MIT
+   Copyright: Copyright (c) 2021 Nikita Tsukanov
+   https://github.com/kekekeks/MicroCom
+   许可文本: licenses/MicroCom-MIT.txt
+
+7. CommunityToolkit.Mvvm
+   License: MIT
+   Copyright: Copyright (c) .NET Foundation and Contributors
+   https://github.com/CommunityToolkit/dotnet
+   许可文本: licenses/CommunityToolkit-Mvvm-MIT.txt
+
+8. Microsoft.Extensions.*（DependencyInjection / Configuration / Logging /
+   Options / Http / Diagnostics / Primitives 等）与 .NET 运行时（自包含发布随包）
+   License: MIT
+   Copyright: Copyright (c) .NET Foundation and Contributors
+   https://github.com/dotnet/runtime
+   许可文本: licenses/dotnet-runtime-MIT.txt
+
+9. Downloader
+   License: MIT
+   Copyright: Copyright (c) 2021 Behzad Khosravifar
+   https://github.com/bezzad/Downloader
+   许可文本: licenses/Downloader-MIT.txt
+
+10. Microsoft.IO.RecyclableMemoryStream
+    License: MIT
+    Copyright: Copyright (c) 2015-2016 Microsoft
+    https://github.com/microsoft/Microsoft.IO.RecyclableMemoryStream
+    许可文本: licenses/RecyclableMemoryStream-MIT.txt
+
+11. Tmds.DBus.Protocol（Linux 版随包）
+    License: MIT
+    Copyright: Copyright 2006 Alp Toker; Copyright 2010 Other Contributors;
+               Copyright 2016 Tom Deseyn
+    https://github.com/tmds/Tmds.DBus
+    许可文本: licenses/Tmds.DBus-MIT.txt
+
+12. sherpa-onnx（org.k2fsa.sherpa.onnx，随包运行时）
+    License: Apache-2.0
+    Copyright: Copyright 2019-2023 Xiaomi Corporation; The Next-gen Kaldi development team
+    https://github.com/k2-fsa/sherpa-onnx
+    许可文本: licenses/sherpa-onnx-Apache-2.0.txt
+
+13. Fluent UI System Icons
+    License: MIT
+    Copyright: Copyright (c) 2020 Microsoft Corporation
+    https://github.com/microsoft/fluentui-system-icons
+    许可文本: licenses/FluentUI-System-Icons-MIT.txt
+
+14. crispasr 引擎（tools/crispasr 下的随包二进制）
+    License: MIT
+    Copyright: Copyright (c) 2023-2026 The ggml authors;
+               Copyright (c) 2020-present Silero Team
+    https://github.com/CrispStrobe/CrispASR
+    许可文本: licenses/CrispASR-MIT.txt
+    Note: 该二进制内含的第三方组件声明见 licenses/CrispASR-THIRD-PARTY-NOTICES.txt。
+
+15. FFmpeg / FFprobe
+    License: LGPL-2.1-or-later 或 GPL（取决于具体构建）
+    Note: 不随应用打包，由用户自行安装；使用与分发时请遵守其许可。
+    https://ffmpeg.org/legal.html
+
+16. ASR / TTS 模型
+    License: 因模型而异
+    Note: 模型由应用在运行时按需下载，不随发布包分发；各项许可请以对应模型发布页为准。
