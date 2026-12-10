@@ -56,12 +56,33 @@ public sealed record EngineSpec(
         => Path.Combine(baseDirectory, "tools", ToolsDirectory, Rid, variant);
 
     /// <summary>
-    /// 引擎安装根固定为 <c>&lt;本应用目录&gt;/tools/&lt;id&gt;</c>：安装器、定位器、离线包服务与
-    /// 「打开目录」都以它为唯一来源，不再回落到用户数据目录。
-    /// 旧版装到用户数据目录的内容由 <see cref="AppPaths.MigrateLegacyTools"/> 在启动时搬回。
+    /// 引擎安装根：本应用目录可写时用 <c>&lt;本应用目录&gt;/tools/&lt;id&gt;</c>，
+    /// 否则（Linux 安装到 <c>/opt</c> 等只读位置）回落到 <c>&lt;数据根&gt;/tools/&lt;id&gt;</c>。
+    /// 单测或调用方显式传入其它目录时仍用该目录。
     /// </summary>
     public string ResolveToolsRoot(string baseDirectory)
-        => Path.Combine(baseDirectory, "tools", ToolsDirectory);
+        => Path.Combine(ResolveToolsDirectory(baseDirectory), ToolsDirectory);
+
+    /// <summary>解析 <c>tools</c> 根目录；只有目标确实是本应用目录时才做可写回落。</summary>
+    public static string ResolveToolsDirectory(string baseDirectory)
+        => IsApplicationDirectory(baseDirectory)
+            ? AppPaths.WritableToolsRoot
+            : Path.Combine(baseDirectory, "tools");
+
+    private static bool IsApplicationDirectory(string baseDirectory)
+    {
+        try
+        {
+            return string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDirectory)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(AppPaths.ApplicationRoot)),
+                PathComparison.Comparison);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
 }
 
 /// <summary>应用支持的全部推理引擎。</summary>

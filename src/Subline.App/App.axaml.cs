@@ -41,8 +41,9 @@ public partial class App : Application
 
     public override void OnFrameworkInitializationCompleted()
     {
-        // 应用组件只允许装在本应用目录：旧版落在用户数据目录的引擎 / ffmpeg 先搬回来，
-        // 必须早于任何服务（EngineCatalog / FFmpegLocator）解析路径。
+        // 旧模型 / 输出搬到数据目录，并把发布包内置模型复制进去；引擎 / ffmpeg 搬到实际可写的组件根。
+        // 必须早于任何服务（ModelInstaller / EngineCatalog / FFmpegLocator）解析路径。
+        AppPaths.MigrateLegacyData();
         AppPaths.MigrateLegacyTools();
 
         var services = new ServiceCollection();
@@ -71,10 +72,6 @@ public partial class App : Application
             options.ProxyEnabled = settings.Current.ProxyEnabled;
             options.ProxyUrl = settings.Current.ProxyUrl;
             options.GitHubMirrorPrefix = edition.GitHubMirrorPrefix;
-
-        }, configureModels: options =>
-        {
-            options.ModelsRoot = settings.Current.ModelsRoot;
         });
 
         services.AddSingleton<Localizer>();

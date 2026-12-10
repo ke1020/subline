@@ -95,4 +95,51 @@ public sealed class AppPathsMigrationTests : IDisposable
 
         Assert.Equal("keep", File.ReadAllText(file));
     }
+
+    [Fact]
+    public void BundledModelsAreCopiedIntoUserDataWithoutRemovingSource()
+    {
+        var bundled = Path.Combine(_root, "app", "models");
+        var target = Path.Combine(_root, "data", "models");
+        var sourceFile = Path.Combine(bundled, "asr", "sensevoice", "model.gguf");
+        Directory.CreateDirectory(Path.GetDirectoryName(sourceFile)!);
+        File.WriteAllText(sourceFile, "bundled");
+
+        AppPaths.SeedBundledModels(bundled, target);
+
+        Assert.Equal("bundled", File.ReadAllText(Path.Combine(target, "asr", "sensevoice", "model.gguf")));
+        Assert.True(File.Exists(sourceFile));
+        Assert.True(File.Exists(Path.Combine(target, AppPaths.BundledModelsMarkerName)));
+    }
+
+    [Fact]
+    public void BundledModelsDoNotOverwriteUserFiles()
+    {
+        var bundled = Path.Combine(_root, "app", "models");
+        var target = Path.Combine(_root, "data", "models");
+        Directory.CreateDirectory(Path.Combine(bundled, "asr"));
+        Directory.CreateDirectory(Path.Combine(target, "asr"));
+        File.WriteAllText(Path.Combine(bundled, "asr", "model.gguf"), "bundled");
+        File.WriteAllText(Path.Combine(target, "asr", "model.gguf"), "user");
+
+        AppPaths.SeedBundledModels(bundled, target);
+
+        Assert.Equal("user", File.ReadAllText(Path.Combine(target, "asr", "model.gguf")));
+    }
+
+    [Fact]
+    public void BundledModelsAreNotRestoredAfterFirstSeed()
+    {
+        var bundled = Path.Combine(_root, "app", "models");
+        var target = Path.Combine(_root, "data", "models");
+        var file = Path.Combine(target, "asr", "model.gguf");
+        Directory.CreateDirectory(Path.Combine(bundled, "asr"));
+        File.WriteAllText(Path.Combine(bundled, "asr", "model.gguf"), "bundled");
+
+        AppPaths.SeedBundledModels(bundled, target);
+        File.Delete(file);
+        AppPaths.SeedBundledModels(bundled, target);
+
+        Assert.False(File.Exists(file));
+    }
 }

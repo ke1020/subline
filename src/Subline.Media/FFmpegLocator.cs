@@ -14,9 +14,8 @@ public interface IFFmpegLocator
 
 public sealed class FFmpegLocator : IFFmpegLocator
 {
-    /// <summary>「导入 ffmpeg」的托管目录：固定在本应用目录的 tools/ffmpeg 下，与导入服务共用。</summary>
-    public static string ManagedDirectory { get; } = Path.Combine(
-        AppContext.BaseDirectory, "tools", "ffmpeg");
+    /// <summary>「导入 ffmpeg」的托管目录：实际可写的 tools/ffmpeg，与导入服务共用。</summary>
+    public static string ManagedDirectory { get; } = Path.Combine(AppPaths.WritableToolsRoot, "ffmpeg");
 
     private readonly FfmpegOptions _options;
     private FFmpegToolchain? _cached;
@@ -72,6 +71,14 @@ public sealed class FFmpegLocator : IFFmpegLocator
         }
 
         yield return Path.Combine(ManagedDirectory, FfmpegFileName);
+
+        // 只读安装（Linux 包管理器装到 /opt）时，随包内置的 ffmpeg 仍可用。
+        var bundledDirectory = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg");
+        if (!string.Equals(ManagedDirectory, bundledDirectory, PathComparison.Comparison))
+        {
+            yield return Path.Combine(bundledDirectory, FfmpegFileName);
+        }
+
         yield return Path.Combine(AppContext.BaseDirectory, FfmpegFileName);
 
         var searchPaths = Environment.GetEnvironmentVariable("PATH") ?? string.Empty;

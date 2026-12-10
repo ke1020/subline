@@ -12,51 +12,14 @@ public sealed class ModelInstaller : IModelInstaller
     private static readonly TimeSpan ProgressInterval = TimeSpan.FromMilliseconds(120);
 
     private readonly NetworkOptions _network;
-    private readonly ModelOptions _models;
 
     /// <summary>已经找过历史布局的模型 id：同一个进程只尝试迁移一次。</summary>
     private readonly HashSet<string> _legacyChecked = new(StringComparer.Ordinal);
 
-    /// <summary>模型根目录：老位置（安装目录）存在就沿用，否则落到用户数据目录。</summary>
-    public static string DefaultModelsRoot => AppPaths.ResolveWritableRoot(
-        Path.Combine(AppContext.BaseDirectory, "models"), "models");
+    public ModelInstaller(NetworkOptions network) => _network = network;
 
-    public ModelInstaller(NetworkOptions network)
-        : this(network, new ModelOptions())
-    {
-    }
-
-    public ModelInstaller(NetworkOptions network, string? modelsRoot)
-        : this(network, new ModelOptions { ModelsRoot = modelsRoot })
-    {
-    }
-
-    public ModelInstaller(NetworkOptions network, ModelOptions models)
-    {
-        _network = network;
-        _models = models;
-    }
-
-    public string ModelsRoot
-    {
-        get
-        {
-            var configured = _models.ResolveRoot();
-            if (configured is null)
-            {
-                return DefaultModelsRoot;
-            }
-
-            try
-            {
-                return Path.GetFullPath(configured);
-            }
-            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-            {
-                return DefaultModelsRoot;
-            }
-        }
-    }
+    /// <summary>模型根目录固定为数据目录下的 <c>models</c>，不再允许用户改路径。</summary>
+    public string ModelsRoot => AppPaths.ModelsRoot;
 
     public bool IsInstalled(ModelDescriptor model)
     {

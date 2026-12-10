@@ -85,13 +85,13 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: 下载 crispasr CPU 构建
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 下载内置模型
         shell: bash
-        run: |
-          set -euo pipefail
-          python scripts/release/fetch_engine.py \
-            --engine crispasr --rid win-x64 --variant cpu \
-            --dest "$RUNNER_TEMP/engine/win-x64/cpu"
+        run: python scripts/release/fetch_models.py --dest tools/models
 
       - name: 构建 Windows 发布包
         shell: pwsh
@@ -99,7 +99,6 @@ jobs:
           pwsh scripts/release/release.ps1 `
             -Version '${{ needs.prepare.outputs.version }}' `
             -Edition '${{ needs.prepare.outputs.edition }}' `
-            -EngineDir "$env:RUNNER_TEMP\engine\win-x64" `
             -OutputRoot artifacts
 
       - uses: actions/upload-artifact@v4
@@ -121,16 +120,15 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: 安装打包工具
         run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev
 
-      - name: 下载 crispasr CPU 构建
-        shell: bash
-        run: |
-          set -euo pipefail
-          python3 scripts/release/fetch_engine.py \
-            --engine crispasr --rid linux-x64 --variant cpu \
-            --dest "$RUNNER_TEMP/engine/linux-x64/cpu"
+      - name: 下载内置模型
+        run: python scripts/release/fetch_models.py --dest tools/models
 
       - name: 构建 deb 与 rpm
         shell: bash
@@ -139,7 +137,6 @@ jobs:
           bash scripts/release/release.sh \
             --version '${{ needs.prepare.outputs.version }}' \
             --edition '${{ needs.prepare.outputs.edition }}' \
-            --engine-dir "$RUNNER_TEMP/engine/linux-x64" \
             --output-root artifacts
 
       - uses: actions/upload-artifact@v4

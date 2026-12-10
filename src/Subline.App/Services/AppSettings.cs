@@ -17,8 +17,6 @@ public sealed class AppSettings
 
     public string? FfprobePath { get; set; }
 
-    public string? ModelsRoot { get; set; }
-
     /// <summary>配音模型目录名（<c>models/</c> 下的子目录）；留空时取扫描到的第一个模型。</summary>
     public string? TtsModelId { get; set; }
 
@@ -45,9 +43,6 @@ public sealed class AppSettings
     /// 目前只有 audio.cpp 的 Ming 系列模型使用，crispasr 忽略。
     /// </summary>
     public string? TtsLanguage { get; set; }
-
-    /// <summary>全局输出目录根；留空表示应用根目录下的 <c>output</c>。</summary>
-    public string? OutputDirectory { get; set; }
 
     /// <summary>字幕样式默认值（字体、字号、颜色、描边、位置）；为空表示使用内置默认样式。</summary>
     public SubtitleStyle? SubtitleStyle { get; set; }

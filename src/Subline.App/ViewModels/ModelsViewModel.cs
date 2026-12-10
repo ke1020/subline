@@ -610,15 +610,6 @@ public sealed partial class ModelsViewModel : ObservableObject
         }
     }
 
-    public void Reload()
-    {
-        RefreshStates();
-        OnPropertyChanged(nameof(ModelsRoot));
-        OnPropertyChanged(nameof(LocalHint));
-    }
-
-    public string ModelsRoot => _installer.ModelsRoot;
-
     public void NotifyLanguageChanged()
     {
         OnPropertyChanged(nameof(Title));

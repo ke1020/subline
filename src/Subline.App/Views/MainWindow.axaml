@@ -1480,6 +1480,51 @@
         </Grid>
 
 
+        <!-- ==================== 任务预检：缺少运行时 / 模型 ====================
+             开始队列前统一检查，缺失项逐条列出并给下载入口，避免任务跑到一半才失败。 -->
+        <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsPrerequisiteVisible}"
+              Background="{DynamicResource OverlayBrush}">
+            <Border Classes="modal" Classes.modal-visible="{Binding IsPrerequisiteVisible}"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
+                    Width="520" Padding="20">
+                <StackPanel Spacing="12">
+                    <TextBlock Text="{Binding PrerequisiteTitle}" FontSize="{DynamicResource FontSizeTitle}"
+                               FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding PrerequisiteText}" FontSize="{DynamicResource FontSizeBody}"
+                               LineHeight="18" TextWrapping="Wrap" Classes="dim" />
+                    <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto">
+                        <ItemsControl ItemsSource="{Binding MissingPrerequisites}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PrerequisiteItemViewModel">
+                                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                                            Padding="0,8">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                            <StackPanel Spacing="2">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Kind}" Classes="dim" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Classes="btn sm"
+                                                    Content="{DynamicResource L.Preflight.Download}"
+                                                    Command="{Binding OpenDownloadCommand}"
+                                                    IsVisible="{Binding CanDownload}"
+                                                    VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+                        <Button Classes="btn sm ghost" Content="{DynamicResource L.Common.Close}"
+                                Command="{Binding ClosePrerequisitesCommand}" />
+                        <Button Classes="btn sm primary" Content="{DynamicResource L.Preflight.OpenModels}"
+                                Command="{Binding OpenPrerequisiteModelsCommand}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </Grid>
+
         <!-- ==================== U2：首次「关闭 = 收进托盘」说明 ==================== -->
         <Grid Grid.RowSpan="3" Classes="overlay" Classes.overlay-visible="{Binding IsTrayHintVisible}"
               Background="{DynamicResource OverlayBrush}">

@@ -1,12 +1,11 @@
 <#
 .SYNOPSIS
-  构建 Windows 便携发布包（自包含 + 可选内置 crispasr 引擎）。
+  构建 Windows 便携发布包（自包含 + 内置 SenseVoice / 标点 / GTCRN 模型，不内置引擎）。
 
 .EXAMPLE
   pwsh scripts/release/release.ps1
   pwsh scripts/release/release.ps1 -Version 0.2.0 -Edition cn
-  pwsh scripts/release/release.ps1 -EngineVariant none
-  pwsh scripts/release/release.ps1 -EngineDir D:\build\engine\win-x64
+  pwsh scripts/release/release.ps1 -ModelsDir D:\models
 #>
 [CmdletBinding()]
 param(
@@ -19,15 +18,10 @@ param(
     [ValidateSet('win-x64', 'win-arm64')]
     [string]$Runtime = 'win-x64',
 
-    # cpu / cuda / vulkan / all / none；none 表示不内置引擎
-    [string]$EngineVariant = 'cpu',
+    # 内置模型根目录，布局与运行时 models 一致；默认仓库 tools\models
+    [string]$ModelsDir,
 
-    # 引擎根目录，内含 <variant>/；默认 tools/crispasr/<rid>
-    [string]$EngineDir,
-
-    [string]$OutputRoot,
-
-    [switch]$SkipEngine
+    [string]$OutputRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -47,6 +41,7 @@ if ($Version -notmatch '^\d+\.\d+\.\d+$') {
 }
 
 if (-not $OutputRoot) { $OutputRoot = Join-Path $repoRoot 'artifacts' }
+$OutputRoot = [System.IO.Path]::GetFullPath($OutputRoot)
 $stage = Join-Path $OutputRoot "stage\$Runtime-$Edition"
 $outDir = Join-Path $OutputRoot 'win'
 
@@ -82,26 +77,39 @@ if (-not (Test-Path (Join-Path $stage 'Subline.exe'))) {
     throw "发布产物缺少 Subline.exe"
 }
 
-if (-not $SkipEngine -and $EngineVariant -ne 'none') {
-    if (-not $EngineDir) { $EngineDir = Join-Path $repoRoot "tools\crispasr\$Runtime" }
-    if (Test-Path $EngineDir) {
-        $engineTarget = Join-Path $stage "tools\crispasr\$Runtime"
-        New-Item -ItemType Directory -Force $engineTarget | Out-Null
-        if ($EngineVariant -eq 'all') {
-            Copy-Item (Join-Path $EngineDir '*') $engineTarget -Recurse -Force
-            Write-Host "   引擎已内置：全部变体"
-        }
-        elseif (Test-Path (Join-Path $EngineDir $EngineVariant)) {
-            Copy-Item (Join-Path $EngineDir $EngineVariant) $engineTarget -Recurse -Force
-            Write-Host "   引擎已内置：$EngineVariant"
-        }
-        else {
-            Write-Warning "   未找到变体目录 $(Join-Path $EngineDir $EngineVariant)，跳过内置引擎"
-        }
+# 内置模型：SenseVoice Small Q4、ct-transformer 标点、GTCRN；其它模型与引擎都不打包。
+if (-not $ModelsDir) { $ModelsDir = Join-Path $repoRoot 'tools\models' }
+$modelsTarget = Join-Path $stage 'models'
+New-Item -ItemType Directory -Force $modelsTarget | Out-Null
+if (Test-Path $ModelsDir) {
+    Copy-Item (Join-Path $ModelsDir '*') $modelsTarget -Recurse -Force
+}
+else {
+    Write-Warning "   未找到 $ModelsDir，发布包将不含内置模型"
+}
+
+# GTCRN 只有单个文件，仓库里已有一份时直接补齐，避免重复存放。
+$gtcrn = Join-Path $modelsTarget 'enhance\gtcrn-simple\gtcrn_simple.onnx'
+if (-not (Test-Path $gtcrn)) {
+    $gtcrnSource = Join-Path $repoRoot '.res\gtcrn_simple.onnx'
+    if (Test-Path $gtcrnSource) {
+        New-Item -ItemType Directory -Force (Split-Path -Parent $gtcrn) | Out-Null
+        Copy-Item $gtcrnSource $gtcrn
     }
-    else {
-        Write-Warning "   未找到 $EngineDir，产物需首次运行时下载引擎"
-    }
+}
+
+$requiredModels = @(
+    'asr\sensevoice-small-q4_k\sensevoice-small-q4_k.gguf',
+    'sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8\model.int8.onnx',
+    'sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8\tokens.json',
+    'enhance\gtcrn-simple\gtcrn_simple.onnx'
+)
+$missingModels = @($requiredModels | Where-Object { -not (Test-Path (Join-Path $modelsTarget $_)) })
+if ($missingModels.Count -gt 0) {
+    Write-Warning "   内置模型不完整，缺少：$($missingModels -join ', ')"
+}
+else {
+    Write-Host "   模型已内置：SenseVoice Small Q4 / ct-transformer / GTCRN"
 }
 
 New-Item -ItemType Directory -Force $outDir | Out-Null

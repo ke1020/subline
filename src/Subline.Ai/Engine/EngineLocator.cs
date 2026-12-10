@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
+using Subline.Core;
 
 namespace Subline.Ai.Engine;
 
@@ -50,14 +51,19 @@ public sealed partial class EngineLocator
         _baseDirectory = baseDirectory ?? AppContext.BaseDirectory;
         _versionTimeout = versionTimeout ?? TimeSpan.FromSeconds(8);
 
-        // 引擎只从本应用目录 tools/<id> 查找：安装与定位共用同一个根，旧用户数据目录由启动迁移处理。
+        // 安装根优先本应用目录；不可写时（Linux 装到 /opt 等）回落到用户数据目录。
         _toolsRoot = spec.ResolveToolsRoot(_baseDirectory);
-        _searchRoots = [_toolsRoot];
+
+        // 查找时两个根都要看：包管理器内置的只读引擎 + 用户后来安装 / 升级的引擎。
+        var bundledRoot = Path.Combine(_baseDirectory, "tools", spec.ToolsDirectory);
+        _searchRoots = string.Equals(_toolsRoot, bundledRoot, PathComparison.Comparison)
+            ? [_toolsRoot]
+            : [_toolsRoot, bundledRoot];
     }
 
     public EngineSpec Spec => _spec;
 
-    /// <summary>实际用于安装与查找的引擎根目录（与 <see cref="EngineInstaller.ToolsRoot"/> 一致）。</summary>
+    /// <summary>实际用于安装的引擎根目录（与 <see cref="EngineInstaller.ToolsRoot"/> 一致）。</summary>
     public string ToolsRoot => _toolsRoot;
 
     /// <summary>当前平台期望的 RID 目录名。</summary>

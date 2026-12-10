@@ -198,81 +198,48 @@
                             <TextBlock Classes="pref-section" Text="{DynamicResource L.Pref.Section.Paths}" />
 
                             <Border Classes="pref-row">
-                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
                                     <StackPanel>
                                         <TextBlock Classes="pref-row-title"
                                                    Text="{DynamicResource L.Pref.ModelsRoot.Title}" />
                                         <TextBlock Classes="pref-row-desc"
                                                    Text="{DynamicResource L.Pref.ModelsRoot.Hint}" />
+                                        <TextBlock Classes="pref-row-desc"
+                                                   Text="{Binding ModelsDirectory}" />
                                     </StackPanel>
-                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8"
-                                          VerticalAlignment="Center">
-                                        <TextBox Text="{Binding ModelsRootText, Mode=TwoWay}"
-                                                 PlaceholderText="{DynamicResource L.Pref.ModelsRoot.Placeholder}"
-                                                 AutomationProperties.Name="ModelsRootPath" />
-                                        <Button Grid.Column="1" Classes="btn sm"
-                                                Command="{Binding BrowseModelsRootCommand}"
-                                                AutomationProperties.Name="BrowseModelsRoot">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                                          VerticalAlignment="Center" />
-                                                <TextBlock Text="{DynamicResource L.Pref.Video.Browse}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Grid.Column="2" Classes="btn sm"
-                                                Command="{Binding ResetModelsRootCommand}"
-                                                AutomationProperties.Name="ResetModelsRoot">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                                          VerticalAlignment="Center" />
-                                                <TextBlock Text="{DynamicResource L.Pref.ModelsRoot.Reset}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                    </Grid>
+                                    <Button Grid.Column="1" Classes="btn sm"
+                                            Command="{Binding OpenModelsFolderCommand}"
+                                            AutomationProperties.Name="OpenModelsFolder"
+                                            VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.Pref.Paths.Open}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
                             </Border>
 
                             <Border Classes="pref-row last">
-                                <Grid ColumnDefinitions="*,400" ColumnSpacing="24">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="24">
                                     <StackPanel>
                                         <TextBlock Classes="pref-row-title"
                                                    Text="{DynamicResource L.Pref.OutputDir.Title}" />
                                         <TextBlock Classes="pref-row-desc"
                                                    Text="{DynamicResource L.Pref.OutputDir.Hint}" />
                                         <TextBlock Classes="pref-row-desc"
-                                                   Text="{Binding OutputDirectoryEffectiveText}" />
+                                                   Text="{Binding OutputDirectoryRoot}" />
                                     </StackPanel>
-                                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8"
-                                          VerticalAlignment="Center">
-                                        <TextBox Text="{Binding OutputDirectoryText, Mode=TwoWay}"
-                                                 PlaceholderText="{DynamicResource L.Pref.OutputDir.Placeholder}"
-                                                 AutomationProperties.Name="OutputDirectoryPath" />
-                                        <Button Grid.Column="1" Classes="mb-icon"
-                                                Command="{Binding OpenOutputFolderCommand}"
-                                                AutomationProperties.Name="OpenOutputFolder"
-                                                ToolTip.Tip="{DynamicResource L.Status.OpenOutput}">
-                                            <PathIcon Data="{StaticResource Icon.Folder}"
-                                                      Width="{StaticResource IconSizeMd}" Height="{StaticResource IconSizeMd}" />
-                                        </Button>
-                                        <Button Grid.Column="2" Classes="btn sm"
-                                                Command="{Binding BrowseOutputDirectoryCommand}"
-                                                AutomationProperties.Name="BrowseOutputDirectory">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                                          VerticalAlignment="Center" />
-                                                <TextBlock Text="{DynamicResource L.Pref.Video.Browse}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                        <Button Grid.Column="3" Classes="btn sm"
-                                                Command="{Binding ResetOutputDirectoryCommand}"
-                                                AutomationProperties.Name="ResetOutputDirectory">
-                                            <StackPanel Orientation="Horizontal" Spacing="5">
-                                                <PathIcon Data="{StaticResource Icon.Reset}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
-                                                          VerticalAlignment="Center" />
-                                                <TextBlock Text="{DynamicResource L.Pref.OutputDir.Reset}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </Button>
-                                    </Grid>
+                                    <Button Grid.Column="1" Classes="btn sm"
+                                            Command="{Binding OpenOutputFolderCommand}"
+                                            AutomationProperties.Name="OpenOutputFolder"
+                                            VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <PathIcon Data="{StaticResource Icon.FolderOpen}" Width="{StaticResource IconSizeBase}" Height="{StaticResource IconSizeBase}"
+                                                      VerticalAlignment="Center" />
+                                            <TextBlock Text="{DynamicResource L.Pref.Paths.Open}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
                                 </Grid>
                             </Border>
                         </StackPanel>

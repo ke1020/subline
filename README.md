@@ -301,7 +301,7 @@ ffprobe 取显式配置值，或与 ffmpeg 同目录。用 `subline probe` 可�
 
 ## 9. 数据与配置位置
 
-用户数据根目录（`AppPaths.UserDataRoot`）：
+配置根目录（`AppPaths.UserDataRoot`，只放设置等小文件）：
 
 | 平台 | 路径 |
 |---|---|
@@ -309,15 +309,23 @@ ffprobe 取显式配置值，或与 ffmpeg 同目录。用 `subline probe` 可�
 | macOS | `~/Library/Application Support/Subline` |
 | Linux | `~/.config/Subline` |
 
-兼容老部署：若**安装目录**下已存在同名目录（`models` / `output` / `tools/crispasr` / `tools/audiocpp`），继续沿用，不强制搬迁。
+数据根目录（`AppPaths.DataRoot`，放模型、输出与用户级组件）：
+
+| 平台 | 路径 |
+|---|---|
+| Windows | `%LocalAppData%\Subline` |
+| macOS | `~/Library/Application Support/Subline` |
+| Linux | `~/.local/share/Subline`（遵循 `$XDG_DATA_HOME`） |
+
+模型与输出目录固定，不再提供自定义入口，首选项里只保留「打开目录」。旧版本放在配置目录或安装目录下的 `models` / `output`，启动时会自动迁移到数据根。
 
 | 内容 | 位置 |
 |---|---|
-| 应用设置 | `<用户数据>/settings.json`（JSON Web 命名 + 缩进） |
-| 模型 | 默认 `<应用目录>/models`（存在则沿用），否则 `<用户数据>/models`；下载暂存 `<模型根>/.downloads` |
-| 模型清单覆盖 | `<用户数据>/models.json` |
-| 引擎 | 默认 `<应用目录>/tools/<引擎>`（存在则沿用），否则 `<用户数据>/tools/<引擎>`；引擎目录为 `crispasr` 与 `audiocpp` |
-| 输出 | 默认 `<应用目录>/output`（存在则沿用），否则 `<用户数据>/output`；可在首选项「通用」改 |
+| 应用设置 | `<配置根>/settings.json`（JSON Web 命名 + 缩进） |
+| 模型 | `<数据根>/models`；下载暂存 `<模型根>/.downloads` |
+| 模型清单覆盖 | `<配置根>/models.json` |
+| 引擎 | 优先 `<应用目录>/tools/<引擎>`；该目录不可写时（如 Linux 装到 `/opt`）用 `<数据根>/tools/<引擎>`，查找时两个位置都会扫描 |
+| 输出 | `<数据根>/output`；每个任务按源文件名建独立子目录 |
 | 调试日志 | 开启「调试模式」后每任务写 `{任务输出目录}/{名}.debug.log`；字幕翻译另存 `.llm.txt` |
 | 配音服务 PID | `%LocalAppData%\Subline\tts\service.pid`（crispasr）/ `audiocpp.pid`（audio.cpp） |
 | audio.cpp server 配置 | `%LocalAppData%\Subline\tts\audiocpp-server.json`（每次启动按当前模型重写，同目录留 `.log`） |
@@ -397,20 +405,20 @@ dotnet test Subline.sln
 #### 本地打包
 
 ```powershell
-# Windows：便携 zip（默认国际版 / win-x64 / 内置 crispasr CPU 变体）
+# Windows：便携 zip（默认国际版 / win-x64；内置 SenseVoice / 标点 / GTCRN，不内置引擎）
 pwsh scripts/release/release.ps1
 
-# 指定版本与发行版；-EngineVariant none 表示不内置引擎
-pwsh scripts/release/release.ps1 -Version 0.2.0 -Edition cn -EngineVariant none
+# 指定版本与发行版
+pwsh scripts/release/release.ps1 -Version 0.2.0 -Edition cn
 ```
 
 ```bash
 # Linux：.deb + .rpm（需要 dpkg-deb 与 rpmbuild）
 bash scripts/release/release.sh
 
-# 只出 deb；或跳过内置引擎
+# 只出 deb；或指定模型目录
 bash scripts/release/release.sh --formats deb
-bash scripts/release/release.sh --skip-engine
+bash scripts/release/release.sh --models-dir D:/models
 ```
 
 | 参数（ps1 / sh） | 默认值 | 说明 |
@@ -418,28 +426,46 @@ bash scripts/release/release.sh --skip-engine
 | `-Version` / `--version` | csproj 的 `<Version>` | 发布版本，必须是 `X.Y.Z` |
 | `-Edition` / `--edition` | `intl` | `intl` 国际版 / `cn` 中国版 |
 | `-Runtime` / `--runtime` | `win-x64` / `linux-x64` | 目标 RID |
-| `-EngineVariant` / `--engine-variant` | `cpu` | 内置的 crispasr 变体，`all` 全部、`none` 不内置 |
-| `-EngineDir` / `--engine-dir` | `tools/crispasr/<rid>` | 引擎根目录（内含 `<variant>/`） |
+| `-ModelsDir` / `--models-dir` | `tools/models` | 内置模型根目录，布局与运行时 `models` 一致 |
 | `-OutputRoot` / `--output-root` | `<repo>/artifacts` | 产物目录 |
 | `--formats` | `deb,rpm` | Linux 打包格式 |
-| `-SkipEngine` / `--skip-engine` | 否 | 不内置引擎，首次运行时下载 |
 
 产物：`artifacts/win/Subline-<version>-<edition>-<rid>.zip`、`artifacts/linux/subline[-cn]_<version>_<arch>.deb`、`artifacts/linux/subline[-cn]-<version>-1.<arch>.rpm`，每个包旁有 `.sha256`。发布包会随附 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES.txt` 与 `licenses/`。
 
-Linux 包安装到 `/opt/subline`，内置的 crispasr 可直接使用；应用内在线安装其它引擎会写入 `/opt/subline/tools`，需要管理员权限（或提前把引擎放进该目录）。
+#### 内置模型
 
-引擎二进制可按清单下载并校验（地址与 sha256 均来自 `engines.crispasr.json`）：
+发布包只内置三个模型，其它模型与所有引擎都不打包（首次在应用内下载）：
+
+| 模型 | 目标路径（相对 `tools/models`） | 大小 | SHA-256 |
+|---|---|---|---|
+| SenseVoice Small Q4_K | `asr/sensevoice-small-q4_k/sensevoice-small-q4_k.gguf` | 135,553,632 | `8a41cfd32e6fd8f5ca330e2425e87bfbed128b42779b40dcc5d100040ec63cc9` |
+| ct-transformer 标点（int8） | `sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/model.int8.onnx` | 75,519,198 | `65a3fb9f5ad7bfb96bf69e0dc4481df97f6ee60513c1d94ce981ba6effd524b1` |
+| ct-transformer 标点（词表） | 同目录 `tokens.json` | 4,207,480 | `c960ab87bccea4aa15cf49a59f71973c2c330b46668048cd8da253749ec71ee3` |
+| GTCRN 语音增强 | `enhance/gtcrn-simple/gtcrn_simple.onnx` | 535,638 | `e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534` |
+
+下载地址（标点包解压后只取 `model.int8.onnx` 与 `tokens.json`）：
+
+- SenseVoice：<https://huggingface.co/cstr/sensevoice-small-GGUF/resolve/main/sensevoice-small-q4_k.gguf?download=true>
+- 标点：<https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2>
+- GTCRN：<https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx>（仓库 `.res/gtcrn_simple.onnx` 已有同文件时打包脚本会自动补齐）
+
+CI 发布会自动下载并校验这些模型；本地打包可手动执行同一脚本：
 
 ```bash
-python scripts/release/fetch_engine.py --engine crispasr --rid linux-x64 --variant cpu \
-    --dest tools/crispasr/linux-x64/cpu
+python scripts/release/fetch_models.py --dest tools/models
 ```
+
+脚本会校验大小与 SHA-256，已存在且校验通过的文件直接跳过；GTCRN 也可从仓库 `.res/gtcrn_simple.onnx` 补齐。`tools/models` 体积大且不提交（已在 `.gitignore` 忽略），缺文件时发布脚本会警告并跳过。
+
+内置模型在首次启动时复制到数据目录（Windows `%LocalAppData%\Subline\models`、Linux `~/.local/share/Subline/models`），只补缺失文件、不覆盖用户已有版本，用户删除后不会自动恢复。
+
+Linux 包安装到 `/opt/subline`，不再内置引擎；在应用内安装的引擎与 ffmpeg 会落到用户数据目录 `~/.local/share/Subline/tools`，无需管理员权限。
 
 > 旧的 `docs/crispasr-implementation-order/scripts/publish.{ps1,sh}` 只输出自包含目录、不打安装包；日常发布请用 `scripts/release/`。
 
 #### GitHub 自动发布
 
-推送 `vX.Y.Z` tag（必须与 csproj 的 `<Version>` 一致）触发 `.github/workflows/release.yml`；也可在 Actions 里手动运行并指定版本 / 发行版 / 是否创建 Release。流水线会按 `engines.crispasr.json` 下载并校验 crispasr CPU 构建，构建 Windows zip 与 Linux deb / rpm，汇总 `SHA256SUMS.txt` 后创建或更新 GitHub Release（`--generate-notes`）。
+推送 `vX.Y.Z` tag（必须与 csproj 的 `<Version>` 一致）触发 `.github/workflows/release.yml`；也可在 Actions 里手动运行并指定版本 / 发行版 / 是否创建 Release。流水线先用 `scripts/release/fetch_models.py` 下载并校验三个内置模型，再构建 Windows zip 与 Linux deb / rpm，汇总 `SHA256SUMS.txt` 后创建或更新 GitHub Release（`--generate-notes`）。
 
 ```bash
 git tag v0.1.0

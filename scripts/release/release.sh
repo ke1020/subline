@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# 构建 Linux 发布包（.deb / .rpm）。
+# 构建 Linux 发布包（.deb / .rpm）：内置三个模型，不内置任何引擎。
 #
 # 用法（仓库根目录执行）：
 #   bash scripts/release/release.sh
 #   bash scripts/release/release.sh --version 0.2.0 --edition cn
-#   bash scripts/release/release.sh --skip-engine
 #   bash scripts/release/release.sh --formats deb      # 只出 deb
+#   bash scripts/release/release.sh --models-dir D:/models
 #
 # 依赖：dotnet 10 SDK、dpkg-deb（dpkg-dev）、rpmbuild（rpm / rpm-build）。
 # 产物：artifacts/linux/subline[-cn]_<version>_<arch>.deb、subline[-cn]-<version>-1.<arch>.rpm
@@ -14,11 +14,9 @@ set -euo pipefail
 VERSION=""
 EDITION="intl"
 RUNTIME="linux-x64"
-ENGINE_VARIANT="cpu"
-ENGINE_DIR=""
+MODELS_DIR=""
 OUTPUT_ROOT=""
 FORMATS="deb,rpm"
-SKIP_ENGINE=0
 MAINTAINER="抠丁客 <6298387@qq.com>"
 HOMEPAGE=""
 
@@ -37,12 +35,10 @@ while [[ $# -gt 0 ]]; do
         --version)        VERSION="${2:?}"; shift 2 ;;
         --edition)        EDITION="${2:?}"; shift 2 ;;
         --runtime)        RUNTIME="${2:?}"; shift 2 ;;
-        --engine-variant) ENGINE_VARIANT="${2:?}"; shift 2 ;;
-        --engine-dir)     ENGINE_DIR="${2:?}"; shift 2 ;;
+        --models-dir)     MODELS_DIR="${2:?}"; shift 2 ;;
         --output-root)    OUTPUT_ROOT="${2:?}"; shift 2 ;;
         --formats)        FORMATS="${2:?}"; shift 2 ;;
         --maintainer)     MAINTAINER="${2:?}"; shift 2 ;;
-        --skip-engine)    SKIP_ENGINE=1; shift ;;
         -h|--help)        usage ;;
         *)                die "未知参数：$1（-h 查看用法）" ;;
     esac
@@ -73,7 +69,9 @@ PKG_NAME="subline"
 if [[ "${EDITION}" == "cn" ]]; then PKG_NAME="subline-cn"; fi
 
 [[ -n "${OUTPUT_ROOT}" ]] || OUTPUT_ROOT="${REPO_ROOT}/artifacts"
-[[ -n "${ENGINE_DIR}" ]] || ENGINE_DIR="${REPO_ROOT}/tools/crispasr/${RUNTIME}"
+# rpmbuild 的 %install 会在 BUILD 子目录里执行，相对路径会失效，统一转成绝对路径。
+mkdir -p "${OUTPUT_ROOT}"
+OUTPUT_ROOT="$(cd "${OUTPUT_ROOT}" && pwd)"
 
 STAGE="${OUTPUT_ROOT}/stage/${RUNTIME}-${EDITION}"
 INSTALL="${OUTPUT_ROOT}/install/${RUNTIME}-${EDITION}"
@@ -103,25 +101,35 @@ done
 [[ -d "${STAGE}/licenses" ]] || die "发布产物缺少 licenses/（许可合规检查失败）"
 [[ -f "${STAGE}/Subline" ]] || die "发布产物缺少 Subline 可执行文件"
 
-if [[ ${SKIP_ENGINE} -eq 0 && "${ENGINE_VARIANT}" != "none" ]]; then
-    if [[ -d "${ENGINE_DIR}" ]]; then
-        ENGINE_TARGET="${STAGE}/tools/crispasr/${RUNTIME}"
-        mkdir -p "${ENGINE_TARGET}"
-        if [[ "${ENGINE_VARIANT}" == "all" ]]; then
-            cp -a "${ENGINE_DIR}/." "${ENGINE_TARGET}/"
-            echo "   引擎已内置：全部变体"
-        elif [[ -d "${ENGINE_DIR}/${ENGINE_VARIANT}" ]]; then
-            cp -a "${ENGINE_DIR}/${ENGINE_VARIANT}" "${ENGINE_TARGET}/"
-            echo "   引擎已内置：${ENGINE_VARIANT}"
-        else
-            echo "   警告：未找到变体目录 ${ENGINE_DIR}/${ENGINE_VARIANT}，跳过内置引擎" >&2
-        fi
-        find "${ENGINE_TARGET}" -maxdepth 3 -type f \
-            \( -name 'crispasr*' -o -name 'audiocpp_server' -o -name 'llama-server' \) \
-            -exec chmod 0755 {} + 2>/dev/null || true
-    else
-        echo "   警告：未找到 ${ENGINE_DIR}，产物需首次运行时下载引擎" >&2
-    fi
+# 内置模型：SenseVoice Small Q4、ct-transformer 标点、GTCRN；其它模型与引擎都不打包。
+[[ -n "${MODELS_DIR}" ]] || MODELS_DIR="${REPO_ROOT}/tools/models"
+MODELS_TARGET="${STAGE}/models"
+mkdir -p "${MODELS_TARGET}"
+if [[ -d "${MODELS_DIR}" ]]; then
+    cp -a "${MODELS_DIR}/." "${MODELS_TARGET}/"
+else
+    echo "   警告：未找到 ${MODELS_DIR}，发布包将不含内置模型" >&2
+fi
+
+# GTCRN 只有单个文件，仓库里已有一份时直接补齐，避免重复存放。
+GTCRN_TARGET="${MODELS_TARGET}/enhance/gtcrn-simple/gtcrn_simple.onnx"
+if [[ ! -f "${GTCRN_TARGET}" && -f "${REPO_ROOT}/.res/gtcrn_simple.onnx" ]]; then
+    mkdir -p "$(dirname "${GTCRN_TARGET}")"
+    cp -a "${REPO_ROOT}/.res/gtcrn_simple.onnx" "${GTCRN_TARGET}"
+fi
+
+MISSING_MODELS=()
+for name in \
+    "asr/sensevoice-small-q4_k/sensevoice-small-q4_k.gguf" \
+    "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/model.int8.onnx" \
+    "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/tokens.json" \
+    "enhance/gtcrn-simple/gtcrn_simple.onnx"; do
+    [[ -f "${MODELS_TARGET}/${name}" ]] || MISSING_MODELS+=("${name}")
+done
+if [[ ${#MISSING_MODELS[@]} -gt 0 ]]; then
+    echo "   警告：内置模型不完整，缺少：${MISSING_MODELS[*]}" >&2
+else
+    echo "   模型已内置：SenseVoice Small Q4 / ct-transformer / GTCRN"
 fi
 
 # ---------- 安装树（deb / rpm 共用） ----------

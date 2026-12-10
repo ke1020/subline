@@ -13,8 +13,7 @@ public static class AiServiceCollectionExtensions
 {
     public static IServiceCollection AddSublineAi(this IServiceCollection services,
         Action<LlmOptions>? configure = null, Action<NetworkOptions>? configureNetwork = null,
-        Action<PunctuationOptions>? configurePunctuation = null,
-        Action<ModelOptions>? configureModels = null)
+        Action<PunctuationOptions>? configurePunctuation = null)
     {
         var options = new LlmOptions();
         configure?.Invoke(options);
@@ -25,19 +24,15 @@ public static class AiServiceCollectionExtensions
         var punctuation = new PunctuationOptions();
         configurePunctuation?.Invoke(punctuation);
 
-        var models = new ModelOptions();
-        configureModels?.Invoke(models);
-
         services.AddSingleton(options);
         services.AddSingleton(network);
         services.AddSingleton(punctuation);
-        services.AddSingleton(models);
         services.AddSingleton<PunctuationRestorer>();
         services.AddSingleton<SpeechEnhancer>();
         services.AddSingleton<INormalizedAudioCache, FileNormalizedAudioCache>();
         services.AddSingleton<IAudioNormalizer, CachedAudioNormalizer>();
-        services.AddSingleton<IModelInstaller>(provider => new ModelInstaller(
-            provider.GetRequiredService<NetworkOptions>(), provider.GetRequiredService<ModelOptions>()));
+        services.AddSingleton<IModelInstaller>(provider =>
+            new ModelInstaller(provider.GetRequiredService<NetworkOptions>()));
         services.AddSingleton<ITranscriptionService, TranscriptionService>();
         services.AddSingleton<ISubtitleTranslationService, SubtitleTranslationService>();
         // 引擎注册表：crispasr（识别 + 多数配音）与 audio.cpp（Ming 3.0 TTS 等），

@@ -275,7 +275,7 @@ public sealed partial class MergeViewModel : ObservableObject, IDisposable
                 return string.Empty;
             }
 
-            var directory = OutputDirectoryResolver.ResolveTaskDirectory(VideoPath, _settings.Current.OutputDirectory);
+            var directory = OutputDirectoryResolver.ResolveTaskDirectory(VideoPath);
             var stem = Path.GetFileNameWithoutExtension(VideoPath);
             return Path.Combine(directory, $"{stem}_merge.{SelectedExtension}");
         }

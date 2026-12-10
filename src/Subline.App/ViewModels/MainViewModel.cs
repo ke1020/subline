@@ -62,7 +62,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private readonly EngineLocator _crispAsr;
     private readonly PunctuationOptions _punctuationOptions;
     private readonly PunctuationRestorer _punctuationRestorer;
-    private readonly ModelOptions _modelOptions;
     private readonly Dictionary<BatchFileType, ParameterSet> _groupParams;
     private readonly Dictionary<BatchFileType, List<string>> _sectionOrder = new();
     private readonly Dictionary<string, bool> _sectionExpanded = new(StringComparer.Ordinal);
@@ -245,9 +244,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     private string _ffprobePathText = string.Empty;
 
     [ObservableProperty]
-    private string _modelsRootText = string.Empty;
-
-    [ObservableProperty]
     private string _ttsVoicePathText = string.Empty;
 
     /// <summary>参考音频的逐字转写；qwen3-tts 这类音色克隆后端起服务时必需。</summary>
@@ -271,10 +267,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>识别推理设备：自动 / 仅 CPU / GPU 0、GPU 1 …（crispasr 后端生效）。</summary>
     [ObservableProperty]
     private ParamOptionViewModel? _selectedAsrDeviceOption;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(OutputDirectoryEffectiveText))]
-    private string _outputDirectoryText = string.Empty;
 
     /// <summary>字幕样式默认值：ASS 输出时写入样式行（子项变更即持久化）。</summary>
     [ObservableProperty]
@@ -333,7 +325,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         ISubtitleTranslationService subtitleTranslation, ITtsService ttsService, ICrispAsrTtsHost ttsHost,
         EngineCatalog engines,
         PunctuationOptions punctuationOptions, PunctuationRestorer punctuationRestorer,
-        ModelOptions modelOptions,
         IMergePlanner mergePlanner,
         IUpdateChecker updateChecker, IVideoEncoderProbe encoderProbe,
         IModelPackageService modelPackages, IEnginePackageService enginePackages,
@@ -367,7 +358,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _crispAsr = engines.Locator(EngineSpecs.CrispAsr);
         _punctuationOptions = punctuationOptions;
         _punctuationRestorer = punctuationRestorer;
-        _modelOptions = modelOptions;
         _groupParams = BatchData.CreateGroupParams();
         settings.Current.SectionOrder ??= new Dictionary<string, List<string>>();
 
@@ -379,10 +369,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         _ffmpegPathText = settings.Current.FfmpegPath ?? string.Empty;
         _ffprobePathText = settings.Current.FfprobePath ?? string.Empty;
-        _modelsRootText = settings.Current.ModelsRoot ?? string.Empty;
         _ttsVoicePathText = settings.Current.TtsVoicePath ?? string.Empty;
         _ttsReferenceText = settings.Current.TtsReferenceText ?? string.Empty;
-        _outputDirectoryText = settings.Current.OutputDirectory ?? string.Empty;
         _proxyEnabled = settings.Current.ProxyEnabled;
         _proxyUrlText = settings.Current.ProxyUrl ?? string.Empty;
         _debugMode = settings.Current.DebugMode;
@@ -518,9 +506,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     public bool ShowsSettingsSavedText
         => ActivePreferencesTab is not (PreferencesTab.Engines or PreferencesTab.About or PreferencesTab.Donation);
 
-    /// <summary>当前实际生效的输出根目录（配置为空时为应用根目录下的 output）。</summary>
-    public string OutputDirectoryEffectiveText =>
-        OutputDirectoryResolver.ResolveRoot(_settings.Current.OutputDirectory);
+    /// <summary>固定的输出根目录（数据目录下的 output）。</summary>
+    public string OutputDirectoryRoot => OutputDirectoryResolver.DefaultRoot;
+
+    /// <summary>固定的模型目录（数据目录下的 models）。</summary>
+    public string ModelsDirectory => _modelInstaller.ModelsRoot;
 
     public string TaskLogTitle => LogTask?.Name ?? string.Empty;
 
@@ -1804,6 +1794,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        // 先确认运行时与模型齐全，缺什么直接列出下载入口，不让任务跑到一半才报错。
+        if (!EnsurePrerequisites(pending))
+        {
+            return;
+        }
+
         QueueRunning = true;
         ShowToast(Localize("Toast.QueueStarted"));
         NowTask = CurrentTask;
@@ -2406,45 +2402,26 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private static bool IsSubtitleFileMode(string? mode) => mode is "embed" or "burn";
 
+    /// <summary>用系统文件管理器打开模型目录。</summary>
     [RelayCommand]
-    private async Task BrowseModelsRootAsync(CancellationToken cancellationToken)
+    private void OpenModelsFolder()
     {
-        var path = await _dialogs.PickFolderAsync(Localize("Pref.ModelsRoot.Title"), cancellationToken);
-        if (string.IsNullOrEmpty(path))
+        var path = ModelsDirectory;
+        if (!_shell.OpenFolder(path))
         {
-            return;
+            ShowToast(Localize("Toast.OpenFolderFailed", path), ToastLevel.Error);
         }
-
-        ModelsRootText = path;
     }
-
-    [RelayCommand]
-    private void ResetModelsRoot() => ModelsRootText = string.Empty;
-
-    [RelayCommand]
-    private async Task BrowseOutputDirectoryAsync(CancellationToken cancellationToken)
-    {
-        var path = await _dialogs.PickFolderAsync(Localize("Pref.OutputDir.Title"), cancellationToken);
-        if (string.IsNullOrEmpty(path))
-        {
-            return;
-        }
-
-        OutputDirectoryText = path;
-    }
-
-    [RelayCommand]
-    private void ResetOutputDirectory() => OutputDirectoryText = string.Empty;
 
     /// <summary>把字幕样式恢复为内置默认值。</summary>
     [RelayCommand]
     private void ResetSubtitleStyle() => ApplySubtitleStyle(new SubtitleStyle());
 
-    /// <summary>用系统文件管理器打开当前生效的输出根目录。</summary>
+    /// <summary>用系统文件管理器打开固定的输出根目录。</summary>
     [RelayCommand]
     private void OpenOutputFolder()
     {
-        var path = OutputDirectoryEffectiveText;
+        var path = OutputDirectoryRoot;
         if (!_shell.OpenFolder(path))
         {
             ShowToast(Localize("Toast.OpenFolderFailed", path), ToastLevel.Error);
@@ -2627,42 +2604,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     private static string? NormalizePath(string? path) =>
         string.IsNullOrWhiteSpace(path) ? null : path.Trim();
-
-
-    partial void OnOutputDirectoryTextChanged(string value) => PersistOutputDirectory();
-
-    private void PersistOutputDirectory()
-    {
-        var directory = NormalizeOutputDirectory(OutputDirectoryText);
-        if (_settings.Current.OutputDirectory != directory)
-        {
-            _settings.Current.OutputDirectory = directory;
-            _settings.Save();
-            NotifySettingsSaved();
-        }
-
-        OnPropertyChanged(nameof(OutputDirectoryEffectiveText));
-    }
-
-    private static string? NormalizeOutputDirectory(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path))
-        {
-            return null;
-        }
-
-        var trimmed = path.Trim();
-        try
-        {
-            return Path.IsPathRooted(trimmed)
-                ? Path.GetFullPath(trimmed)
-                : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, trimmed));
-        }
-        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
-        {
-            return null;
-        }
-    }
 
     // ===== 字幕样式默认值 =====
 
@@ -3261,30 +3202,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     partial void OnSelectedSubtitleSchemeChanged(SubtitleSchemeOptionViewModel? value) => PersistSubtitleStyle();
 
     partial void OnSelectedSubtitleAlignmentChanged(ParamOptionViewModel? value) => PersistSubtitleStyle();
-
-    partial void OnModelsRootTextChanged(string value) => PersistModelsRoot();
-
-    private void PersistModelsRoot()
-    {
-        var root = NormalizePath(ModelsRootText);
-        _modelOptions.ModelsRoot = root;
-
-        if (_settings.Current.ModelsRoot != root)
-        {
-            _settings.Current.ModelsRoot = root;
-            _settings.Save();
-            NotifySettingsSaved();
-        }
-
-        Models.Reload();
-        SyncPunctuationModel();
-        SyncTtsModelOptions();
-        SyncAsrModelSelection();
-        SyncTranslateModelSelection();
-        SyncTtsModelSelection();
-        SyncTtsSpeakerSelection();
-        BuildInspector();
-    }
 
     partial void OnIsModelsPageChanged(bool value)
     {
@@ -4353,7 +4270,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             // 合并任务不挂在文件列表上，直接按队列里保存的编辑态生成计划。
             if (task.Merge is { } mergeJob)
             {
-                var mergePlan = _mergePlanner.CreatePlan(mergeJob, _settings.Current.OutputDirectory);
+                var mergePlan = _mergePlanner.CreatePlan(mergeJob);
                 if (trace is not null)
                 {
                     debugPath = InitializeMergeTrace(trace, task, mergePlan);
@@ -4375,8 +4292,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             var file = FindFile(task.FileId);
             var plan = file?.SourcePath is { Length: > 0 } sourcePath
                 ? _jobPlanner.CreatePlan(file.Type, sourcePath, _groupParams[file.Type], file.Overrides,
-                    GetExecutionOrder(file.Type), _settings.Current.OutputDirectory,
-                    _settings.Current.SubtitleStyle)
+                    GetExecutionOrder(file.Type), subtitleStyle: _settings.Current.SubtitleStyle)
                 : null;
 
             if (trace is not null)
@@ -4389,7 +4305,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
                 task.AddLog(Localize("TaskLog.Source", logSource));
                 task.AddLog(Localize("TaskLog.Output",
                     plan?.OutputDirectory
-                    ?? OutputDirectoryResolver.ResolveTaskDirectory(logSource, _settings.Current.OutputDirectory)));
+                    ?? OutputDirectoryResolver.ResolveTaskDirectory(logSource)));
             }
 
             AsrSettings? asr = null;
@@ -4542,7 +4458,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         trace.Write($"源文件：{sourcePath}");
 
         var outputDirectory = plan?.OutputDirectory
-            ?? OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, _settings.Current.OutputDirectory);
+            ?? OutputDirectoryResolver.ResolveTaskDirectory(sourcePath);
         trace.Write($"输出目录：{outputDirectory}");
 
         TraceParameters(trace, file);
@@ -4773,7 +4689,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         var request = new TranscriptionRequest(
             sourcePath,
             modelDirectory,
-            OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, _settings.Current.OutputDirectory),
+            OutputDirectoryResolver.ResolveTaskDirectory(sourcePath),
             settings.Language,
             settings.UseVad,
             settings.MaxCharsPerLine,
@@ -4822,7 +4738,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         var request = new SubtitleTranslationRequest(
             sourcePath,
-            OutputDirectoryResolver.ResolveTaskDirectory(sourcePath, _settings.Current.OutputDirectory),
+            OutputDirectoryResolver.ResolveTaskDirectory(sourcePath),
             settings.TargetLanguage,
             settings.ProfileId,
             Prompt: settings.Prompt,
@@ -4927,8 +4843,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         // 输出目录跟任务源文件走；当配音输入是翻译产物时，避免为翻译副本再建一个目录。
         var taskSource = Path.GetFullPath(file.SourcePath!);
-        var outputDirectory = OutputDirectoryResolver.ResolveTaskDirectory(taskSource,
-            _settings.Current.OutputDirectory);
+        var outputDirectory = OutputDirectoryResolver.ResolveTaskDirectory(taskSource);
 
         var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken).ConfigureAwait(true);
 
@@ -5399,10 +5314,18 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
-        if (_queue.Any(q => q.Status == BatchStatus.Pending && HasRunnableSteps(q)))
+        var pending = _queue.Where(q => q.Status == BatchStatus.Pending && HasRunnableSteps(q)).ToList();
+        if (pending.Count == 0)
         {
-            QueueRunning = true;
+            return;
         }
+
+        if (!EnsurePrerequisites(pending))
+        {
+            return;
+        }
+
+        QueueRunning = true;
     }
 
     private void OnParamsEdited()
@@ -6566,6 +6489,200 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         _settings.Save();
     }
 
+    // ==================== 任务预检：运行时与模型 ====================
+
+    /// <summary>预检发现缺失的运行时与模型；非空时阻止队列开始。</summary>
+    public ObservableCollection<PrerequisiteItemViewModel> MissingPrerequisites { get; } = new();
+
+    [ObservableProperty]
+    private bool _isPrerequisiteVisible;
+
+    public string PrerequisiteTitle => Localize("Preflight.Title");
+
+    public string PrerequisiteText => Localize("Preflight.Text");
+
+    [RelayCommand]
+    private void ClosePrerequisites() => IsPrerequisiteVisible = false;
+
+    [RelayCommand]
+    private void OpenPrerequisiteModels()
+    {
+        IsPrerequisiteVisible = false;
+        OpenModelsPage();
+    }
+
+    /// <summary>任务开始前检查运行时与模型；缺失时展示下载入口并返回 false。</summary>
+    private bool EnsurePrerequisites(IReadOnlyList<QueueTaskViewModel> pending)
+    {
+        var missing = CollectMissingPrerequisites(pending);
+        if (missing.Count == 0)
+        {
+            return true;
+        }
+
+        MissingPrerequisites.Clear();
+        foreach (var item in missing)
+        {
+            MissingPrerequisites.Add(item);
+        }
+
+        IsPrerequisiteVisible = true;
+        return false;
+    }
+
+    private List<PrerequisiteItemViewModel> CollectMissingPrerequisites(IEnumerable<QueueTaskViewModel> tasks)
+    {
+        var missing = new List<PrerequisiteItemViewModel>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        void Add(string key, string title, string kind, string? url, string? detail = null)
+        {
+            if (!seen.Add(key))
+            {
+                return;
+            }
+
+            missing.Add(new PrerequisiteItemViewModel(
+                title,
+                string.IsNullOrWhiteSpace(detail) ? kind : $"{kind} · {detail}",
+                url,
+                url is null ? null : new RelayCommand(() => OpenExternalLink(url))));
+        }
+
+        void AddEngine(string? engineId)
+        {
+            var spec = EngineSpecs.Resolve(engineId);
+            if (_engines.Locator(spec).Resolve(null) is not null)
+            {
+                return;
+            }
+
+            Add($"engine:{spec.Id}", spec.DisplayName, Localize("Preflight.Engine"), EngineDownloadUrl(spec));
+        }
+
+        void AddModel(string key, ModelDescriptor? descriptor, string fallbackTitle)
+        {
+            if (descriptor is null)
+            {
+                Add(key, fallbackTitle, Localize("Preflight.Model"), _edition.Links.ModelPackages);
+                return;
+            }
+
+            if (_modelInstaller.IsInstalled(descriptor))
+            {
+                return;
+            }
+
+            Add(key, descriptor.Name, Localize("Preflight.Model"), descriptor.DownloadUrls.FirstOrDefault());
+        }
+
+        foreach (var task in tasks)
+        {
+            if (task.Merge is not null)
+            {
+                continue;
+            }
+
+            var file = FindFile(task.FileId);
+            if (file?.SourcePath is not { Length: > 0 })
+            {
+                continue;
+            }
+
+            var group = _groupParams[file.Type];
+
+            if (MediaParameterResolver.IsEnabled(group, file.Overrides, MediaParameterValues.OpAsr))
+            {
+                var asr = MediaParameterResolver.ResolveAsr(group, file.Overrides);
+                var descriptor = ModelCatalog.Find(asr.ModelId);
+                if (descriptor is not { Kind: ModelKind.Asr })
+                {
+                    Add($"model:{asr.ModelId}", asr.ModelId, Localize("Preflight.Model"),
+                        _edition.Links.ModelPackages);
+                }
+                else
+                {
+                    var usable = _modelInstaller.IsInstalled(descriptor)
+                                 && _transcription.IsModelAvailable(_modelInstaller.GetModelPath(descriptor));
+                    if (!usable)
+                    {
+                        AddModel($"model:{descriptor.Id}", descriptor, descriptor.Name);
+                    }
+
+                    AddEngine(descriptor.EngineId);
+                }
+
+                if (asr.PunctuationWriteToText && !AsrModelCatalog.SupportsNativePunctuation(asr.ModelId))
+                {
+                    AddModel("model:punctuation",
+                        ModelCatalog.All.FirstOrDefault(candidate => candidate.Kind == ModelKind.Punctuation),
+                        Localize("Preflight.PunctuationModel"));
+                }
+
+                if (asr.EnhanceSpeech)
+                {
+                    AddModel($"model:{SpeechEnhancer.ModelId}", ModelCatalog.Find(SpeechEnhancer.ModelId),
+                        Localize("Preflight.EnhanceModel"));
+                }
+            }
+
+            if (MediaParameterResolver.IsEnabled(group, file.Overrides, MediaParameterValues.OpTranslate))
+            {
+                var translate = MediaParameterResolver.ResolveTranslate(group, file.Overrides);
+                var descriptor = ModelCatalog.Find(translate.ProfileId);
+
+                if (descriptor is { Kind: ModelKind.Translate })
+                {
+                    if (!_modelInstaller.IsInstalled(descriptor))
+                    {
+                        AddModel($"model:{descriptor.Id}", descriptor, descriptor.Name);
+                    }
+
+                    AddEngine(descriptor.EngineId);
+                }
+                else
+                {
+                    Add($"model:{translate.ProfileId}", Localize("Preflight.TranslateModel"),
+                        Localize("Preflight.Model"), _edition.Links.ModelPackages);
+                }
+            }
+
+            if (file.Type == BatchFileType.Subtitle
+                && MediaParameterResolver.IsEnabled(group, file.Overrides, MediaParameterValues.OpTts))
+            {
+                var model = ResolveTtsModel();
+                if (model is null)
+                {
+                    Add("model:tts", Localize("Preflight.TtsModel"), Localize("Preflight.Model"),
+                        _edition.Links.ModelPackages);
+                }
+                else
+                {
+                    AddEngine(model.Engine);
+                }
+
+                if (ResolveTtsVoice() is null
+                    && (model is null || !TtsModelLocator.UsesOptionalReferenceVoice(model.Engine)))
+                {
+                    Add("voice:tts", Localize("Preflight.TtsVoice"), Localize("Preflight.Model"), null);
+                }
+            }
+        }
+
+        return missing;
+    }
+
+    /// <summary>运行时下载地址：优先当前平台的 CPU 构建，取不到时退回第一个可用构建。</summary>
+    private string? EngineDownloadUrl(EngineSpec spec)
+    {
+        var manifest = _engines.Manifest(spec);
+        var assets = manifest.ForCurrentPlatform();
+        var asset = assets.FirstOrDefault(candidate =>
+                        candidate.Variant.Contains("cpu", StringComparison.OrdinalIgnoreCase))
+                    ?? assets.FirstOrDefault();
+        return asset is null ? null : manifest.ResolveUrl(asset);
+    }
+
     // ==================== U18：恢复默认设置 / 配置目录 / 快捷键说明 ====================
 
     /// <summary>「恢复默认…」的二次确认浮层（U18）。</summary>
@@ -6649,14 +6766,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         target.LanguageEdition = source.LanguageEdition;
         target.FfmpegPath = source.FfmpegPath;
         target.FfprobePath = source.FfprobePath;
-        target.ModelsRoot = source.ModelsRoot;
         target.TtsModelId = source.TtsModelId;
         target.TtsVoicePath = source.TtsVoicePath;
         target.TtsReferenceText = source.TtsReferenceText;
         target.TtsSpeaker = source.TtsSpeaker;
         target.AsrDevice = source.AsrDevice;
         target.TtsDevice = source.TtsDevice;
-        target.OutputDirectory = source.OutputDirectory;
         target.SubtitleStyle = source.SubtitleStyle;
         target.Watermark = source.Watermark;
         target.PreferencesTab = source.PreferencesTab;
@@ -6683,10 +6798,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         FfmpegPathText = current.FfmpegPath ?? string.Empty;
         FfprobePathText = current.FfprobePath ?? string.Empty;
-        ModelsRootText = current.ModelsRoot ?? string.Empty;
         TtsVoicePathText = current.TtsVoicePath ?? string.Empty;
         TtsReferenceText = current.TtsReferenceText ?? string.Empty;
-        OutputDirectoryText = current.OutputDirectory ?? string.Empty;
         ProxyEnabled = current.ProxyEnabled;
         ProxyUrlText = current.ProxyUrl ?? string.Empty;
         DebugMode = current.DebugMode;
