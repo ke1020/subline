@@ -151,6 +151,8 @@ jobs:
     if: github.event_name == 'push' || inputs.publish == true
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -170,6 +172,15 @@ jobs:
           sha256sum "${files[@]}" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
+      - name: 生成 Release 说明
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/release/release_notes.py \
+            --version '${{ needs.prepare.outputs.version }}' \
+            --docs-url "https://github.com/${{ github.repository }}/blob/${{ needs.prepare.outputs.tag }}/docs/editions.md" \
+            --output "$RUNNER_TEMP/release-notes.md"
+
       - name: 创建或更新 Release
         shell: bash
         env:
@@ -179,15 +190,17 @@ jobs:
           VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           set -euo pipefail
+          notes="$RUNNER_TEMP/release-notes.md"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
+            gh release edit "$TAG" --notes-file "$notes"
           elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
             gh release create "$TAG" dist/* \
               --title "Subline $VERSION" \
-              --generate-notes
+              --notes-file "$notes"
           else
             gh release create "$TAG" dist/* \
               --title "Subline $VERSION" \
-              --generate-notes \
+              --notes-file "$notes" \
               --target "$GITHUB_SHA"
           fi
