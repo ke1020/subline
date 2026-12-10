@@ -8,6 +8,7 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Subline.Ai;
@@ -422,9 +423,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.About, "Pref.Tab.About",
             Localize, SelectPreferencesTab));
 
-        Models = new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
+        // 模型页包含全部模型的磁盘状态检查与引擎探测，启动时不必付这份成本；
+        // 第一次打开模型页（或调用 Models 相关命令）时再创建。
+        _models = new Lazy<ModelsViewModel>(() => new ModelsViewModel(_modelInstaller, _localizer, _dispatcher,
             _engines, _shell, _dialogs, modelPackages, enginePackages, packageImports, edition,
-            (message, level) => ShowToast(message, level));
+            (message, level) => ShowToast(message, level)));
 
         SyncLanguageOptions();
         SyncThemeOptions();
@@ -490,7 +493,9 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     /// <summary>字幕样式可选的对齐位置（值为 <see cref="SubtitleAlignment"/> 枚举名）。</summary>
     public ObservableCollection<ParamOptionViewModel> SubtitleAlignmentOptions { get; } = new();
 
-    public ModelsViewModel Models { get; }
+    private readonly Lazy<ModelsViewModel> _models;
+
+    public ModelsViewModel Models => _models.Value;
 
     public bool IsGeneralTabActive => ActivePreferencesTab == PreferencesTab.General;
 
@@ -2694,10 +2699,32 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
+    /// <summary>系统字体名缓存：首次枚举要初始化字体服务，推迟到首帧之后再做。</summary>
+    private IReadOnlyList<string>? _systemFontNames;
+
     /// <summary>系统已装字体作为下拉项：默认字体置顶，其余按名称排序。</summary>
     private void BuildSubtitleFontOptions()
     {
         SubtitleFontOptions.Clear();
+        SubtitleFontOptions.Add(new ParamOptionViewModel(SubtitleStyle.DefaultFontName,
+            SubtitleStyle.DefaultFontName));
+
+        if (_systemFontNames is not null)
+        {
+            AppendSystemFontOptions(_systemFontNames);
+            return;
+        }
+
+        // 首次访问 SystemFonts 会初始化字体服务（约 70ms），放到首帧之后补齐，不阻塞启动。
+        Dispatcher.UIThread.Post(LoadSystemFontOptions, DispatcherPriority.Background);
+    }
+
+    private void LoadSystemFontOptions()
+    {
+        if (_systemFontNames is not null)
+        {
+            return;
+        }
 
         var names = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
         try
@@ -2717,11 +2744,22 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         var defaultName = SubtitleStyle.DefaultFontName;
-        SubtitleFontOptions.Add(new ParamOptionViewModel(defaultName, defaultName));
-        foreach (var name in names.Where(name => !string.Equals(name, defaultName,
-                     StringComparison.OrdinalIgnoreCase)))
+        _systemFontNames = names
+            .Where(name => !string.Equals(name, defaultName, StringComparison.OrdinalIgnoreCase))
+            .ToList();
+        AppendSystemFontOptions(_systemFontNames);
+    }
+
+    private void AppendSystemFontOptions(IEnumerable<string> names)
+    {
+        var existing = new HashSet<string>(
+            SubtitleFontOptions.Select(option => option.Value), StringComparer.OrdinalIgnoreCase);
+        foreach (var name in names)
         {
-            SubtitleFontOptions.Add(new ParamOptionViewModel(name, name));
+            if (existing.Add(name))
+            {
+                SubtitleFontOptions.Add(new ParamOptionViewModel(name, name));
+            }
         }
     }
 

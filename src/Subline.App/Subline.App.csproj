@@ -15,6 +15,9 @@
     <!-- 发行版本：cn = 国内版（禁止在线下载模型 / 引擎），intl = 国际版（默认）。
          切换：dotnet build/publish -p:SublineEdition=cn -->
     <SublineEdition Condition="'$(SublineEdition)' == ''">intl</SublineEdition>
+    <!-- 发布优化：ReadyToRun 预编译缩短冷启动（约 30%），代价是产物略增；
+         发布包同时剔除调试符号（SkiaSharp / HarfBuzzSharp 的原生 PDB 超过 100MB）。 -->
+    <PublishReadyToRun Condition="'$(Configuration)' == 'Release'">true</PublishReadyToRun>
   </PropertyGroup>
 
   <ItemGroup>
@@ -41,6 +44,15 @@
           CopyToOutputDirectory="PreserveNewest"
           CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+
+  <!-- 发布包不带调试符号：NuGet 原生包自带的 PDB（libSkiaSharp 84MB、libHarfBuzzSharp 20MB）
+       不会被 DebugSymbols 关掉，只能在发布文件清单里统一剔除。 -->
+  <Target Name="RemoveSymbolsFromPublish" AfterTargets="ComputeFilesToPublish"
+          Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 
   <!-- 切换 SublineEdition 后清掉输出目录里另一版本的配置，避免残留文件让 EditionService 误判。 -->
   <Target Name="RemoveStaleEditionConfig" AfterTargets="Build">

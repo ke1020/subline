@@ -771,16 +771,19 @@
             </Grid>
 
                 <Panel IsVisible="{Binding IsMergePage}">
-                    <views:MergeView DataContext="{Binding MergePage}" />
+                    <ContentControl Name="MergeHost" HorizontalContentAlignment="Stretch"
+                                    VerticalContentAlignment="Stretch" />
                 </Panel>
 
                 <Panel IsVisible="{Binding IsModelsPage}">
-                    <views:ModelsView DataContext="{Binding Models}" />
+                    <ContentControl Name="ModelsHost" HorizontalContentAlignment="Stretch"
+                                    VerticalContentAlignment="Stretch" />
                 </Panel>
 
                 <!-- 首选项页：原居中弹窗改为页面，与文件 / 合并 / 模型页同级切换 -->
                 <Panel IsVisible="{Binding IsPreferencesOpen}">
-                    <views:PreferencesView />
+                    <ContentControl Name="PreferencesHost" HorizontalContentAlignment="Stretch"
+                                    VerticalContentAlignment="Stretch" />
                 </Panel>
             </Panel>
 

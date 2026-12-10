@@ -499,6 +499,7 @@ public partial class MainWindow : Window
             // 启动时按当前窗口宽度决定紧凑布局，不必等用户拖窗口
             _viewModel.UpdateWindowWidth(Bounds.Width);
             UpdateLayoutColumns(animate: false);
+            EnsurePageViews();
         }
 
         base.OnDataContextChanged(e);
@@ -623,12 +624,53 @@ public partial class MainWindow : Window
     private void OnExitRequested(object? sender, EventArgs e) => App.ExitApplication();
 
     /// <summary>
-    /// 浮层开关时同步焦点（U5）：打开后焦点进入浮层，关闭后回到文件列表，
-    /// 否则用完 Esc 关闭后键盘焦点会留在已隐藏的控件上。
-    /// 首选项已是页面，不再参与这里的弹窗焦点切换。
+    /// 合并 / 模型 / 首选项三个页面的 XAML 体量都很大，启动时只创建当前要显示的页面，
+    /// 其余等第一次切过去再实例化，避免首帧把三份页面都膨胀一遍。
     /// </summary>
+    private void EnsurePageViews()
+    {
+        var vm = _viewModel;
+        if (vm is null)
+        {
+            return;
+        }
+
+        if (vm.IsMergePage)
+        {
+            MergeHost.Content ??= new MergeView { DataContext = vm.MergePage };
+        }
+
+        if (vm.IsModelsPage)
+        {
+            ModelsHost.Content ??= new ModelsView { DataContext = vm.Models };
+        }
+
+        if (vm.IsPreferencesOpen)
+        {
+            PreferencesHost.Content ??= new PreferencesView();
+        }
+    }
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName is nameof(MainViewModel.IsMergePage)
+            or nameof(MainViewModel.IsModelsPage)
+            or nameof(MainViewModel.IsPreferencesOpen))
+        {
+            EnsurePageViews();
+            return;
+        }
+
+        // 合并页会复用同一个 View；重新打开另一个合并任务时只换 DataContext，不重建视图。
+        if (e.PropertyName is nameof(MainViewModel.MergePage))
+        {
+            if (MergeHost.Content is Control mergeView)
+            {
+                mergeView.DataContext = _viewModel?.MergePage;
+            }
+
+            return;
+        }
         // U28：折叠 / 展开与文件页切换要把列宽平滑地推过去，而不是一帧跳完。
         if (e.PropertyName is nameof(MainViewModel.IsSidebarCollapsed)
             or nameof(MainViewModel.IsInspectorCollapsed)
