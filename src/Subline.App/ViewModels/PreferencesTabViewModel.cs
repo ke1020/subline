@@ -21,7 +21,10 @@ public enum PreferencesTab
     Shortcuts,
 
     /// <summary>关于：版本号、更新检查、外部链接。</summary>
-    About
+    About,
+
+    /// <summary>捐助：支付宝 / 微信二维码或 Ko-fi 赞助入口。</summary>
+    Donation
 }
 
 public sealed partial class PreferencesTabViewModel : ObservableObject
@@ -54,6 +57,8 @@ public sealed partial class PreferencesTabViewModel : ObservableObject
     public bool IsShortcuts => Tab == PreferencesTab.Shortcuts;
 
     public bool IsAbout => Tab == PreferencesTab.About;
+
+    public bool IsDonation => Tab == PreferencesTab.Donation;
 
     public IRelayCommand SelectCommand { get; }
 

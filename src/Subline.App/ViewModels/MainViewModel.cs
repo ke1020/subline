@@ -233,6 +233,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
     [NotifyPropertyChangedFor(nameof(IsEnginesTabActive))]
     [NotifyPropertyChangedFor(nameof(IsShortcutsTabActive))]
     [NotifyPropertyChangedFor(nameof(IsAboutTabActive))]
+    [NotifyPropertyChangedFor(nameof(IsDonationTabActive))]
     [NotifyPropertyChangedFor(nameof(ShowsSettingsSavedText))]
     private PreferencesTab _activePreferencesTab = PreferencesTab.General;
 
@@ -397,6 +398,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             "engines" => PreferencesTab.Engines,
             "shortcuts" => PreferencesTab.Shortcuts,
             "about" => PreferencesTab.About,
+            "donation" => PreferencesTab.Donation,
             _ => PreferencesTab.General
         };
 
@@ -414,6 +416,8 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Subtitle, "Pref.Tab.Subtitle",
             Localize, SelectPreferencesTab));
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Shortcuts, "Pref.Tab.Shortcuts",
+            Localize, SelectPreferencesTab));
+        PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.Donation, "Pref.Tab.Donation",
             Localize, SelectPreferencesTab));
         PreferencesTabs.Add(new PreferencesTabViewModel(PreferencesTab.About, "Pref.Tab.About",
             Localize, SelectPreferencesTab));
@@ -500,12 +504,14 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     public bool IsAboutTabActive => ActivePreferencesTab == PreferencesTab.About;
 
+    public bool IsDonationTabActive => ActivePreferencesTab == PreferencesTab.Donation;
+
     /// <summary>
     /// 首选项底栏的「设置自动保存」提示：引擎页让位给配音服务状态，
-    /// 关于页没有任何可保存的设置项，都不显示。
+    /// 关于页与捐助页没有任何可保存的设置项，都不显示。
     /// </summary>
     public bool ShowsSettingsSavedText
-        => ActivePreferencesTab is not (PreferencesTab.Engines or PreferencesTab.About);
+        => ActivePreferencesTab is not (PreferencesTab.Engines or PreferencesTab.About or PreferencesTab.Donation);
 
     /// <summary>当前实际生效的输出根目录（配置为空时为应用根目录下的 output）。</summary>
     public string OutputDirectoryEffectiveText =>
@@ -2201,6 +2207,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             PreferencesTab.Engines => "engines",
             PreferencesTab.Shortcuts => "shortcuts",
             PreferencesTab.About => "about",
+            PreferencesTab.Donation => "donation",
             _ => "general"
         };
 
@@ -2323,6 +2330,12 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
     [RelayCommand]
     private void OpenGitee() => OpenExternalLink(_edition.Links.Gitee ?? string.Empty);
+
+    /// <summary>国内版：关于页展示支付宝 / 微信赞赏二维码。</summary>
+    public bool IsDomesticEdition => _edition.IsDomestic;
+
+    /// <summary>国际版（与 <see cref="IsDomesticEdition"/> 互斥）：关于页展示 Ko-fi。</summary>
+    public bool IsInternationalEdition => !_edition.IsDomestic;
 
     /// <summary>links.donation 配好后才显示「赞赏」入口。</summary>
     public bool CanOpenDonation => !string.IsNullOrWhiteSpace(_edition.Links.Donation);
@@ -6654,6 +6667,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             "engines" => PreferencesTab.Engines,
             "shortcuts" => PreferencesTab.Shortcuts,
             "about" => PreferencesTab.About,
+            "donation" => PreferencesTab.Donation,
             _ => PreferencesTab.General
         };
 
