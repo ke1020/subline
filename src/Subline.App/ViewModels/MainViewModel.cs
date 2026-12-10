@@ -2350,11 +2350,11 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
     }
 
-    /// <summary>版本号取 csproj 的 &lt;Version&gt;（<c>1.0.0.0</c> 这种四段值去掉修订号再展示）。</summary>
+    /// <summary>版本号取 csproj 的 &lt;Version&gt;（<c>0.1.0.0</c> 这种四段值去掉修订号再展示）。</summary>
     private static string FormatApplicationVersion()
     {
         var version = typeof(App).Assembly.GetName().Version;
-        return version is null ? "1.0.0" : $"{version.Major}.{version.Minor}.{version.Build}";
+        return version is null ? "0.1.0" : $"{version.Major}.{version.Minor}.{version.Build}";
     }
 
     /// <summary>T6：参数面板里「字幕文件」字段的浏览按钮。</summary>
