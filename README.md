@@ -7,6 +7,8 @@
 - **形态**：Windows 桌面应用（托盘常驻）+ 命令行工具 `subline`；macOS / Linux 可构建运行，部分能力降级（见 [平台支持](#11-平台支持)）
 - **发行版本**：**中国版** / **国际版**（构建时通过 `-p:SublineEdition` 选择，见 [2.4](#24-中国版与国际版)）
 
+> [English](README.en.md) | 简体中文
+
 > 本 README 描述的是当前代码行为，与实现冲突时以代码为准；未完成的功能点集中记录在 [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md)。
 
 ---
@@ -469,7 +471,7 @@ Linux 包安装到 `/opt/subline`，不再内置引擎；在应用内安装的�
 
 推送 `vX.Y.Z` tag（必须与 csproj 的 `<Version>` 一致）触发 `.github/workflows/release.yml`；也可在 Actions 里手动运行并指定版本 / 是否创建 Release。流水线先用 `scripts/release/fetch_models.py` 下载并校验三个内置模型，再同时构建国际版与中国版：Windows 2 个 zip、Linux 2 个 deb + 2 个 rpm，汇总 `SHA256SUMS.txt` 后创建或更新 GitHub Release。
 
-Release 说明由 `scripts/release/release_notes.py` 生成：默认展示英文的版本推荐与 [版本区别文档](docs/editions.md) 链接，更新日志（`CHANGELOG.md` 对应版本段落）与中文说明默认折叠。
+Release 说明由 `scripts/release/release_notes.py` 生成：默认展示英文的版本推荐与 [英文版本区别文档](docs/editions.en.md) 链接，更新日志（`CHANGELOG.en.md` / `CHANGELOG.md` 对应版本段落）与中文说明默认折叠。
 
 ```bash
 git tag v0.1.0

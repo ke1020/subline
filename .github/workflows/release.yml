@@ -179,6 +179,7 @@ jobs:
           python3 scripts/release/release_notes.py \
             --version '${{ needs.prepare.outputs.version }}' \
             --docs-url "https://github.com/${{ github.repository }}/blob/${{ needs.prepare.outputs.tag }}/docs/editions.md" \
+            --docs-url-en "https://github.com/${{ github.repository }}/blob/${{ needs.prepare.outputs.tag }}/docs/editions.en.md" \
             --output "$RUNNER_TEMP/release-notes.md"
 
       - name: 创建或更新 Release

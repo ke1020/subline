@@ -6,6 +6,7 @@
   python scripts/release/release_notes.py \
     --version 0.1.0 \
     --docs-url https://github.com/ke1020/subline/blob/v0.1.0/docs/editions.md \
+    --docs-url-en https://github.com/ke1020/subline/blob/v0.1.0/docs/editions.en.md \
     --output release-notes.md
 """
 
@@ -37,20 +38,26 @@ def extract_version_section(changelog: str, version: str) -> str:
     return changelog[match.start():end].strip()
 
 
-def build_notes(version: str, docs_url: str, changelog_section: str) -> str:
+def build_notes(
+    version: str,
+    docs_url: str,
+    docs_url_en: str,
+    changelog_section: str,
+    changelog_section_en: str,
+) -> str:
     return f"""## Which edition should I use?
 
 - **International edition** (`intl`) — recommended for users outside mainland China. Distributed through GitHub Releases.
 - **China edition** (`cn`) — recommended for users in mainland China. Distributed through Quark and Baidu Netdisk (links on the official download page).
 
-Both editions have identical features. They differ only in distribution channels, the update channel and the default UI language. See the [full edition comparison]({docs_url}) for details.
+Both editions have identical features. They differ only in distribution channels, the update channel and the default UI language. See the [full edition comparison]({docs_url_en}) for details.
 
 Both editions are attached to this release. China edition users can also download from Quark or Baidu Netdisk.
 
 <details>
-<summary>Changelog / 更新日志</summary>
+<summary>Changelog</summary>
 
-{changelog_section}
+{changelog_section_en}
 
 </details>
 
@@ -64,7 +71,11 @@ Both editions are attached to this release. China edition users can also downloa
 
 两个版本功能完全一致，仅分发渠道、更新通道与默认界面语言不同，详情见 [版本区别文档]({docs_url})。两个版本均可在本页下载，中国用户也可使用网盘渠道。
 
-当前版本：`{version}`。更新日志见上方折叠区。
+**更新日志**
+
+{changelog_section}
+
+当前版本：`{version}`。
 
 </details>
 """
@@ -73,16 +84,21 @@ Both editions are attached to this release. China edition users can also downloa
 def main() -> int:
     parser = argparse.ArgumentParser(description="生成 GitHub Release 说明")
     parser.add_argument("--version", required=True, help="版本号，如 0.1.0")
-    parser.add_argument("--docs-url", required=True, help="版本区别文档的公开链接")
+    parser.add_argument("--docs-url", required=True, help="中文版本区别文档的公开链接")
+    parser.add_argument("--docs-url-en", required=True, help="英文版本区别文档的公开链接")
     parser.add_argument("--changelog", default=os.path.join(REPO_ROOT, "CHANGELOG.md"))
+    parser.add_argument("--changelog-en", default=os.path.join(REPO_ROOT, "CHANGELOG.en.md"))
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
 
     with open(args.changelog, encoding="utf-8") as handle:
         changelog = handle.read()
+    with open(args.changelog_en, encoding="utf-8") as handle:
+        changelog_en = handle.read()
 
     section = extract_version_section(changelog, args.version)
-    notes = build_notes(args.version, args.docs_url, section)
+    section_en = extract_version_section(changelog_en, args.version)
+    notes = build_notes(args.version, args.docs_url, args.docs_url_en, section, section_en)
 
     with open(args.output, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(notes)
