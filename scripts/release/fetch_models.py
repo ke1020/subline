@@ -24,6 +24,11 @@ import tarfile
 import tempfile
 import urllib.request
 
+# Windows 控制台默认是 cp1252，直接输出中文会 UnicodeEncodeError。
+for stream in (sys.stdout, sys.stderr):
+    if hasattr(stream, "reconfigure"):
+        stream.reconfigure(encoding="utf-8", errors="replace")
+
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 PUNCT_DIR = "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8"
