@@ -1,477 +1,480 @@
-# Subline · 字幕线
+# Subline · Subtitle Line
 
-本地离线的批量字幕工具：把视频 / 音频 / 字幕拖进来，一次配置好参数，依次完成**语音转写、LLM 字幕翻译、AI 配音、字幕烧录、转码与音视频合并**，全程串行排队，结果按任务落到独立目录。
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![Release](https://img.shields.io/github/v/release/ke1020/subline)](https://github.com/ke1020/subline/releases)
 
-- **版本**：0.1.0（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
-- **技术栈**：.NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
-- **形态**：Windows 桌面应用（托盘常驻）+ 命令行工具 `subline`；macOS / Linux 可构建运行，部分能力降级（见 [平台支持](#11-平台支持)）
-- **发行版本**：**中国版** / **国际版**（构建时通过 `-p:SublineEdition` 选择，见 [2.4](#24-中国版与国际版)）
+> English | [简体中文](README.zh-CN.md)
 
-> [English](README.en.md) | 简体中文
+An offline, local batch subtitle tool: drop in video / audio / subtitle files, configure the parameters once, and it runs **speech transcription, LLM subtitle translation, AI dubbing, subtitle burn-in, transcoding and audio/video merging** in sequence, all tasks queued serially, with results written to a separate folder per task.
 
-> 本 README 描述的是当前代码行为，与实现冲突时以代码为准；未完成的功能点集中记录在 [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md)。
+- **Version**: 0.1.0 (single source of truth: `<Version>` in `src/Subline.App/Subline.App.csproj`)
+- **Tech stack**: .NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
+- **Form**: Windows desktop app (resident in the tray) + `subline` command-line tool; macOS / Linux can build and run with some capabilities degraded (see [Platform support](#11-platform-support))
+- **Editions**: **China Edition** / **International Edition** (selected at build time with `-p:SublineEdition`, see [2.4](#24-china-and-international-editions))
 
----
-
-## 目录
-
-- [1. 功能一览](#1-功能一览)
-- [2. 快速开始](#2-快速开始)
-- [3. 界面与工作流](#3-界面与工作流)
-- [4. 支持的格式](#4-支持的格式)
-- [5. 转写（ASR）](#5-转写asr)
-- [6. 字幕翻译（LLM）](#6-字幕翻译llm)
-- [7. 配音（TTS）](#7-配音tts)
-- [8. 媒体处理与合并](#8-媒体处理与合并)
-- [9. 数据与配置位置](#9-数据与配置位置)
-- [10. 命令行 `subline`](#10-命令行-subline)
-- [11. 平台支持](#11-平台支持)
-- [12. 开发：构建、测试、发布](#12-开发构建测试发布)
-- [13. 已知限制](#13-已知限制)
-- [14. 文档索引](#14-文档索引)
+> This README describes the current behavior of the code; where it conflicts with the implementation, the code wins. Unfinished features are tracked in [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md).
 
 ---
 
-## 1. 功能一览
+## Table of Contents
 
-| 能力 | 说明 |
+- [1. Feature Overview](#1-feature-overview)
+- [2. Quick Start](#2-quick-start)
+- [3. UI and Workflow](#3-ui-and-workflow)
+- [4. Supported Formats](#4-supported-formats)
+- [5. Transcription (ASR)](#5-transcription-asr)
+- [6. Subtitle Translation (LLM)](#6-subtitle-translation-llm)
+- [7. Dubbing (TTS)](#7-dubbing-tts)
+- [8. Media Processing and Merging](#8-media-processing-and-merging)
+- [9. Data and Configuration Locations](#9-data-and-configuration-locations)
+- [10. Command Line `subline`](#10-command-line-subline)
+- [11. Platform Support](#11-platform-support)
+- [12. Development: Build, Test, Release](#12-development-build-test-release)
+- [13. Known Limitations](#13-known-limitations)
+- [14. Documentation Index](#14-documentation-index)
+
+---
+
+## 1. Feature Overview
+
+| Capability | Description |
 |---|---|
-| **批量转写** | 本地 crispasr 引擎识别音频，输出 SRT / ASS / VTT 与同名 `.txt`；可选断行、标点恢复、语音增强（降噪） |
-| **字幕编辑** | 独立编辑器窗口：时间轴、分句列表、逐句对齐试听（**仅音频播放**，暂无视频画面预览） |
-| **LLM 字幕翻译** | 本机 llama.cpp 按批提交；只发 user 消息，整批行数不齐时自动二分重试 |
-| **AI 配音** | 逐句合成 → 按语速/时长对齐回写时间轴，产出 `{名}.dub.wav`（及需要时 `{名}.dub.srt`） |
-| **转码** | 21 种视频编码（NVENC / QSV / AMF / VideoToolbox / VAAPI 的 H.264+HEVC、软件 H.264/HEVC、VP9、AV1、MPEG-4、ProRes、DNxHR、FFV1），容器与编码自动收敛 |
-| **字幕轨处理** | 复制 / 内嵌（软字幕）/ 烧录（硬字幕）/ 移除；样式与首选项「字幕」页共用 |
-| **音视频合并** | 多文件拼接，音轨保留/替换/混合、字幕内嵌或烧录、Logo 与文字水印（九宫格定位） |
-| **任务队列** | 串行执行、暂停/继续、单条取消、失败重试、拖拽排序、逐条任务日志 |
-| **能力探测** | ffmpeg / crispasr 引擎 / 模型 / GPU / 硬件编码器实测状态，状态栏常驻显示 |
+| **Batch transcription** | The local crispasr engine recognizes audio and writes SRT / ASS / VTT plus a matching `.txt`; optional line breaking, punctuation restoration and speech enhancement (denoise) |
+| **Subtitle editing** | Standalone editor window: timeline, cue list, per-cue aligned playback (**audio playback only**, no video preview yet) |
+| **LLM subtitle translation** | The local llama.cpp is fed batch by batch; only user messages are sent, and any batch whose line count does not come back intact is split in half and retried automatically |
+| **AI dubbing** | Sentence-by-sentence synthesis → aligned back into the timeline by speaking rate / duration, producing `{name}.dub.wav` (and `{name}.dub.srt` when needed) |
+| **Transcoding** | 21 video codecs (NVENC / QSV / AMF / VideoToolbox / VAAPI H.264+HEVC, software H.264/HEVC, VP9, AV1, MPEG-4, ProRes, DNxHR, FFV1); container and codec converge automatically |
+| **Subtitle track handling** | Copy / Embed (soft subtitles) / Burn (hard subtitles) / Remove; the style is shared with the Preferences "Subtitles" page |
+| **Audio/video merging** | Multi-file concatenation, audio keep / replace / mix, subtitle embed or burn, logo and text watermark (3×3 grid positioning) |
+| **Task queue** | Serial execution, pause/resume, per-item cancel, failed-task retry, drag to reorder, per-task logs |
+| **Capability detection** | Measured status of ffmpeg / crispasr engine / models / GPU / hardware encoders, always shown in the status bar |
 
 ---
 
-## 2. 快速开始
+## 2. Quick Start
 
-### 2.1 环境要求
+### 2.1 Requirements
 
-| 依赖 | 要求 | 说明 |
+| Dependency | Requirement | Notes |
 |---|---|---|
-| .NET SDK | **10.0.100**（`global.json` 固定，`rollForward: latestFeature`） | 构建与运行必需 |
-| ffmpeg / ffprobe | 任意较新版本 | **必须外部提供**，不随应用打包；查找顺序见 [8.1](#81-ffmpeg-定位) |
-| crispasr 引擎 | 由应用下载或手动放置 | 转写通用引擎，也覆盖多数配音模型 |
-| audio.cpp 引擎 | 由应用下载或手动放置 | 仅配音，目前用于 Ming 3.0 TTS；按模型的 `engine` 字段按需安装 |
-| ASR / TTS 模型 | 应用内下载 | 见 [模型页](#31-主窗口) 与 [9. 数据与配置位置](#9-数据与配置位置) |
-| 字体 | 系统可用的中文字体 | 文字水印找不到字体时会以 `WatermarkFontUnavailable` 失败 |
-| 音频后端 | Windows（WASAPI） | macOS / Linux 无音频播放能力，只做批处理 |
+| .NET SDK | **10.0.100** (pinned by `global.json`, `rollForward: latestFeature`) | Required to build and run |
+| ffmpeg / ffprobe | Any reasonably recent version | **Must be provided externally**; not bundled with the app. Search order in [8.1](#81-locating-ffmpeg) |
+| crispasr engine | Downloaded by the app or placed manually | General-purpose transcription engine; also covers most dubbing models |
+| audio.cpp engine | Downloaded by the app or placed manually | Dubbing only; currently used for Ming 3.0 TTS. Installed on demand according to each model's `engine` field |
+| ASR / TTS models | Downloaded in the app | See the [Models page](#31-main-window) and [9. Data and Configuration Locations](#9-data-and-configuration-locations) |
+| Font | A Chinese font available on the system | A text watermark fails with `WatermarkFontUnavailable` when no font is found |
+| Audio backend | Windows (WASAPI) | macOS / Linux have no audio playback; batch processing only |
 
-### 2.2 构建与运行
+### 2.2 Build and Run
 
 ```bash
-dotnet build Subline.sln                 # 构建全部项目
-dotnet run --project src/Subline.App     # 启动桌面端
-dotnet test  Subline.sln                 # 运行单元测试
+dotnet build Subline.sln                 # Build all projects
+dotnet run --project src/Subline.App     # Launch the desktop app
+dotnet test  Subline.sln                 # Run unit tests
 ```
 
-启动后首次需要完成三件事：**放好 ffmpeg** → **装好 crispasr 引擎** → **下载至少一个 ASR 模型**。三者状态都会在首选项「引擎」页与主窗口状态栏给出提示，缺什么点什么即可。若要用 Ming 3.0 配音，再按提示补装 audio.cpp 引擎（同样在引擎页一键下载）。
+On first launch three things must be done: **put ffmpeg in place** → **install the crispasr engine** → **download at least one ASR model**. The status of all three is reported on the Preferences → Engines page and in the main window status bar; click whatever is missing. To dub with Ming 3.0, additionally install the audio.cpp engine when prompted (also a one-click download on the Engines page).
 
-### 2.3 引擎与模型的两种获取方式
+### 2.3 Two Ways to Get Engines and Models
 
-| 方式 | 操作 |
+| Method | Steps |
 |---|---|
-| 应用内下载（推荐） | 模型页 → 本地模型 → 顶部「引擎未安装」卡片（缺哪个装哪个，装完卡片自动消失）→ 选择模型下载（HuggingFace / hf-mirror 双源，先探延迟自动选快的，再按体积分片并行、断点续传）。引擎安装入口只在这里，首选项 → 引擎 只显示引擎状态 |
-| 手动放置 | 引擎放到 `tools/<引擎>/<rid>/<variant>/`（crispasr 放 `crispasr[.exe]`，audio.cpp 放 `audiocpp_server[.exe]` 及其同目录运行库；或放到 `<用户数据>/tools/...`），模型放到模型根目录下的 `<id>/`，然后在「模型管理 → 本地模型」顶部的引擎卡片里点「重新检测」 |
+| In-app download (recommended) | Models page → Local models → the "Engine not installed" card at the top (install whichever one is missing; the card disappears once installed) → select a model and download (HuggingFace / hf-mirror dual sources: latency is probed first to pick the faster one, then the file is downloaded in parallel chunks by size, resumable). This is the only entry point for installing engines; Preferences → Engines only shows engine status |
+| Manual placement | Put the engine under `tools/<engine>/<rid>/<variant>/` (crispasr goes in as `crispasr[.exe]`, audio.cpp as `audiocpp_server[.exe]` together with its runtime libraries in the same folder; or place it under `<user data>/tools/...`), put the model under `<id>/` inside the model root, then click "Scan again" in the engine card at the top of Model management → Local models |
 
-发布包里引擎通常已内置到 `tools/crispasr/<rid>/`（见 [发布脚本](#123-发布)）。
+Release packages usually already bundle the engine under `tools/crispasr/<rid>/` (see [release scripts](#123-release)).
 
-### 2.4 中国版与国际版
+### 2.4 China Edition and International Edition
 
-应用提供**中国版**与**国际版**两个发行版本，共用同一套代码与界面，仅在默认界面语言、外部链接与捐助入口上不同。版本在构建时通过 MSBuild 属性 `SublineEdition` 选择：
+The app ships in two editions, a **China Edition** and an **International Edition**, which share the same code and UI and differ only in the default interface language, external links and donation entry point. The edition is selected at build time through the MSBuild property `SublineEdition`:
 
 ```bash
-dotnet build Subline.sln -p:SublineEdition=cn     # 中国版
-dotnet build Subline.sln                          # 国际版（默认）
+dotnet build Subline.sln -p:SublineEdition=cn     # China Edition
+dotnet build Subline.sln                          # International Edition (default)
 ```
 
-| 版本 | 参数 | 默认界面语言 | 外部链接与更新源 | 捐助入口 |
+| Edition | Parameter | Default UI language | External links and update source | Donation entry |
 |---|---|---|---|---|
-| **中国版** | `SublineEdition=cn` | 简体中文 | xkapps.cn；安装包与模型 / 运行时离线包经夸克、百度网盘分发；应用内下载默认走 `gh-proxy.org` 加速 | 支付宝 / 微信二维码 |
-| **国际版** | `SublineEdition=intl`（默认） | 英文 | xkapp.dev；安装包与模型 / 运行时经 GitHub Releases 分发 | Ko-fi |
+| **China Edition** | `SublineEdition=cn` | Simplified Chinese | xkapps.cn; installers and offline model / runtime packages are distributed via Quark and Baidu Netdisk; in-app downloads go through `gh-proxy.org` acceleration by default | Alipay / WeChat QR codes |
+| **International Edition** | `SublineEdition=intl` (default) | English | xkapp.dev; installers and models / runtimes are distributed via GitHub Releases | Ko-fi |
 
-两个版本由随包配置 `subline.cn.json` / `subline.intl.json` 区分：构建只会把对应版本的一份配置复制到输出目录，**请勿把两份配置混放或改名**。在线安装 / 下载总开关与镜像前缀由配置里的 `features` / `downloads` 控制。用户仍可在首选项切换界面语言，版本只决定默认值。
+The two editions are distinguished by the bundled configuration files `subline.cn.json` / `subline.intl.json`: a build copies only the configuration for the matching edition into the output directory, so **do not mix the two files or rename them**. The online install / download master switch and mirror prefix are controlled by `features` / `downloads` in the configuration. Users can still switch the interface language in Preferences; the edition only determines the default.
 
-中国版安装包与模型 / 运行时离线包通过官网下载页（`xkapps.cn/apps/subline/download`）提供的夸克网盘、百度网盘链接分发；国际版通过 GitHub Releases 分发。CI 的 GitHub Release 仍同时保留两版安装包，便于留档与海外用户直接下载。
+China Edition installers and offline model / runtime packages are distributed through the Quark Netdisk and Baidu Netdisk links provided on the official download page (`xkapps.cn/apps/subline/download`); the International Edition is distributed through GitHub Releases. The CI GitHub Release still keeps the installers of both editions, for archival purposes and for overseas users to download directly.
 
-> 文档、界面与发布产物统一使用「**中国版**」「**国际版**」两个称呼，不使用其它叫法。完整差异与选择建议见 [docs/editions.md](docs/editions.md)。
-
----
-
-## 3. 界面与工作流
-
-### 3.1 主窗口
-
-左侧栏是唯一导航入口：
-
-| 区域 | 内容 |
-|---|---|
-| **文件分类** | 全部 / 视频 / 音频 / 字幕（`Ctrl+D1`~`Ctrl+D4`） |
-| **工具** | 音视频合并（`Ctrl+D5`） |
-| **模型** | 本地模型与引擎（`Ctrl+D6`） |
-| **底部** | 首选项（`Ctrl+,`） |
-
-主区随选择切换：文件列表 → 参数面板 → 队列；合并页与模型页是同级页面。状态栏常驻显示任务进度、**配音服务状态**（状态灯 + 文案 + 一键启停图标）、ffmpeg 状态与显卡型号，窄窗口时后三者折到第二行。
-
-首选项分 6 页：**通用**（语言、默认输出目录）、**水印**（Logo / 文字、位置与边距）、**字幕**（字体、字号、描边、对齐）、**引擎**（ASR / TTS 引擎与模型、常驻服务）、**高级**（ffmpeg 路径、代理、调试模式）、**关于**（版本、更新检查、诊断）。
-
-关闭窗口默认收进托盘，只有托盘菜单的「退出」会真正结束进程（Windows）。应用是**单实例**的：重复启动不会开第二个进程，而是把已有窗口从托盘 / 最小化状态叫回前台。
-
-### 3.2 参数节与执行顺序
-
-文件按类型挂载不同的参数节，勾选即参与批处理，执行顺序固定：
-
-| 文件类型 | 执行链路 |
-|---|---|
-| 视频 | `extractAudio` 抽取音频 → `asr` 转写 → `transcode` 转码 → `extractSegments` 分段 |
-| 音频 | `asr` 转写 → `transcode` 转码 → `extractSegments` 分段 |
-| 字幕 | `translate` 字幕翻译 → `tts` 配音 |
-
-文件按类型（视频 / 音频 / 字幕）分组，每组共享同类型参数；未勾选任何操作的任务会被拦下并提示，不会出现"假进度"。跨会话记住的是通用设置（输出目录、字幕样式、水印、TTS 模型与音色、设备等），单次批处理参数不落盘。
-
-### 3.3 输出命名
-
-| 任务 | 产物 |
-|---|---|
-| 抽取音频 | `{名}.{wav\|flac\|mp3\|m4a\|aiff}` |
-| 转码 | `{名}_transcode.{ext}` |
-| 分段 | `{名}_part{N}.{ext}` |
-| 合并 | `{名}_merge.{ext}` |
-| 转写 | `{名}.srt` / `.ass` / `.vtt` + `{名}.txt` |
-| 配音 | `{名}.dub.wav`，回写时间轴时另有 `{名}.dub.srt` |
-| 单个任务目录 | `{输出根}/{源文件主名}/`（非法字符替换为 `_`，去首尾空格与 `.`，最长 96 字符，空则用 `task`） |
-
-### 3.4 队列
-
-- **串行**：同一时刻只跑一条任务，上一条结束后才取下一条 `Pending`
-- **暂停 / 继续**：取消正在跑的任务并停止取新任务；「取消当前任务」只停当前这条，队列自动继续
-- **失败重试**：`Failed` / `Cancelled` 条目可一键重排到队首并重置步骤
-- **失败分类**：`HardwareEncoderUnavailable`（指定硬件编码但本机不支持）、`WatermarkFontUnavailable`（找不到水印字体）；其余失败保留 ffmpeg 输出尾部作为日志
-
-### 3.5 快捷键
-
-| 快捷键 | 动作 |
-|---|---|
-| `Ctrl+O` | 添加文件 |
-| `Ctrl+Enter` | 主操作（入队 / 开始） |
-| `Ctrl+,` | 首选项 |
-| `Ctrl+Q` | 退出 |
-| `Delete` | 移除所选 |
-| `Ctrl+A` | 全选 |
-| `Ctrl+D1`~`Ctrl+D4` | 文件分类筛选 |
-| `Ctrl+D5` / `Ctrl+D6` | 合并页 / 模型页 |
-| `Esc` | 关闭浮层 |
-| `F1` | 快捷键说明 |
+> Documentation, UI and release artifacts consistently use the two names "**China Edition**" and "**International Edition**"; no other naming is used. See [docs/editions.en.md](docs/editions.en.md) for the full differences and selection guidance.
 
 ---
 
-## 4. 支持的格式
+## 3. UI and Workflow
 
-| 类别 | 扩展名 |
+### 3.1 Main Window
+
+The sidebar is the only navigation entry point:
+
+| Area | Content |
 |---|---|
-| 视频 | `.mp4` `.mkv` `.mov` `.avi` `.webm` `.m4v` `.ts` `.flv` `.wmv` |
-| 音频 | `.wav` `.mp3` `.m4a` `.flac` `.aac` `.ogg` `.opus` `.wma` |
-| 字幕读取 | `.srt` `.ass` `.ssa`（`.vtt` 可作为烧录/内嵌输入，编辑器内不可解析） |
-| 字幕写出 | `.srt` `.ass` `.vtt` |
-| 水印 Logo | `.png` `.jpg` `.jpeg` `.webp` `.bmp` |
+| **File categories** | All / Video / Audio / Subtitles (`Ctrl+D1`~`Ctrl+D4`) |
+| **Tools** | Audio/Video merge (`Ctrl+D5`) |
+| **Models** | Local models and engines (`Ctrl+D6`) |
+| **Bottom** | Preferences (`Ctrl+,`) |
 
-字幕文件名自动探测顺序：`.ass` → `.srt` → `.ssa` → `.vtt`（转码/合并的「内嵌 / 烧录」在留空时使用同目录同名字幕，找不到则降级为复制，不会让整批失败）。
+The main area switches with the selection: file list → parameter panel → queue; the merge page and the models page are sibling pages. The status bar always shows task progress, the **voice service status** (status light + text + one-click start/stop icon), the ffmpeg status and the graphics card model; in a narrow window the last three wrap to a second line.
+
+Preferences has 6 pages: **General** (language, default output folder), **Watermark** (logo / text, position and margins), **Subtitles** (font, size, outline, alignment), **Engines** (ASR / TTS engines and models, resident service), **Advanced** (ffmpeg path, proxy, debug mode), **About** (version, update check, diagnostics).
+
+Closing the window hides it to the tray by default; only "Quit" in the tray menu actually ends the process (Windows). The app is **single-instance**: launching it again does not start a second process, it brings the existing window back to the foreground from the tray / minimized state.
+
+### 3.2 Parameter Sections and Execution Order
+
+Files mount different parameter sections by type; tick an operation to include it in the batch. The execution order is fixed:
+
+| File type | Execution chain |
+|---|---|
+| Video | `extractAudio` extract audio → `asr` transcribe → `transcode` transcode → `extractSegments` segment |
+| Audio | `asr` transcribe → `transcode` transcode → `extractSegments` segment |
+| Subtitles | `translate` subtitle translation → `tts` dubbing |
+
+Files are grouped by type (video / audio / subtitles) and each group shares the parameters of that type; a task with no operation ticked is blocked with a prompt, so there is no "fake progress". What is remembered across sessions is the general settings (output folder, subtitle style, watermark, TTS model and voice, devices, and so on); per-batch parameters are not persisted.
+
+### 3.3 Output Naming
+
+| Task | Artifact |
+|---|---|
+| Extract audio | `{name}.{wav\|flac\|mp3\|m4a\|aiff}` |
+| Transcode | `{name}_transcode.{ext}` |
+| Segments | `{name}_part{N}.{ext}` |
+| Merge | `{name}_merge.{ext}` |
+| Transcribe | `{name}.srt` / `.ass` / `.vtt` + `{name}.txt` |
+| Dubbing | `{name}.dub.wav`, plus `{name}.dub.srt` when the timeline is rewritten |
+| Per-task folder | `{output root}/{source file stem}/` (illegal characters replaced with `_`, leading/trailing spaces and `.` trimmed, at most 96 characters, `task` if empty) |
+
+### 3.4 Queue
+
+- **Serial**: only one task runs at a time; the next `Pending` task is taken only after the previous one finishes
+- **Pause / resume**: cancels the running task and stops taking new ones; "Cancel current" stops only the current task and the queue continues automatically
+- **Retry failed**: `Failed` / `Cancelled` entries can be requeued to the front with one click, with their steps reset
+- **Failure categories**: `HardwareEncoderUnavailable` (a hardware encoder was requested but this machine does not support it), `WatermarkFontUnavailable` (no watermark font found); other failures keep the tail of the ffmpeg output as the log
+
+### 3.5 Keyboard Shortcuts
+
+| Shortcut | Action |
+|---|---|
+| `Ctrl+O` | Add files |
+| `Ctrl+Enter` | Primary action (add to queue / Start) |
+| `Ctrl+,` | Preferences |
+| `Ctrl+Q` | Quit |
+| `Delete` | Remove selected |
+| `Ctrl+A` | Select all |
+| `Ctrl+D1`~`Ctrl+D4` | Filter by file category |
+| `Ctrl+D5` / `Ctrl+D6` | Merge page / Models page |
+| `Esc` | Close overlay |
+| `F1` | Shortcut help |
 
 ---
 
-## 5. 转写（ASR）
+## 4. Supported Formats
 
-### 5.1 流程
+| Category | Extensions |
+|---|---|
+| Video | `.mp4` `.mkv` `.mov` `.avi` `.webm` `.m4v` `.ts` `.flv` `.wmv` |
+| Audio | `.wav` `.mp3` `.m4a` `.flac` `.aac` `.ogg` `.opus` `.wma` |
+| Subtitle input | `.srt` `.ass` `.ssa` (`.vtt` works as burn-in / embed input, but cannot be parsed in the editor) |
+| Subtitle output | `.srt` `.ass` `.vtt` |
+| Watermark logo | `.png` `.jpg` `.jpeg` `.webp` `.bmp` |
 
-1. 用 ffmpeg 把任意音轨规整为 **16 kHz 单声道 WAV**（可选先过语音增强 `gtcrn-simple` 降噪）
-2. 调用一次 crispasr 进程完成整段识别（`--flush-after 1`、`-pp`、可选 `--vad`；CPU 时 `--no-gpu`，指定显卡时用设备序号）
-3. 标点与断行后写盘：进度 0–30% 音频规整、30–90% 识别、90–100% 后处理
+Subtitle file auto-detection order: `.ass` → `.srt` → `.ssa` → `.vtt` (in transcode / merge, "Embed / Burn" with an empty field uses the sidecar subtitle with the same name; if none is found it degrades to a copy instead of failing the whole batch).
 
-标点来源优先级：模型自带标点（`Native`）→ 离线标点模型（`External`，65 MB，中英）→ 都没有则保持原样。
+---
 
-### 5.2 内置模型
+## 5. Transcription (ASR)
 
-| 模型 ID | 类型 | 体积 | 语言 |
+### 5.1 Workflow
+
+1. Use ffmpeg to normalize any audio track to **16 kHz mono WAV** (optionally after speech enhancement with `gtcrn-simple` denoising)
+2. Call the crispasr process once to recognize the whole segment (`--flush-after 1`, `-pp`, optional `--vad`; `--no-gpu` on CPU, a device index when a GPU is specified)
+3. Write to disk after punctuation and line breaking: 0–30% progress is audio normalization, 30–90% is recognition, 90–100% is post-processing
+
+Punctuation source priority: punctuation native to the model (`Native`) → offline punctuation model (`External`, 65 MB, Chinese and English) → otherwise left as-is.
+
+### 5.2 Built-in Models
+
+| Model ID | Type | Size | Languages |
 |---|---|---|---|
-| `qwen3-asr-0.6b-q4_k` | ASR（默认） | 631 MB | zh / en / ja / ko / de / fr / ru / pt / es / it |
-| `qwen3-asr-1.7b-q4_k` | ASR（更准） | 1.49 GB | 同上 |
-| `parakeet-tdt-0.6b-v2-q4_k` | ASR | 397 MB | 仅 en |
-| `parakeet-tdt-0.6b-v3-q4_k` | ASR | 418 MB | 多语 |
-| `sensevoice-small-q4_k` | ASR（快） | 136 MB | zh / en / ja / ko / yue |
-| `cohere-transcribe-q4_k` | ASR | 1.29 GB | 多语 |
-| `qwen3-forced-aligner-0.6b-q4_k` | 强制对齐（辅助） | 529 MB | 不单独识别，用于对齐 |
-| `sherpa-onnx-punct-…-int8` | 标点 | 65 MB | zh / en |
-| `gtcrn-simple` | 语音增强 | 0.5 MB | 通用降噪 |
+| `qwen3-asr-0.6b-q4_k` | ASR (default) | 631 MB | zh / en / ja / ko / de / fr / ru / pt / es / it |
+| `qwen3-asr-1.7b-q4_k` | ASR (more accurate) | 1.49 GB | same as above |
+| `parakeet-tdt-0.6b-v2-q4_k` | ASR | 397 MB | en only |
+| `parakeet-tdt-0.6b-v3-q4_k` | ASR | 418 MB | multilingual |
+| `sensevoice-small-q4_k` | ASR (fast) | 136 MB | zh / en / ja / ko / yue |
+| `cohere-transcribe-q4_k` | ASR | 1.29 GB | multilingual |
+| `qwen3-forced-aligner-0.6b-q4_k` | Forced alignment (auxiliary) | 529 MB | does not recognize by itself; used for alignment |
+| `sherpa-onnx-punct-…-int8` | Punctuation | 65 MB | zh / en |
+| `gtcrn-simple` | Speech enhancement | 0.5 MB | general denoising |
 
-模型清单内嵌在 `src/Subline.Ai/Models/models.json`，默认从 HuggingFace 与 hf-mirror 双源下载（`.part` 断点续传）；可用 `<用户数据>/models.json` 覆盖清单（自建镜像 / 自定义模型）。
+The model catalog is embedded in `src/Subline.Ai/Models/models.json` and downloads from HuggingFace and hf-mirror by default (with `.part` resumable downloads); the catalog can be overridden by `<user data>/models.json` (self-hosted mirrors / custom models).
 
-### 5.3 设备选择
+### 5.3 Device Selection
 
-推理设备取值 `auto` / `cpu` / `gpuN`：GPU 列表由 `crispasr --diagnostics` 实测枚举；引擎变体（`cuda13` / `cuda126` / `cuda` / `vulkan` / `hip` / `avx512` / `cpu` / `cpu-legacy`）按硬件打分排序，也可在引擎页手动指定。
-
----
-
-## 6. 字幕翻译（LLM）
-
-- **用途**：把字幕逐行翻译为目标语言（`translate`）
-- **模型**：只用本机 llama.cpp 模型（在「模型管理 → 本地模型」下载或导入），由 `LlmClientRouter` 以 `local:<模型 id>` 前缀分派到常驻的 `llama-server`；不发任何远程请求
-- **参数**（`LlmOptions`）：`Temperature=0.2`，上下文 16k
-- **提示词**：参数面板里可手动填写「翻译提示词」（主题 / 人物关系 / 专有名词的固定译法 / 语气），随每条字幕一起发送；留空则只发目标语言，不做自动总结
-- **请求**：**逐条**提交，每条只发 user 消息（提示词 + 目标语言 + 原文），不传 system 提示词，交给模型自带的对话模板
+The inference device takes `auto` / `cpu` / `gpuN`: the GPU list is enumerated live by `crispasr --diagnostics`; engine variants (`cuda13` / `cuda126` / `cuda` / `vulkan` / `hip` / `avx512` / `cpu` / `cpu-legacy`) are ranked by hardware score, and can also be chosen manually on the Engines page.
 
 ---
 
-## 7. 配音（TTS）
+## 6. Subtitle Translation (LLM)
 
-配音以**常驻 HTTP 服务**提供，而不是每次起进程。用哪个引擎由配音模型的 `engine` 字段决定：
+- **Purpose**: translate subtitles line by line into the target language (`translate`)
+- **Model**: local llama.cpp models only (download or import them in Models → Local models); `LlmClientRouter` dispatches on the `local:<model id>` prefix to the resident `llama-server`; no remote requests are made
+- **Parameters** (`LlmOptions`): `Temperature=0.2`, 16k context
+- **Prompt**: the parameter panel lets you type a "translation prompt" (topic / character relationships / fixed renderings of proper nouns / tone) which is sent with every subtitle cue; when left empty only the target language is sent, with no automatic summary
+- **Requests**: submitted **one cue at a time**, each request carrying only a user message (prompt + target language + source text), with no system prompt, leaving it to the model's built-in chat template
+
+---
+
+## 7. Dubbing (TTS)
+
+Dubbing is provided by a **long-running HTTP service** rather than starting a process every time. Which engine is used is decided by the `engine` field of the dubbing model:
 
 ```
-# crispasr（IndexTTS / VoxCPM2 / Qwen3-TTS，一个二进制支持上百种架构）
-crispasr --backend <indextts|voxcpm2-tts|qwen3-tts> -m <model.gguf> --voice <音色>
-         --server --host 127.0.0.1 --port <随机空闲端口> --threads max(4, CPU/2)
+# crispasr (IndexTTS / VoxCPM2 / Qwen3-TTS, one binary supports hundreds of architectures)
+crispasr --backend <indextts|voxcpm2-tts|qwen3-tts> -m <model.gguf> --voice <voice>
+         --server --host 127.0.0.1 --port <random free port> --threads max(4, CPU/2)
          --i-have-rights --no-spoken-disclaimer --accept-marking-responsibility --no-punctuation
 
-# audio.cpp（Ming 3.0 TTS，模型 + 语言写在 server 配置里，逐句 POST /v1/audio/speech）
-audiocpp_server --config %LocalAppData%\Subline\tts\audiocpp-server.json --log --log-file <日志>
+# audio.cpp (Ming 3.0 TTS; model + language live in the server config, one POST /v1/audio/speech per sentence)
+audiocpp_server --config %LocalAppData%\Subline\tts\audiocpp-server.json --log --log-file <log file>
 ```
 
-- **端口**：监听环路，端口由 `TcpListener(:0)` 现取，基址 `http://127.0.0.1:{port}`；就绪超时 300 s
-- **会话复用**：可执行文件 / 模型 / 音色 / 参考文本 / 设备任一变化都会触发宿主内部热重启，任务不需要手动"重启服务"
-- **启动入口**：状态栏配音服务状态旁的图标按钮（启动 / 重新启动 / 停止，悬停显示动作）；首选项「引擎」页只保留配置与只读状态，引擎安装统一在「模型管理 → 本地模型」顶部
-- **引擎切换**：换到另一个引擎的模型时，旧引擎的服务会先停掉再起新的，两个引擎不会同时常驻
-- **残留清理**：PID 记录在 `%LocalAppData%\Subline\tts\service.pid`（crispasr）/ `audiocpp.pid`（audio.cpp），内容 `pid|exePath`
-- **对齐策略**：`Hybrid`（推荐）/ `Subtitle`（按字幕时间轴压缩或拉伸）/ `Audio`（按音频实际时长回写时间轴）；语速 50%–150%；缺少 ffmpeg 时 `Subtitle` 会降级为 `Audio` 并在日志与提示中说明
+- **Port**: listens on loopback; the port is taken on the fly from `TcpListener(:0)`, base URL `http://127.0.0.1:{port}`; readiness timeout 300 s
+- **Session reuse**: any change to the executable / model / voice / reference text / device triggers an internal hot restart of the host, so tasks never need to "restart the service" manually
+- **Start entry point**: the icon button next to the voice service status in the status bar (start / restart / stop, with the action shown on hover); the Preferences → Engines page keeps only configuration and read-only status, engine installation is unified at the top of Models → Local models
+- **Engine switching**: when switching to a model of another engine, the old engine's service is stopped before the new one starts; the two engines are never resident at the same time
+- **Leftover cleanup**: the PID is recorded in `%LocalAppData%\Subline\tts\service.pid` (crispasr) / `audiocpp.pid` (audio.cpp), with the content `pid|exePath`
+- **Alignment strategy**: `Hybrid` (recommended) / `Subtitle` (compress or stretch to the subtitle timeline) / `Audio` (rewrite the timeline to the actual audio duration); speaking rate 50%–150%; without ffmpeg, `Subtitle` degrades to `Audio` with an explanation in the log and in a prompt
 
-### 7.1 模型与音色
+### 7.1 Models and Voices
 
-| 模型 ID | 引擎 / 后端 | 体积 |
+| Model ID | Engine / backend | Size |
 |---|---|---|
-| `qwen3-tts-0.6b-base-q8` | crispasr · `qwen3-tts` | 986 MB（+ 12Hz tokenizer 358 MB） |
-| `qwen3-tts-0.6b-customvoice-q8` | crispasr · `qwen3-tts` | 968 MB（+ tokenizer） |
-| `qwen3-tts-1.7b-base-q8` | crispasr · `qwen3-tts` | 2.07 GB（+ tokenizer） |
-| `qwen3-tts-1.7b-customvoice-q8` | crispasr · `qwen3-tts` | 2.04 GB（+ tokenizer） |
-| `indextts-1.5-gpt-q8_0` | crispasr · `indextts` | 642 MB（+ bigvgan 268 MB） |
+| `qwen3-tts-0.6b-base-q8` | crispasr · `qwen3-tts` | 986 MB (+ 12Hz tokenizer 358 MB) |
+| `qwen3-tts-0.6b-customvoice-q8` | crispasr · `qwen3-tts` | 968 MB (+ tokenizer) |
+| `qwen3-tts-1.7b-base-q8` | crispasr · `qwen3-tts` | 2.07 GB (+ tokenizer) |
+| `qwen3-tts-1.7b-customvoice-q8` | crispasr · `qwen3-tts` | 2.04 GB (+ tokenizer) |
+| `indextts-1.5-gpt-q8_0` | crispasr · `indextts` | 642 MB (+ bigvgan 268 MB) |
 | `voxcpm2-q8_0` | crispasr · `voxcpm2-tts` | 2.83 GB |
-| `ming-3.0-tts-0.5b-q8_0` | audio.cpp · `ming3_tts` | 1.62 GB（单文件，无 codec） |
+| `ming-3.0-tts-0.5b-q8_0` | audio.cpp · `ming3_tts` | 1.62 GB (single file, no codec) |
 
-- **CustomVoice 内置 9 个音色**：`aiden` `dylan` `eric` `ono_anna` `ryan` `serena` `sohee` `uncle_fu` `vivian`（默认 `ryan`），无需参考音频
-- **非 CustomVoice 的 crispasr 后端**：必须提供**参考音频 + 其逐字转写文本**（`--ref-text`），且参考音频必须 **24 kHz**，否则服务拒绝启动
-- **Ming 3.0（audio.cpp）**：中英日韩德法西七语、44.1 kHz mono、单 GGUF 自包含；默认音色可直接合成（参考音频可留空，填了就走零样本克隆），首选项可固定「配音语言」，短句/数字建议固定，避免自动判定出错
-- 模型目录固定为 `<模型根>/tts/<id>`，只列清单里 `kind=tts` 且已安装的模型
-
----
-
-## 8. 媒体处理与合并
-
-### 8.1 ffmpeg 定位
-
-按顺序查找，命中即用：
-
-1. 首选项「高级」里的显式路径
-2. 环境变量 `SUBLINE_FFMPEG_PATH`
-3. `<应用目录>/tools/ffmpeg/ffmpeg[.exe]`
-4. `<应用目录>/ffmpeg[.exe]`
-5. 系统 `PATH`
-6. Windows：`C:\ffmpeg\bin`、`C:\Program Files\ffmpeg\bin`；Unix：`/usr/bin`、`/usr/local/bin`、`/opt/homebrew/bin`
-
-ffprobe 取显式配置值，或与 ffmpeg 同目录。用 `subline probe` 可打印实际命中路径与版本。
-
-### 8.2 编码与容器
-
-- **视频编码**：NVENC / QSV / AMF / VideoToolbox / VAAPI 各自 H.264 + HEVC，加上 H.264/HEVC 软件编码、VP9、AV1、MPEG-4、ProRes 422/422HQ/4444、DNxHR SQ/HQ、FFV1
-- **音频编码**：AAC / AC-3 / PCM16 / PCM24 / Opus / MP3 / 复制
-- **音频输出**：WAV / FLAC / MP3 / M4A(AAC) / M4A(ALAC) / AIFF
-- **容器收敛**：WebM → VP9/AV1、AVI → MPEG-4、MXF → DNxHR、ProRes → MOV、FFV1 → MKV，不支持的组合会被自动纠正而不是报错
-
-### 8.3 字幕轨与样式
-
-- 模式：`copy` 复制 / `embed` 内嵌 / `burn` 烧录 / `remove` 移除；文本字幕轨编码按容器选择（MKV `copy`、WebM `webvtt`、其它 `mov_text`）
-- 样式数值以 **1080p 画布**书写（`SubtitleStyle.ReferenceHeight = 1080`）：ASS 直接下发 `PlayResY=1080`；SRT/VTT 烧录会折算到 libass 默认的 288，否则同一样式会放大约 3.75 倍
-- `force_style` 字段：字体、字号、主色、描边色、背景色、粗体、`BorderStyle=1`、描边宽、阴影、`MarginV`、对齐方式
-- 默认字体按平台：Windows `Microsoft YaHei`、macOS `PingFang SC`、Linux `Noto Sans CJK SC`；默认字号 54、描边 2.5、阴影 1、`MarginV` 48、底部居中
-
-### 8.4 合并
-
-- 音轨：保留 / 替换 / 混合（各自音量、循环补齐）
-- 字幕：无 / 内嵌 / 烧录（AVI、MXF 等不支持字幕轨的容器会自动改为烧录或丢弃）
-- 水印：Logo 与文字各一组，九宫格定位，边距按画面宽/高百分比换算
+- **CustomVoice ships with 9 built-in voices**: `aiden` `dylan` `eric` `ono_anna` `ryan` `serena` `sohee` `uncle_fu` `vivian` (default `ryan`), no reference audio needed
+- **crispasr backends other than CustomVoice**: require **reference audio + its verbatim transcript** (`--ref-text`), and the reference audio must be **24 kHz**, otherwise the service refuses to start
+- **Ming 3.0 (audio.cpp)**: seven languages — Chinese, English, Japanese, Korean, German, French, Spanish; 44.1 kHz mono; a single self-contained GGUF; the default voice can synthesize directly (the reference audio may be left empty; if provided, zero-shot cloning is used). The **dubbing language** can be pinned in Preferences — do so for short lines and numbers to avoid misdetection
+- The model folder is fixed at `<model root>/tts/<id>` and lists only models with `kind=tts` in the catalog that are actually installed
 
 ---
 
-## 9. 数据与配置位置
+## 8. Media Processing and Merging
 
-配置根目录（`AppPaths.UserDataRoot`，只放设置等小文件）：
+### 8.1 Locating ffmpeg
 
-| 平台 | 路径 |
+Searched in order, first hit wins:
+
+1. The explicit path in Preferences → Advanced
+2. The environment variable `SUBLINE_FFMPEG_PATH`
+3. `<app directory>/tools/ffmpeg/ffmpeg[.exe]`
+4. `<app directory>/ffmpeg[.exe]`
+5. The system `PATH`
+6. Windows: `C:\ffmpeg\bin`, `C:\Program Files\ffmpeg\bin`; Unix: `/usr/bin`, `/usr/local/bin`, `/opt/homebrew/bin`
+
+ffprobe uses the explicitly configured value, or the same directory as ffmpeg. `subline probe` prints the path actually used and the version.
+
+### 8.2 Encoders and Containers
+
+- **Video encoders**: NVENC / QSV / AMF / VideoToolbox / VAAPI each with H.264 + HEVC, plus software H.264/HEVC, VP9, AV1, MPEG-4, ProRes 422/422HQ/4444, DNxHR SQ/HQ, FFV1
+- **Audio encoders**: AAC / AC-3 / PCM16 / PCM24 / Opus / MP3 / copy
+- **Audio output**: WAV / FLAC / MP3 / M4A(AAC) / M4A(ALAC) / AIFF
+- **Container convergence**: WebM → VP9/AV1, AVI → MPEG-4, MXF → DNxHR, ProRes → MOV, FFV1 → MKV; unsupported combinations are corrected automatically instead of raising an error
+
+### 8.3 Subtitle Tracks and Styles
+
+- Modes: `copy` / `embed` / `burn` / `remove`; the codec for text subtitle tracks is chosen by container (MKV `copy`, WebM `webvtt`, others `mov_text`)
+- Style values are written for a **1080p canvas** (`SubtitleStyle.ReferenceHeight = 1080`): ASS is emitted with `PlayResY=1080` directly; SRT/VTT burn-in converts to libass' default 288, otherwise the same style would be about 3.75× too large
+- `force_style` fields: font, font size, primary color, outline color, background color, bold, `BorderStyle=1`, outline width, shadow, `MarginV`, alignment
+- Default font by platform: Windows `Microsoft YaHei`, macOS `PingFang SC`, Linux `Noto Sans CJK SC`; default size 54, outline 2.5, shadow 1, `MarginV` 48, bottom center
+
+### 8.4 Merging
+
+- Audio: keep / replace / mix (individual volume, loop-fill)
+- Subtitles: none / embed / burn (containers without subtitle track support, such as AVI and MXF, automatically switch to burn-in or drop them)
+- Watermark: one logo group and one text group, 3×3 grid positioning, margins converted as percentages of the frame width / height
+
+---
+
+## 9. Data and Configuration Locations
+
+Configuration root (`AppPaths.UserDataRoot`, small files such as settings only):
+
+| Platform | Path |
 |---|---|
 | Windows | `%AppData%\Subline` |
 | macOS | `~/Library/Application Support/Subline` |
 | Linux | `~/.config/Subline` |
 
-数据根目录（`AppPaths.DataRoot`，放模型、输出与用户级组件）：
+Data root (`AppPaths.DataRoot`, holds models, output and user-level components):
 
-| 平台 | 路径 |
+| Platform | Path |
 |---|---|
 | Windows | `%LocalAppData%\Subline` |
 | macOS | `~/Library/Application Support/Subline` |
-| Linux | `~/.local/share/Subline`（遵循 `$XDG_DATA_HOME`） |
+| Linux | `~/.local/share/Subline` (honors `$XDG_DATA_HOME`) |
 
-模型与输出目录固定，不再提供自定义入口，首选项里只保留「打开目录」。旧版本放在配置目录或安装目录下的 `models` / `output`，启动时会自动迁移到数据根。
+The model and output folders are fixed and no longer offer a custom entry point; only "Open folder" is kept in Preferences. `models` / `output` left in the configuration directory or the install directory by older versions are migrated to the data root at startup.
 
-| 内容 | 位置 |
+| Content | Location |
 |---|---|
-| 应用设置 | `<配置根>/settings.json`（JSON Web 命名 + 缩进） |
-| 模型 | `<数据根>/models`；下载暂存 `<模型根>/.downloads` |
-| 模型清单覆盖 | `<配置根>/models.json` |
-| 引擎 | 优先 `<应用目录>/tools/<引擎>`；该目录不可写时（如 Linux 装到 `/opt`）用 `<数据根>/tools/<引擎>`，查找时两个位置都会扫描 |
-| 输出 | `<数据根>/output`；每个任务按源文件名建独立子目录 |
-| 调试日志 | 开启「调试模式」后每任务写 `{任务输出目录}/{名}.debug.log`；字幕翻译另存 `.llm.txt` |
-| 配音服务 PID | `%LocalAppData%\Subline\tts\service.pid`（crispasr）/ `audiocpp.pid`（audio.cpp） |
-| audio.cpp server 配置 | `%LocalAppData%\Subline\tts\audiocpp-server.json`（每次启动按当前模型重写，同目录留 `.log`） |
+| App settings | `<config root>/settings.json` (JSON web naming + indentation) |
+| Models | `<data root>/models`; download staging in `<model root>/.downloads` |
+| Model catalog override | `<config root>/models.json` |
+| Engines | Prefers `<app directory>/tools/<engine>`; when that directory is not writable (e.g. installed under `/opt` on Linux) uses `<data root>/tools/<engine>` — both locations are scanned when searching |
+| Output | `<data root>/output`; each task gets its own subfolder named after the source file |
+| Debug log | With "Debug mode" on, each task writes `{task output folder}/{name}.debug.log`; subtitle translation also writes `.llm.txt` |
+| Voice service PID | `%LocalAppData%\Subline\tts\service.pid` (crispasr) / `audiocpp.pid` (audio.cpp) |
+| audio.cpp server config | `%LocalAppData%\Subline\tts\audiocpp-server.json` (rewritten on every start from the current model, `.log` kept in the same folder) |
 
 ---
 
-## 10. 命令行 `subline`
+## 10. Command Line `subline`
 
 ```bash
-# 探测 ffmpeg / ffprobe
+# Probe ffmpeg / ffprobe
 subline probe
 
-# 只打印将执行的 ffmpeg 参数（dry-run）
+# Only print the ffmpeg arguments that would be used (dry-run)
 subline plan --kind extract-audio --input in.mp4 --output out.wav
 
-# 真正执行
+# Actually run
 subline run --kind burn-in --input in.mp4 --output out.mp4 --subtitle sub.ass
 ```
 
-| 子命令 | 参数 |
+| Subcommand | Parameters |
 |---|---|
-| `probe` | 无 |
-| `plan` / `run` | `--input`、`--output`（必填）；`--kind remux\|extract-audio\|burn-in`（默认 `extract-audio`）；`--subtitle`（`burn-in` 用）；`--format wav\|flac\|mp3\|aac`（默认 `wav`）；`--sample-rate`（默认 16000）；`--channels`（默认 1） |
+| `probe` | none |
+| `plan` / `run` | `--input`, `--output` (required); `--kind remux\|extract-audio\|burn-in` (default `extract-audio`); `--subtitle` (for `burn-in`); `--format wav\|flac\|mp3\|aac` (default `wav`); `--sample-rate` (default 16000); `--channels` (default 1) |
 
-CLI 只复用 `Core` / `Media` / `Ai` 三个程序集，不依赖 Avalonia，适合放进脚本或 CI。
+The CLI only reuses the `Core` / `Media` / `Ai` assemblies and does not depend on Avalonia, which makes it suitable for scripts or CI.
 
 ---
 
-## 11. 平台支持
+## 11. Platform Support
 
-| 能力 | Windows | macOS | Linux |
+| Capability | Windows | macOS | Linux |
 |---|---|---|---|
-| 桌面界面 / 批处理 | ✅ | ✅ | ✅ |
-| 托盘常驻 | ✅ | ❌（关闭即退出） | ❌（关闭即退出） |
-| 编辑器音频播放 | ✅ WASAPI | ❌ | ❌ |
-| 硬件编码 | NVENC / QSV / AMF | VideoToolbox | NVENC / VAAPI / QSV |
-| GPU 探测 | `nvidia-smi` / `rocm-smi` / WMI | `system_profiler` | `nvidia-smi` / `rocm-smi` |
-| 默认字幕字体 | Microsoft YaHei | PingFang SC | Noto Sans CJK SC |
-| crispasr 变体 | cuda13 / cuda126 / cuda / vulkan / cpu / cpu-legacy | arm64 / x86_64 | hip / cuda13 / cuda / vulkan / avx512 / cpu / cpu-legacy |
-| audio.cpp 变体 | vulkan / cpu | metal | vulkan / cpu |
+| Desktop UI / batch processing | ✅ | ✅ | ✅ |
+| Tray residency | ✅ | ❌ (quits on close) | ❌ (quits on close) |
+| Editor audio playback | ✅ WASAPI | ❌ | ❌ |
+| Hardware encoding | NVENC / QSV / AMF | VideoToolbox | NVENC / VAAPI / QSV |
+| GPU detection | `nvidia-smi` / `rocm-smi` / WMI | `system_profiler` | `nvidia-smi` / `rocm-smi` |
+| Default subtitle font | Microsoft YaHei | PingFang SC | Noto Sans CJK SC |
+| crispasr variants | cuda13 / cuda126 / cuda / vulkan / cpu / cpu-legacy | arm64 / x86_64 | hip / cuda13 / cuda / vulkan / avx512 / cpu / cpu-legacy |
+| audio.cpp variants | vulkan / cpu | metal | vulkan / cpu |
 
-路径比较按平台语义：Linux 大小写敏感，Windows / macOS 不敏感（`PathComparison`）。常见发行包命名同时兼顾 `win` / `mos` / `linux` 与 `x64` / `arm64`（`ReleaseAssetPicker`）。
+Path comparison follows platform semantics: case-sensitive on Linux, case-insensitive on Windows / macOS (`PathComparison`). Common release asset naming covers both `win` / `mos` / `linux` and `x64` / `arm64` (`ReleaseAssetPicker`).
 
 ---
 
-## 12. 开发：构建、测试、发布
+## 12. Development: Build, Test, Release
 
-### 12.1 解决方案结构
+### 12.1 Solution Layout
 
 ```
 Subline.sln
 src/
-├── Subline.App/     # Avalonia 桌面外壳（唯一 UI 程序集，输出 Subline.exe）
-├── Subline.Core/    # 领域模型、参数模型、选项对象（零 UI、零 IO）
-├── Subline.Media/   # ffmpeg 定位、参数构建、进程执行、进度与失败解析
-├── Subline.Ai/      # crispasr 引擎/模型/转写/配音、LLM 客户端、字幕翻译与断行
-└── Subline.Cli/     # 命令行入口（输出 subline）
+├── Subline.App/     # Avalonia desktop shell (the only UI assembly, outputs Subline.exe)
+├── Subline.Core/    # Domain models, parameter models, options objects (no UI, no IO)
+├── Subline.Media/   # ffmpeg location, argument building, process execution, progress and failure parsing
+├── Subline.Ai/      # crispasr engine/models/transcription/dubbing, LLM client, subtitle translation and line breaking
+└── Subline.Cli/     # Command-line entry point (outputs subline)
 tests/
-└── Subline.Tests/   # xUnit：平台兼容、分辨率换算、配音中断、水印几何等
-docs/                # 设计、功能清单、引擎集成与发布脚本
-.ai/                 # 编码规范、提交约定与排障笔记
-.tmp/                # 调试/测试临时产物（不入版本库）
+└── Subline.Tests/   # xUnit: platform compatibility, resolution conversion, dubbing interruption, watermark geometry, etc.
+docs/                # Design, feature lists, engine integration and release scripts
+.ai/                 # Coding standards, commit conventions and troubleshooting notes
+.tmp/                # Debug/test scratch output (not versioned)
 ```
 
-依赖方向单向：`App → Media / Ai → Core`，`Cli → Media / Ai → Core`；`Media` 与 `Ai` 互不引用。
+Dependencies flow one way only: `App → Media / Ai → Core`, `Cli → Media / Ai → Core`; `Media` and `Ai` never reference each other.
 
-### 12.2 测试
+### 12.2 Tests
 
 ```bash
 dotnet test Subline.sln
 ```
 
-覆盖：分辨率/画幅换算、`SubtitleStyle` 与 `force_style`、水印几何与边距迁移、视频编码器可用性、配音中断与降级、平台路径比较与发行资产匹配。
+Coverage: resolution / aspect ratio conversion, `SubtitleStyle` and `force_style`, watermark geometry and margin migration, video encoder availability, dubbing interruption and degradation, platform path comparison and release asset matching.
 
-### 12.3 发布
+### 12.3 Release
 
-#### 本地打包
+#### Local Packaging
 
 ```powershell
-# Windows：便携 zip（默认国际版 / win-x64；内置 SenseVoice / 标点 / GTCRN，不内置引擎）
+# Windows: portable zip (International Edition / win-x64 by default; bundles SenseVoice / punctuation / GTCRN, no engine)
 pwsh scripts/release/release.ps1
 
-# 指定版本与发行版
+# Specify version and edition
 pwsh scripts/release/release.ps1 -Version 0.2.0 -Edition cn
 ```
 
 ```bash
-# Linux：.deb + .rpm（需要 dpkg-deb 与 rpmbuild）
+# Linux: .deb + .rpm (requires dpkg-deb and rpmbuild)
 bash scripts/release/release.sh
 
-# 只出 deb；或指定模型目录
+# Build deb only; or specify the model folder
 bash scripts/release/release.sh --formats deb
 bash scripts/release/release.sh --models-dir D:/models
 ```
 
-| 参数（ps1 / sh） | 默认值 | 说明 |
+| Parameter (ps1 / sh) | Default | Description |
 |---|---|---|
-| `-Version` / `--version` | csproj 的 `<Version>` | 发布版本，必须是 `X.Y.Z` |
-| `-Edition` / `--edition` | `intl` | `intl` 国际版 / `cn` 中国版 |
-| `-Runtime` / `--runtime` | `win-x64` / `linux-x64` | 目标 RID |
-| `-ModelsDir` / `--models-dir` | `tools/models` | 内置模型根目录，布局与运行时 `models` 一致 |
-| `-OutputRoot` / `--output-root` | `<repo>/artifacts` | 产物目录 |
-| `--formats` | `deb,rpm` | Linux 打包格式 |
+| `-Version` / `--version` | `<Version>` from the csproj | Release version, must be `X.Y.Z` |
+| `-Edition` / `--edition` | `intl` | `intl` International Edition / `cn` China Edition |
+| `-Runtime` / `--runtime` | `win-x64` / `linux-x64` | Target RID |
+| `-ModelsDir` / `--models-dir` | `tools/models` | Root of the models to bundle, laid out like the runtime `models` folder |
+| `-OutputRoot` / `--output-root` | `<repo>/artifacts` | Artifact directory |
+| `--formats` | `deb,rpm` | Linux packaging formats |
 
-产物：`artifacts/win/Subline-<version>-<edition>-<rid>.zip`、`artifacts/linux/subline[-cn]_<version>_<arch>.deb`、`artifacts/linux/subline[-cn]-<version>-1.<arch>.rpm`，每个包旁有 `.sha256`。发布包会随附 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES.txt` 与 `licenses/`。
+Artifacts: `artifacts/win/Subline-<version>-<edition>-<rid>.zip`, `artifacts/linux/subline[-cn]_<version>_<arch>.deb`, `artifacts/linux/subline[-cn]-<version>-1.<arch>.rpm`, each with a `.sha256` next to it. Release packages also ship `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.txt` and the `licenses/` folder.
 
-#### 内置模型
+#### Bundled Models
 
-发布包只内置三个模型，其它模型与所有引擎都不打包（首次在应用内下载）：
+Release packages bundle only three models; other models and all engines are not packaged (they are downloaded in the app on first use):
 
-| 模型 | 目标路径（相对 `tools/models`） | 大小 | SHA-256 |
+| Model | Target path (relative to `tools/models`) | Size | SHA-256 |
 |---|---|---|---|
 | SenseVoice Small Q4_K | `asr/sensevoice-small-q4_k/sensevoice-small-q4_k.gguf` | 135,553,632 | `8a41cfd32e6fd8f5ca330e2425e87bfbed128b42779b40dcc5d100040ec63cc9` |
-| ct-transformer 标点（int8） | `sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/model.int8.onnx` | 75,519,198 | `65a3fb9f5ad7bfb96bf69e0dc4481df97f6ee60513c1d94ce981ba6effd524b1` |
-| ct-transformer 标点（词表） | 同目录 `tokens.json` | 4,207,480 | `c960ab87bccea4aa15cf49a59f71973c2c330b46668048cd8da253749ec71ee3` |
-| GTCRN 语音增强 | `enhance/gtcrn-simple/gtcrn_simple.onnx` | 535,638 | `e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534` |
+| ct-transformer punctuation (int8) | `sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/model.int8.onnx` | 75,519,198 | `65a3fb9f5ad7bfb96bf69e0dc4481df97f6ee60513c1d94ce981ba6effd524b1` |
+| ct-transformer punctuation (vocabulary) | `tokens.json` in the same folder | 4,207,480 | `c960ab87bccea4aa15cf49a59f71973c2c330b46668048cd8da253749ec71ee3` |
+| GTCRN speech enhancement | `enhance/gtcrn-simple/gtcrn_simple.onnx` | 535,638 | `e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534` |
 
-下载地址（标点包解压后只取 `model.int8.onnx` 与 `tokens.json`）：
+Download URLs (from the punctuation archive, only `model.int8.onnx` and `tokens.json` are needed):
 
-- SenseVoice：<https://huggingface.co/cstr/sensevoice-small-GGUF/resolve/main/sensevoice-small-q4_k.gguf?download=true>
-- 标点：<https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2>
-- GTCRN：<https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx>（仓库 `.res/gtcrn_simple.onnx` 已有同文件时打包脚本会自动补齐）
+- SenseVoice: <https://huggingface.co/cstr/sensevoice-small-GGUF/resolve/main/sensevoice-small-q4_k.gguf?download=true>
+- Punctuation: <https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2>
+- GTCRN: <https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx> (when the repo already has the same file at `.res/gtcrn_simple.onnx`, the packaging script fills it in automatically)
 
-CI 发布会自动下载并校验这些模型；本地打包可手动执行同一脚本：
+The CI release downloads and verifies these models automatically; for local packaging you can run the same script manually:
 
 ```bash
 python scripts/release/fetch_models.py --dest tools/models
 ```
 
-脚本会校验大小与 SHA-256，已存在且校验通过的文件直接跳过；GTCRN 也可从仓库 `.res/gtcrn_simple.onnx` 补齐。`tools/models` 体积大且不提交（已在 `.gitignore` 忽略），缺文件时发布脚本会警告并跳过。
+The script verifies size and SHA-256 and skips files that already exist and pass verification; GTCRN can also be supplied from the repo's `.res/gtcrn_simple.onnx`. `tools/models` is large and is not committed (already ignored in `.gitignore`); when files are missing the release script warns and skips them.
 
-内置模型在首次启动时复制到数据目录（Windows `%LocalAppData%\Subline\models`、Linux `~/.local/share/Subline/models`），只补缺失文件、不覆盖用户已有版本，用户删除后不会自动恢复。
+Bundled models are copied to the data directory on first launch (Windows `%LocalAppData%\Subline\models`, Linux `~/.local/share/Subline/models`), filling in missing files only and never overwriting a version the user already has; once the user deletes them they are not restored automatically.
 
-Linux 包安装到 `/opt/subline`，不再内置引擎；在应用内安装的引擎与 ffmpeg 会落到用户数据目录 `~/.local/share/Subline/tools`，无需管理员权限。
+Linux packages install to `/opt/subline` and no longer bundle an engine; engines and ffmpeg installed from the app land in the user data directory `~/.local/share/Subline/tools`, so no administrator rights are needed.
 
-> 旧的 `docs/crispasr-implementation-order/scripts/publish.{ps1,sh}` 只输出自包含目录、不打安装包；日常发布请用 `scripts/release/`。
+> The old `docs/crispasr-implementation-order/scripts/publish.{ps1,sh}` only emits a self-contained directory without building installers; use `scripts/release/` for day-to-day releases.
 
-#### GitHub 自动发布
+#### GitHub Automated Release
 
-推送 `vX.Y.Z` tag（必须与 csproj 的 `<Version>` 一致）触发 `.github/workflows/release.yml`；也可在 Actions 里手动运行并指定版本 / 是否创建 Release。流水线先用 `scripts/release/fetch_models.py` 下载并校验三个内置模型，再同时构建国际版与中国版：Windows 2 个 zip、Linux 2 个 deb + 2 个 rpm，汇总 `SHA256SUMS.txt` 后创建或更新 GitHub Release。
+Pushing a `vX.Y.Z` tag (which must match the csproj `<Version>`) triggers `.github/workflows/release.yml`; you can also run it manually from Actions and specify the version / whether to create a Release. The pipeline first downloads and verifies the three bundled models with `scripts/release/fetch_models.py`, then builds the International Edition and the China Edition at the same time: 2 zips for Windows, 2 debs + 2 rpms for Linux, then aggregates `SHA256SUMS.txt` and creates or updates the GitHub Release.
 
-Release 说明由 `scripts/release/release_notes.py` 生成：默认展示英文的版本推荐与 [英文版本区别文档](docs/editions.en.md) 链接，更新日志（`CHANGELOG.en.md` / `CHANGELOG.md` 对应版本段落）与中文说明默认折叠。
+The Release notes are generated by `scripts/release/release_notes.py`: by default it shows the English edition recommendation and a link to the [editions comparison document](docs/editions.en.md), while the changelog (the matching version section of `CHANGELOG.en.md`) and the Chinese notes are collapsed by default.
 
 ```bash
 git tag v0.1.0
@@ -480,41 +483,41 @@ git push origin v0.1.0
 
 ---
 
-## 13. 已知限制
+## 13. Known Limitations
 
-| 限制 | 说明 |
+| Limitation | Description |
 |---|---|
-| 编辑器无视频画面 | 只播放音轨，视频区为占位；字幕对画面靠听感（`docs/features/未完成功能清单.md` T1） |
-| 编辑器无变速 | 速度下拉对音频恒为禁用（T2） |
-| 音频播放仅 Windows | NAudio 走 WASAPI，其它平台批处理可用、试听不可用 |
-| 托盘仅 Windows | macOS / Linux 关闭窗口即退出 |
-| 参考音频必须 24 kHz | crispasr 的非 CustomVoice 配音后端硬性要求，否则服务拒绝启动（Ming 3.0 不受此限） |
-| Ming 3.0 仅英文等七语 | 中英日韩德法西，无中文方言/情感模板入口；单内置音色，音色差异靠参考音频或语言选项 |
-| audio.cpp 无 CUDA 构建 | 应用只收录 vulkan / metal / cpu 便携包：CUDA 版还需额外的 cudart 包（数百 MB），暂不随应用安装 |
-| 「保留 BGM」未实现 | 需人声分离，已明确不做简单 `amix`；参数已从界面移除 |
-| 仅英文识别 | `parakeet-tdt-0.6b-v2` 固定 en；多语请选 qwen3-asr / sensevoice / cohere |
+| No video picture in the editor | Only the audio track is played; the video area is a placeholder, so subtitles are aligned by ear (`docs/features/未完成功能清单.md` T1) |
+| No speed change in the editor | The speed dropdown is always disabled for audio (T2) |
+| Audio playback on Windows only | NAudio uses WASAPI; on other platforms batch processing works but auditioning does not |
+| Tray on Windows only | On macOS / Linux closing the window quits the app |
+| Reference audio must be 24 kHz | A hard requirement of crispasr's non-CustomVoice dubbing backends, otherwise the service refuses to start (Ming 3.0 is not bound by this) |
+| Ming 3.0 covers seven languages only | Chinese, English, Japanese, Korean, German, French, Spanish, with no entry point for Chinese dialects / emotion templates; a single built-in voice, so voice variety comes from reference audio or the language option |
+| No CUDA build of audio.cpp | The app only ships the vulkan / metal / cpu portable packages: the CUDA build needs an extra cudart package (hundreds of MB), so it is not installed with the app for now |
+| "Keep BGM" not implemented | It needs vocal separation, and a naive `amix` was explicitly ruled out; the parameter has been removed from the UI |
+| English recognition only | `parakeet-tdt-0.6b-v2` is fixed to en; choose qwen3-asr / sensevoice / cohere for multiple languages |
 
 ---
 
-## 14. 文档索引
+## 14. Documentation Index
 
-| 文档 | 内容 |
+| Document | Content |
 |---|---|
-| [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md) | 功能链路缺口与优先级（P0–P2 / S–L） |
-| [`docs/features/界面体验改进清单.md`](docs/features/界面体验改进清单.md) | 交互、反馈、密度、可达性问题（U 系列） |
-| [`docs/features/多分辨率多平台修复清单.md`](docs/features/多分辨率多平台修复清单.md) | 画幅/DPI/平台能力修复任务（TASK 系列） |
-| [`docs/features/TTS 配音接入任务.md`](docs/features/TTS%20配音接入任务.md) | 配音链路的设计与实现记录 |
-| [`docs/designs/Design.md`](docs/designs/Design.md) | 整体设计说明 |
-| [`docs/crispasr-implementation-order/README.md`](docs/crispasr-implementation-order/README.md) | crispasr 多平台集成顺序、RID→变体映射、发布与签名 |
-| [`docs/最佳实践.md`](docs/最佳实践.md) | Avalonia + .NET 的架构实践 |
-| [`.ai/Avalonia12 + .NET10 + MVVM编码规范.md`](.ai/Avalonia12%20+%20.NET10%20+%20MVVM编码规范.md) | 通用编码规范（不可卸载的硬约束） |
-| [`AGENTS.md`](AGENTS.md) | 本仓库的 AI 编码约束（含项目特定取值） |
-| [`.ai/git-commit-convention.md`](.ai/git-commit-convention.md) | 提交信息约定 |
+| [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md) | Gaps in feature chains and their priority (P0–P2 / S–L) |
+| [`docs/features/界面体验改进清单.md`](docs/features/界面体验改进清单.md) | Interaction, feedback, density and accessibility issues (U series) |
+| [`docs/features/多分辨率多平台修复清单.md`](docs/features/多分辨率多平台修复清单.md) | Frame size / DPI / platform capability fixes (TASK series) |
+| [`docs/features/TTS 配音接入任务.md`](docs/features/TTS%20配音接入任务.md) | Design and implementation record of the dubbing pipeline |
+| [`docs/designs/Design.md`](docs/designs/Design.md) | Overall design notes |
+| [`docs/crispasr-implementation-order/README.md`](docs/crispasr-implementation-order/README.md) | crispasr multi-platform integration order, RID→variant mapping, release and signing |
+| [`docs/最佳实践.md`](docs/最佳实践.md) | Avalonia + .NET architecture practices |
+| [`.ai/Avalonia12 + .NET10 + MVVM编码规范.md`](.ai/Avalonia12%20+%20.NET10%20+%20MVVM编码规范.md) | General coding standards (non-negotiable hard constraints) |
+| [`AGENTS.md`](AGENTS.md) | AI coding constraints for this repository (including project-specific values) |
+| [`.ai/git-commit-convention.md`](.ai/git-commit-convention.md) | Commit message conventions |
 
 ---
 
-## 15. 许可
+## 15. License
 
-本项目以 **Apache License 2.0** 发布，版权归 Subline contributors；完整许可文本见 [`LICENSE`](LICENSE)，归属声明见 [`NOTICE`](NOTICE)。
+This project is released under the **Apache License 2.0**, copyright Subline contributors; see [`LICENSE`](LICENSE) for the full license text and [`NOTICE`](NOTICE) for the attribution notices.
 
-发布产物随附 `LICENSE`、`NOTICE`、`THIRD-PARTY-NOTICES.txt` 与 `licenses/` 目录（各第三方组件的完整许可文本）。新增或升级依赖、变更随包二进制时，请同步更新 `THIRD-PARTY-NOTICES.txt` 与 `licenses/`。
+Release artifacts ship `LICENSE`, `NOTICE`, `THIRD-PARTY-NOTICES.txt` and the `licenses/` directory (full license texts of each third-party component). When adding or upgrading dependencies or changing bundled binaries, update `THIRD-PARTY-NOTICES.txt` and `licenses/` accordingly.
