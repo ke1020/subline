@@ -1,9 +1,6 @@
 # Subline · Subtitle Line
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Release](https://img.shields.io/github/v/release/ke1020/subline)](https://github.com/ke1020/subline/releases)
-
-> English | [简体中文](README.zh-CN.md)
+> English | [Chinese](README.md)
 
 An offline, local batch subtitle tool: drop in video / audio / subtitle files, configure the parameters once, and it runs **speech transcription, LLM subtitle translation, AI dubbing, subtitle burn-in, transcoding and audio/video merging** in sequence, all tasks queued serially, with results written to a separate folder per task.
 
