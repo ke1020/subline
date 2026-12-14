@@ -5,7 +5,7 @@
 #   2. Actions 手动运行（可指定版本 / 是否发布）。
 #
 # 每次同时构建国际版（intl）与中国版（cn）：Windows 2 个 zip，Linux 2 个 deb + 2 个 rpm。
-# 模型：由 scripts/release/fetch_models.py 下载并校验三个内置模型；不内置引擎。
+# 模型：由 scripts/release/fetch_models.py 下载并校验内置模型（仅 GTCRN）；不内置引擎。
 name: release
 
 on:
@@ -81,7 +81,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: 下载内置模型
+      - name: 下载内置模型（GTCRN）
         shell: bash
         run: python scripts/release/fetch_models.py --dest tools/models
 
@@ -122,7 +122,7 @@ jobs:
       - name: 安装打包工具
         run: sudo apt-get update && sudo apt-get install -y rpm dpkg-dev
 
-      - name: 下载内置模型
+      - name: 下载内置模型（GTCRN）
         run: python scripts/release/fetch_models.py --dest tools/models
 
       - name: 构建 deb 与 rpm（intl + cn）

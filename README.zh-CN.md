@@ -2,7 +2,7 @@
 
 本地离线的批量字幕工具：把视频 / 音频 / 字幕拖进来，一次配置好参数，依次完成**语音转写、LLM 字幕翻译、AI 配音、字幕烧录、转码与音视频合并**，全程串行排队，结果按任务落到独立目录。
 
-- **版本**：0.1.1（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
+- **版本**：0.1.2（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
 - **技术栈**：.NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
 - **形态**：Windows 桌面应用（托盘常驻）+ 命令行工具 `subline`；macOS / Linux 可构建运行，部分能力降级（见 [平台支持](#11-平台支持)）
 - **发行版本**：**中国版** / **国际版**（构建时通过 `-p:SublineEdition` 选择，见 [2.4](#24-中国版与国际版)）
@@ -10,6 +10,8 @@
 > [English](README.en.md) | 简体中文
 
 > 本 README 描述的是当前代码行为，与实现冲突时以代码为准；未完成的功能点集中记录在 [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md)。
+
+![应用主界面](docs/images/cn/ui.png)
 
 ---
 
@@ -28,7 +30,6 @@
 - [11. 平台支持](#11-平台支持)
 - [12. 开发：构建、测试、发布](#12-开发构建测试发布)
 - [13. 已知限制](#13-已知限制)
-- [14. 文档索引](#14-文档索引)
 
 ---
 
@@ -194,7 +195,9 @@ dotnet build Subline.sln                          # 国际版（默认）
 
 标点来源优先级：模型自带标点（`Native`）→ 离线标点模型（`External`，65 MB，中英）→ 都没有则保持原样。
 
-### 5.2 内置模型
+### 5.2 模型列表
+
+发布包仅内置 GTCRN 语音增强模型，其余模型首次使用时在应用内下载。
 
 | 模型 ID | 类型 | 体积 | 语言 |
 |---|---|---|---|
@@ -411,7 +414,7 @@ dotnet test Subline.sln
 #### 本地打包
 
 ```powershell
-# Windows：便携 zip（默认国际版 / win-x64；内置 SenseVoice / 标点 / GTCRN，不内置引擎）
+# Windows：便携 zip（默认国际版 / win-x64；内置 GTCRN，不内置引擎）
 pwsh scripts/release/release.ps1
 
 # 指定版本与发行版
@@ -440,22 +443,17 @@ bash scripts/release/release.sh --models-dir D:/models
 
 #### 内置模型
 
-发布包只内置三个模型，其它模型与所有引擎都不打包（首次在应用内下载）：
+发布包只内置 GTCRN 语音增强模型，其它模型与所有引擎都不打包（首次在应用内下载）：
 
 | 模型 | 目标路径（相对 `tools/models`） | 大小 | SHA-256 |
 |---|---|---|---|
-| SenseVoice Small Q4_K | `asr/sensevoice-small-q4_k/sensevoice-small-q4_k.gguf` | 135,553,632 | `8a41cfd32e6fd8f5ca330e2425e87bfbed128b42779b40dcc5d100040ec63cc9` |
-| ct-transformer 标点（int8） | `sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/model.int8.onnx` | 75,519,198 | `65a3fb9f5ad7bfb96bf69e0dc4481df97f6ee60513c1d94ce981ba6effd524b1` |
-| ct-transformer 标点（词表） | 同目录 `tokens.json` | 4,207,480 | `c960ab87bccea4aa15cf49a59f71973c2c330b46668048cd8da253749ec71ee3` |
 | GTCRN 语音增强 | `enhance/gtcrn-simple/gtcrn_simple.onnx` | 535,638 | `e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534` |
 
-下载地址（标点包解压后只取 `model.int8.onnx` 与 `tokens.json`）：
+下载地址：
 
-- SenseVoice：<https://huggingface.co/cstr/sensevoice-small-GGUF/resolve/main/sensevoice-small-q4_k.gguf?download=true>
-- 标点：<https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2>
 - GTCRN：<https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx>（仓库 `.res/gtcrn_simple.onnx` 已有同文件时打包脚本会自动补齐）
 
-CI 发布会自动下载并校验这些模型；本地打包可手动执行同一脚本：
+CI 发布会自动下载并校验该模型；本地打包可手动执行同一脚本：
 
 ```bash
 python scripts/release/fetch_models.py --dest tools/models
@@ -471,7 +469,7 @@ Linux 包安装到 `/opt/subline`，不再内置引擎；在应用内安装的�
 
 #### GitHub 自动发布
 
-推送 `vX.Y.Z` tag（必须与 csproj 的 `<Version>` 一致）触发 `.github/workflows/release.yml`；也可在 Actions 里手动运行并指定版本 / 是否创建 Release。流水线先用 `scripts/release/fetch_models.py` 下载并校验三个内置模型，再同时构建国际版与中国版：Windows 2 个 zip、Linux 2 个 deb + 2 个 rpm，汇总 `SHA256SUMS.txt` 后创建或更新 GitHub Release。
+推送 `vX.Y.Z` tag（必须与 csproj 的 `<Version>` 一致）触发 `.github/workflows/release.yml`；也可在 Actions 里手动运行并指定版本 / 是否创建 Release。流水线先用 `scripts/release/fetch_models.py` 下载并校验内置模型（GTCRN），再同时构建国际版与中国版：Windows 2 个 zip、Linux 2 个 deb + 2 个 rpm，汇总 `SHA256SUMS.txt` 后创建或更新 GitHub Release。
 
 Release 说明由 `scripts/release/release_notes.py` 生成：默认展示英文的版本推荐与 [英文版本区别文档](docs/editions.en.md) 链接，更新日志（`CHANGELOG.en.md` / `CHANGELOG.md` 对应版本段落）与中文说明默认折叠。
 
@@ -498,24 +496,7 @@ git push origin v0.1.0
 
 ---
 
-## 14. 文档索引
-
-| 文档 | 内容 |
-|---|---|
-| [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md) | 功能链路缺口与优先级（P0–P2 / S–L） |
-| [`docs/features/界面体验改进清单.md`](docs/features/界面体验改进清单.md) | 交互、反馈、密度、可达性问题（U 系列） |
-| [`docs/features/多分辨率多平台修复清单.md`](docs/features/多分辨率多平台修复清单.md) | 画幅/DPI/平台能力修复任务（TASK 系列） |
-| [`docs/features/TTS 配音接入任务.md`](docs/features/TTS%20配音接入任务.md) | 配音链路的设计与实现记录 |
-| [`docs/designs/Design.md`](docs/designs/Design.md) | 整体设计说明 |
-| [`docs/crispasr-implementation-order/README.md`](docs/crispasr-implementation-order/README.md) | crispasr 多平台集成顺序、RID→变体映射、发布与签名 |
-| [`docs/最佳实践.md`](docs/最佳实践.md) | Avalonia + .NET 的架构实践 |
-| [`.ai/Avalonia12 + .NET10 + MVVM编码规范.md`](.ai/Avalonia12%20+%20.NET10%20+%20MVVM编码规范.md) | 通用编码规范（不可卸载的硬约束） |
-| [`AGENTS.md`](AGENTS.md) | 本仓库的 AI 编码约束（含项目特定取值） |
-| [`.ai/git-commit-convention.md`](.ai/git-commit-convention.md) | 提交信息约定 |
-
----
-
-## 15. 许可
+## 14. 许可
 
 本项目以 **Apache License 2.0** 发布，版权归 Subline contributors；完整许可文本见 [`LICENSE`](LICENSE)，归属声明见 [`NOTICE`](NOTICE)。
 

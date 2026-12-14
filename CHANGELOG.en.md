@@ -4,6 +4,19 @@
 
 All notable user-facing changes to Subline are documented here. Versions follow `major.minor.patch`.
 
+## [0.1.2] - 2026-12-14
+
+### Changed
+
+- Release packages now bundle only the GTCRN speech enhancement model; SenseVoice and the punctuation model are downloaded in the app on first use.
+- Upgraded Avalonia to 12.2.1 and Microsoft.Extensions.DependencyInjection to 10.0.16.
+- Updated README screenshots and trimmed the documentation index.
+
+### Fixed
+
+- Fixed the China edition's "Check for updates" always failing because `update.json` could not be parsed.
+- Fixed the International edition's update download link possibly selecting the China edition installer.
+
 ## [0.1.1] - 2026-12-14
 
 ### Added

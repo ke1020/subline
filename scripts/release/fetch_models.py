@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""下载发布包内置的三个模型并校验 sha256。
+"""下载发布包内置的 GTCRN 语音增强模型并校验 sha256。
 
-内置模型：SenseVoice Small Q4_K、ct-transformer 标点、GTCRN 语音增强。
+内置模型：GTCRN 语音增强；其它模型与所有引擎都不打包。
 目标布局与运行时 models 目录一致：
 
-  asr/sensevoice-small-q4_k/sensevoice-small-q4_k.gguf
-  sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/model.int8.onnx
-  sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/tokens.json
   enhance/gtcrn-simple/gtcrn_simple.onnx
 
 示例：
@@ -20,7 +17,6 @@ import hashlib
 import os
 import shutil
 import sys
-import tarfile
 import tempfile
 import urllib.request
 
@@ -31,45 +27,16 @@ for stream in (sys.stdout, sys.stderr):
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-PUNCT_DIR = "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8"
+GTCRN_RELATIVE = os.path.join("enhance", "gtcrn-simple", "gtcrn_simple.onnx")
 
 # 单个文件模型：目标路径、大小、sha256、候选地址（依次尝试）。
-FILES = {
-    os.path.join("asr", "sensevoice-small-q4_k", "sensevoice-small-q4_k.gguf"): {
-        "size": 135553632,
-        "sha256": "8a41cfd32e6fd8f5ca330e2425e87bfbed128b42779b40dcc5d100040ec63cc9",
-        "urls": [
-            "https://huggingface.co/cstr/sensevoice-small-GGUF/resolve/main/sensevoice-small-q4_k.gguf?download=true",
-            "https://hf-mirror.com/cstr/sensevoice-small-GGUF/resolve/main/sensevoice-small-q4_k.gguf?download=true",
-        ],
-        "local": None,
-    },
-    os.path.join("enhance", "gtcrn-simple", "gtcrn_simple.onnx"): {
-        "size": 535638,
-        "sha256": "e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534",
-        "urls": [
-            "https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx",
-        ],
-        "local": os.path.join(".res", "gtcrn_simple.onnx"),
-    },
-}
-
-# 归档模型：下载 tar.bz2 后只取需要的两个文件。
-PUNCT_ARCHIVE = {
+GTCRN_SPEC = {
+    "size": 535638,
+    "sha256": "e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534",
     "urls": [
-        "https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/"
-        f"{PUNCT_DIR}.tar.bz2",
+        "https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx",
     ],
-    "files": {
-        "model.int8.onnx": {
-            "size": 75519198,
-            "sha256": "65a3fb9f5ad7bfb96bf69e0dc4481df97f6ee60513c1d94ce981ba6effd524b1",
-        },
-        "tokens.json": {
-            "size": 4207480,
-            "sha256": "c960ab87bccea4aa15cf49a59f71973c2c330b46668048cd8da253749ec71ee3",
-        },
-    },
+    "local": os.path.join(".res", "gtcrn_simple.onnx"),
 }
 
 
@@ -140,50 +107,8 @@ def install_file(relative: str, spec: dict, dest_root: str, timeout: int) -> Non
     print(f"已安装：{relative}")
 
 
-def install_punct(dest_root: str, timeout: int) -> None:
-    target_dir = os.path.join(dest_root, PUNCT_DIR)
-    pending = {
-        name: spec
-        for name, spec in PUNCT_ARCHIVE["files"].items()
-        if not matches(os.path.join(target_dir, name), spec["size"], spec["sha256"])
-    }
-    if not pending:
-        print(f"已存在：{PUNCT_DIR}")
-        return
-
-    with tempfile.TemporaryDirectory() as staging:
-        archive = os.path.join(staging, f"{PUNCT_DIR}.tar.bz2")
-        download_first(PUNCT_ARCHIVE["urls"], archive, timeout)
-
-        extracted = os.path.join(staging, "extracted")
-        os.makedirs(extracted)
-        with tarfile.open(archive) as bundle:
-            try:
-                bundle.extractall(extracted, filter="data")
-            except TypeError:
-                bundle.extractall(extracted)
-
-        os.makedirs(target_dir, exist_ok=True)
-        for name, spec in pending.items():
-            source = find_file(extracted, name)
-            if not source:
-                fail(f"归档中找不到 {name}")
-            actual = sha256_of(source)
-            if actual != spec["sha256"]:
-                fail(f"sha256 校验失败：{name} 期望 {spec['sha256']}，实际 {actual}")
-            shutil.copy2(source, os.path.join(target_dir, name))
-            print(f"已安装：{os.path.join(PUNCT_DIR, name)}")
-
-
-def find_file(root: str, name: str) -> str | None:
-    for directory, _, files in os.walk(root):
-        if name in files:
-            return os.path.join(directory, name)
-    return None
-
-
 def main() -> int:
-    parser = argparse.ArgumentParser(description="下载并校验发布包内置模型")
+    parser = argparse.ArgumentParser(description="下载并校验发布包内置模型（GTCRN）")
     parser.add_argument("--dest", default=os.path.join(REPO_ROOT, "tools", "models"),
                         help="模型根目录，默认 tools/models")
     parser.add_argument("--timeout", type=int, default=300, help="单个文件下载超时秒数")
@@ -192,12 +117,9 @@ def main() -> int:
     dest_root = os.path.abspath(args.dest)
     print(f"内置模型目标：{dest_root}")
 
-    for relative, spec in FILES.items():
-        install_file(relative, spec, dest_root, args.timeout)
+    install_file(GTCRN_RELATIVE, GTCRN_SPEC, dest_root, args.timeout)
 
-    install_punct(dest_root, args.timeout)
-
-    print("完成：SenseVoice Small Q4 / ct-transformer / GTCRN")
+    print("完成：GTCRN")
     return 0
 
 

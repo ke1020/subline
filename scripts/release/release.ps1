@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  构建 Windows 便携发布包（自包含 + 内置 SenseVoice / 标点 / GTCRN 模型，不内置引擎）。
+  构建 Windows 便携发布包（自包含 + 内置 GTCRN 语音增强模型，不内置引擎）。
 
 .EXAMPLE
   pwsh scripts/release/release.ps1
@@ -77,39 +77,21 @@ if (-not (Test-Path (Join-Path $stage 'Subline.exe'))) {
     throw "发布产物缺少 Subline.exe"
 }
 
-# 内置模型：SenseVoice Small Q4、ct-transformer 标点、GTCRN；其它模型与引擎都不打包。
+# 内置模型：仅 GTCRN 语音增强；其它模型与引擎都不打包。
 if (-not $ModelsDir) { $ModelsDir = Join-Path $repoRoot 'tools\models' }
-$modelsTarget = Join-Path $stage 'models'
-New-Item -ItemType Directory -Force $modelsTarget | Out-Null
-if (Test-Path $ModelsDir) {
-    Copy-Item (Join-Path $ModelsDir '*') $modelsTarget -Recurse -Force
-}
-else {
-    Write-Warning "   未找到 $ModelsDir，发布包将不含内置模型"
-}
-
-# GTCRN 只有单个文件，仓库里已有一份时直接补齐，避免重复存放。
-$gtcrn = Join-Path $modelsTarget 'enhance\gtcrn-simple\gtcrn_simple.onnx'
-if (-not (Test-Path $gtcrn)) {
+$gtcrnRelative = 'enhance\gtcrn-simple\gtcrn_simple.onnx'
+$gtcrn = Join-Path $stage "models\$gtcrnRelative"
+$gtcrnSource = Join-Path $ModelsDir $gtcrnRelative
+if (-not (Test-Path $gtcrnSource)) {
     $gtcrnSource = Join-Path $repoRoot '.res\gtcrn_simple.onnx'
-    if (Test-Path $gtcrnSource) {
-        New-Item -ItemType Directory -Force (Split-Path -Parent $gtcrn) | Out-Null
-        Copy-Item $gtcrnSource $gtcrn
-    }
 }
-
-$requiredModels = @(
-    'asr\sensevoice-small-q4_k\sensevoice-small-q4_k.gguf',
-    'sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8\model.int8.onnx',
-    'sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8\tokens.json',
-    'enhance\gtcrn-simple\gtcrn_simple.onnx'
-)
-$missingModels = @($requiredModels | Where-Object { -not (Test-Path (Join-Path $modelsTarget $_)) })
-if ($missingModels.Count -gt 0) {
-    Write-Warning "   内置模型不完整，缺少：$($missingModels -join ', ')"
+if (Test-Path $gtcrnSource) {
+    New-Item -ItemType Directory -Force (Split-Path -Parent $gtcrn) | Out-Null
+    Copy-Item $gtcrnSource $gtcrn -Force
+    Write-Host "   模型已内置：GTCRN"
 }
 else {
-    Write-Host "   模型已内置：SenseVoice Small Q4 / ct-transformer / GTCRN"
+    Write-Warning "   内置模型不完整，缺少：$gtcrnRelative"
 }
 
 New-Item -ItemType Directory -Force $outDir | Out-Null

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 构建 Linux 发布包（.deb / .rpm）：内置三个模型，不内置任何引擎。
+# 构建 Linux 发布包（.deb / .rpm）：内置 GTCRN 语音增强模型，不内置任何引擎。
 #
 # 用法（仓库根目录执行）：
 #   bash scripts/release/release.sh
@@ -101,35 +101,17 @@ done
 [[ -d "${STAGE}/licenses" ]] || die "发布产物缺少 licenses/（许可合规检查失败）"
 [[ -f "${STAGE}/Subline" ]] || die "发布产物缺少 Subline 可执行文件"
 
-# 内置模型：SenseVoice Small Q4、ct-transformer 标点、GTCRN；其它模型与引擎都不打包。
+# 内置模型：仅 GTCRN 语音增强；其它模型与引擎都不打包。
 [[ -n "${MODELS_DIR}" ]] || MODELS_DIR="${REPO_ROOT}/tools/models"
-MODELS_TARGET="${STAGE}/models"
-mkdir -p "${MODELS_TARGET}"
-if [[ -d "${MODELS_DIR}" ]]; then
-    cp -a "${MODELS_DIR}/." "${MODELS_TARGET}/"
+GTCRN_REL="enhance/gtcrn-simple/gtcrn_simple.onnx"
+GTCRN_SOURCE="${MODELS_DIR}/${GTCRN_REL}"
+[[ -f "${GTCRN_SOURCE}" ]] || GTCRN_SOURCE="${REPO_ROOT}/.res/gtcrn_simple.onnx"
+if [[ -f "${GTCRN_SOURCE}" ]]; then
+    mkdir -p "${STAGE}/models/$(dirname "${GTCRN_REL}")"
+    cp -a "${GTCRN_SOURCE}" "${STAGE}/models/${GTCRN_REL}"
+    echo "   模型已内置：GTCRN"
 else
-    echo "   警告：未找到 ${MODELS_DIR}，发布包将不含内置模型" >&2
-fi
-
-# GTCRN 只有单个文件，仓库里已有一份时直接补齐，避免重复存放。
-GTCRN_TARGET="${MODELS_TARGET}/enhance/gtcrn-simple/gtcrn_simple.onnx"
-if [[ ! -f "${GTCRN_TARGET}" && -f "${REPO_ROOT}/.res/gtcrn_simple.onnx" ]]; then
-    mkdir -p "$(dirname "${GTCRN_TARGET}")"
-    cp -a "${REPO_ROOT}/.res/gtcrn_simple.onnx" "${GTCRN_TARGET}"
-fi
-
-MISSING_MODELS=()
-for name in \
-    "asr/sensevoice-small-q4_k/sensevoice-small-q4_k.gguf" \
-    "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/model.int8.onnx" \
-    "sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/tokens.json" \
-    "enhance/gtcrn-simple/gtcrn_simple.onnx"; do
-    [[ -f "${MODELS_TARGET}/${name}" ]] || MISSING_MODELS+=("${name}")
-done
-if [[ ${#MISSING_MODELS[@]} -gt 0 ]]; then
-    echo "   警告：内置模型不完整，缺少：${MISSING_MODELS[*]}" >&2
-else
-    echo "   模型已内置：SenseVoice Small Q4 / ct-transformer / GTCRN"
+    echo "   警告：内置模型不完整，缺少：${GTCRN_REL}" >&2
 fi
 
 # ---------- 安装树（deb / rpm 共用） ----------

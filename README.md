@@ -4,12 +4,14 @@
 
 An offline, local batch subtitle tool: drop in video / audio / subtitle files, configure the parameters once, and it runs **speech transcription, LLM subtitle translation, AI dubbing, subtitle burn-in, transcoding and audio/video merging** in sequence, all tasks queued serially, with results written to a separate folder per task.
 
-- **Version**: 0.1.1 (single source of truth: `<Version>` in `src/Subline.App/Subline.App.csproj`)
+- **Version**: 0.1.2 (single source of truth: `<Version>` in `src/Subline.App/Subline.App.csproj`)
 - **Tech stack**: .NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
 - **Form**: Windows desktop app (resident in the tray) + `subline` command-line tool; macOS / Linux can build and run with some capabilities degraded (see [Platform support](#11-platform-support))
 - **Editions**: **China Edition** / **International Edition** (selected at build time with `-p:SublineEdition`, see [2.4](#24-china-and-international-editions))
 
 > This README describes the current behavior of the code; where it conflicts with the implementation, the code wins. Unfinished features are tracked in [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md).
+
+![app main ui](docs/images/intl/ui.png)
 
 ---
 
@@ -28,7 +30,6 @@ An offline, local batch subtitle tool: drop in video / audio / subtitle files, c
 - [11. Platform Support](#11-platform-support)
 - [12. Development: Build, Test, Release](#12-development-build-test-release)
 - [13. Known Limitations](#13-known-limitations)
-- [14. Documentation Index](#14-documentation-index)
 
 ---
 
@@ -194,7 +195,9 @@ Subtitle file auto-detection order: `.ass` → `.srt` → `.ssa` → `.vtt` (in 
 
 Punctuation source priority: punctuation native to the model (`Native`) → offline punctuation model (`External`, 65 MB, Chinese and English) → otherwise left as-is.
 
-### 5.2 Built-in Models
+### 5.2 Models
+
+Only the GTCRN speech enhancement model is bundled with the release package; all other models are downloaded in the app on first use.
 
 | Model ID | Type | Size | Languages |
 |---|---|---|---|
@@ -411,7 +414,7 @@ Coverage: resolution / aspect ratio conversion, `SubtitleStyle` and `force_style
 #### Local Packaging
 
 ```powershell
-# Windows: portable zip (International Edition / win-x64 by default; bundles SenseVoice / punctuation / GTCRN, no engine)
+# Windows: portable zip (International Edition / win-x64 by default; bundles GTCRN, no engine)
 pwsh scripts/release/release.ps1
 
 # Specify version and edition
@@ -440,22 +443,17 @@ Artifacts: `artifacts/win/Subline-<version>-<edition>-<rid>.zip`, `artifacts/lin
 
 #### Bundled Models
 
-Release packages bundle only three models; other models and all engines are not packaged (they are downloaded in the app on first use):
+Release packages bundle only the GTCRN speech enhancement model; other models and all engines are not packaged (they are downloaded in the app on first use):
 
 | Model | Target path (relative to `tools/models`) | Size | SHA-256 |
 |---|---|---|---|
-| SenseVoice Small Q4_K | `asr/sensevoice-small-q4_k/sensevoice-small-q4_k.gguf` | 135,553,632 | `8a41cfd32e6fd8f5ca330e2425e87bfbed128b42779b40dcc5d100040ec63cc9` |
-| ct-transformer punctuation (int8) | `sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8/model.int8.onnx` | 75,519,198 | `65a3fb9f5ad7bfb96bf69e0dc4481df97f6ee60513c1d94ce981ba6effd524b1` |
-| ct-transformer punctuation (vocabulary) | `tokens.json` in the same folder | 4,207,480 | `c960ab87bccea4aa15cf49a59f71973c2c330b46668048cd8da253749ec71ee3` |
 | GTCRN speech enhancement | `enhance/gtcrn-simple/gtcrn_simple.onnx` | 535,638 | `e77603ac0c23dac3227dd2d7135b3a585cbee2679048aecfa886657d3ae1b534` |
 
-Download URLs (from the punctuation archive, only `model.int8.onnx` and `tokens.json` are needed):
+Download URL:
 
-- SenseVoice: <https://huggingface.co/cstr/sensevoice-small-GGUF/resolve/main/sensevoice-small-q4_k.gguf?download=true>
-- Punctuation: <https://github.com/k2-fsa/sherpa-onnx/releases/download/punctuation-models/sherpa-onnx-punct-ct-transformer-zh-en-vocab272727-2024-04-12-int8.tar.bz2>
 - GTCRN: <https://github.com/k2-fsa/sherpa-onnx/releases/download/speech-enhancement-models/gtcrn_simple.onnx> (when the repo already has the same file at `.res/gtcrn_simple.onnx`, the packaging script fills it in automatically)
 
-The CI release downloads and verifies these models automatically; for local packaging you can run the same script manually:
+The CI release downloads and verifies this model automatically; for local packaging you can run the same script manually:
 
 ```bash
 python scripts/release/fetch_models.py --dest tools/models
@@ -471,7 +469,7 @@ Linux packages install to `/opt/subline` and no longer bundle an engine; engines
 
 #### GitHub Automated Release
 
-Pushing a `vX.Y.Z` tag (which must match the csproj `<Version>`) triggers `.github/workflows/release.yml`; you can also run it manually from Actions and specify the version / whether to create a Release. The pipeline first downloads and verifies the three bundled models with `scripts/release/fetch_models.py`, then builds the International Edition and the China Edition at the same time: 2 zips for Windows, 2 debs + 2 rpms for Linux, then aggregates `SHA256SUMS.txt` and creates or updates the GitHub Release.
+Pushing a `vX.Y.Z` tag (which must match the csproj `<Version>`) triggers `.github/workflows/release.yml`; you can also run it manually from Actions and specify the version / whether to create a Release. The pipeline first downloads and verifies the bundled model (GTCRN) with `scripts/release/fetch_models.py`, then builds the International Edition and the China Edition at the same time: 2 zips for Windows, 2 debs + 2 rpms for Linux, then aggregates `SHA256SUMS.txt` and creates or updates the GitHub Release.
 
 The Release notes are generated by `scripts/release/release_notes.py`: by default it shows the English edition recommendation and a link to the [editions comparison document](docs/editions.en.md), while the changelog (the matching version section of `CHANGELOG.en.md`) and the Chinese notes are collapsed by default.
 
@@ -498,24 +496,7 @@ git push origin v0.1.0
 
 ---
 
-## 14. Documentation Index
-
-| Document | Content |
-|---|---|
-| [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md) | Gaps in feature chains and their priority (P0–P2 / S–L) |
-| [`docs/features/界面体验改进清单.md`](docs/features/界面体验改进清单.md) | Interaction, feedback, density and accessibility issues (U series) |
-| [`docs/features/多分辨率多平台修复清单.md`](docs/features/多分辨率多平台修复清单.md) | Frame size / DPI / platform capability fixes (TASK series) |
-| [`docs/features/TTS 配音接入任务.md`](docs/features/TTS%20配音接入任务.md) | Design and implementation record of the dubbing pipeline |
-| [`docs/designs/Design.md`](docs/designs/Design.md) | Overall design notes |
-| [`docs/crispasr-implementation-order/README.md`](docs/crispasr-implementation-order/README.md) | crispasr multi-platform integration order, RID→variant mapping, release and signing |
-| [`docs/最佳实践.md`](docs/最佳实践.md) | Avalonia + .NET architecture practices |
-| [`.ai/Avalonia12 + .NET10 + MVVM编码规范.md`](.ai/Avalonia12%20+%20.NET10%20+%20MVVM编码规范.md) | General coding standards (non-negotiable hard constraints) |
-| [`AGENTS.md`](AGENTS.md) | AI coding constraints for this repository (including project-specific values) |
-| [`.ai/git-commit-convention.md`](.ai/git-commit-convention.md) | Commit message conventions |
-
----
-
-## 15. License
+## 14. License
 
 This project is released under the **Apache License 2.0**, copyright Subline contributors; see [`LICENSE`](LICENSE) for the full license text and [`NOTICE`](NOTICE) for the attribution notices.
 

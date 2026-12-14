@@ -21,7 +21,7 @@
 | 使用文档 | `https://www.xkapp.dev/apps/subline/docs/usage` | `https://www.xkapps.cn/apps/subline/docs/usage` |
 | 检查更新 | GitHub Releases API | 官方更新清单 |
 | GitHub 下载加速 | 关闭，直连 GitHub | 开启，GitHub 地址自动拼接 `https://gh-proxy.org/` |
-| 内置模型 | SenseVoice Small Q4、ct-transformer 标点、GTCRN | 同左 |
+| 内置模型 | GTCRN | 同左 |
 | 内置引擎 | 无，首次使用时下载 | 同左 |
 | 在线安装 / 离线包导入导出 | 支持 | 支持 |
 | 赞赏入口 | Ko-fi | 支付宝 / 微信赞赏二维码 |

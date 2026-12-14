@@ -21,7 +21,7 @@ Both editions have exactly the same features. They differ only in distribution c
 | Usage docs | `https://www.xkapp.dev/apps/subline/docs/usage` | `https://www.xkapps.cn/apps/subline/docs/usage` |
 | Update check | GitHub Releases API | Official update manifest |
 | GitHub download acceleration | Off, direct connection | On, GitHub URLs are prefixed with `https://gh-proxy.org/` |
-| Bundled models | SenseVoice Small Q4, ct-transformer punctuation, GTCRN | Same |
+| Bundled models | GTCRN | Same |
 | Bundled engines | None, downloaded on first use | Same |
 | Online install / offline package import & export | Supported | Supported |
 | Donation entry | Ko-fi | Alipay / WeChat donation QR code |

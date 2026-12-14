@@ -29,8 +29,11 @@ public static class ReleaseAssetPicker
     /// <summary>
     /// 挑匹配度最高的附件：系统匹配 2 分、架构匹配再加 2 分；系统不匹配的一律排除。
     /// 同分取先出现的（通常是上传顺序里的主包）。没有可用附件时返回 <c>null</c>。
+    /// 指定 <paramref name="edition"/>（<c>cn</c> / <c>intl</c>）时，排除另一发行版专属的附件；
+    /// 文件名不含发行版标识的附件视为通用包，两个发行版都可选。
     /// </summary>
-    public static ReleaseAsset? Pick(IEnumerable<ReleaseAsset> assets, string os, string architecture)
+    public static ReleaseAsset? Pick(IEnumerable<ReleaseAsset> assets, string os, string architecture,
+        string? edition = null)
     {
         ReleaseAsset? best = null;
         var bestScore = 0;
@@ -43,7 +46,7 @@ public static class ReleaseAssetPicker
             }
 
             var tokens = Tokenize(asset.Name);
-            if (!MatchesOs(tokens, os))
+            if (!MatchesOs(tokens, os) || !MatchesEdition(tokens, edition))
             {
                 continue;
             }
@@ -57,6 +60,23 @@ public static class ReleaseAssetPicker
         }
 
         return best;
+    }
+
+    private static bool MatchesEdition(HashSet<string> tokens, string? edition)
+    {
+        if (string.IsNullOrWhiteSpace(edition))
+        {
+            return true;
+        }
+
+        var isCn = tokens.Contains("cn");
+        var isIntl = tokens.Contains("intl");
+        if (!isCn && !isIntl)
+        {
+            return true;
+        }
+
+        return edition.Equals("cn", StringComparison.OrdinalIgnoreCase) ? isCn : isIntl;
     }
 
     /// <summary>文件名按非字母数字切词：<c>subline-win-x64.zip</c> → [subline, win, x64, zip]。</summary>

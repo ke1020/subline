@@ -74,23 +74,62 @@ public sealed class GiteeUpdateChecker : IUpdateChecker
         using var json = await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
-        var root = json.RootElement;
-        var tag = root.TryGetProperty("tag_name", out var tagElement) ? tagElement.GetString() : null;
+        var (os, architecture) = ReleaseAssetPicker.CurrentPlatform();
+        var fallbackPageUrl = _edition.Links.UpdateManifest ?? _edition.Links.OfficialWebsite;
+        return ParseResponse(json.RootElement, os, architecture, _edition.IsDomestic, fallbackPageUrl);
+    }
+
+    /// <summary>
+    /// 解析两种更新源响应：Release API（<c>tag_name</c> + <c>html_url</c> + <c>assets</c>）与
+    /// 自定义更新清单（<c>version</c> + <c>downloadUrl</c>，如国内版 <c>update.json</c>）。
+    /// 缺少版本号时返回 <c>null</c>；附件按当前平台与发行版筛选。
+    /// </summary>
+    public static UpdateInfo? ParseResponse(JsonElement root, string os, string architecture,
+        bool isDomestic, string? fallbackPageUrl = null)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var tag = ReadString(root, "tag_name", "version");
         if (string.IsNullOrWhiteSpace(tag))
         {
             return null;
         }
 
-        var page = root.TryGetProperty("html_url", out var urlElement) ? urlElement.GetString() : null;
-        var pageUrl = string.IsNullOrWhiteSpace(page)
-            ? (_edition.Links.UpdateManifest ?? _edition.Links.OfficialWebsite ?? AboutLinks.ReleaseTag(tag))
-            : page;
+        var page = ReadString(root, "html_url", "downloadUrl");
+        if (string.IsNullOrWhiteSpace(page))
+        {
+            page = fallbackPageUrl;
+        }
 
-        // 同一个 release 会同时挂 Windows / macOS / Linux 包，不能直接取第一个。
-        var (os, architecture) = ReleaseAssetPicker.CurrentPlatform();
-        var asset = ReleaseAssetPicker.Pick(ReadAssets(root), os, architecture);
+        if (string.IsNullOrWhiteSpace(page))
+        {
+            page = AboutLinks.ReleaseTag(tag);
+        }
 
-        return new UpdateInfo(ReleaseVersion.Normalize(tag), pageUrl, asset?.Name, asset?.Url);
+        var asset = ReleaseAssetPicker.Pick(ReadAssets(root), os, architecture,
+            isDomestic ? EditionService.DomesticEdition : EditionService.InternationalEdition);
+
+        return new UpdateInfo(ReleaseVersion.Normalize(tag), page, asset?.Name, asset?.Url);
+    }
+
+    private static string? ReadString(JsonElement root, params string[] names)
+    {
+        foreach (var name in names)
+        {
+            if (root.TryGetProperty(name, out var element) && element.ValueKind == JsonValueKind.String)
+            {
+                var value = element.GetString();
+                if (!string.IsNullOrWhiteSpace(value))
+                {
+                    return value.Trim();
+                }
+            }
+        }
+
+        return null;
     }
 
     /// <summary>Gitee v5 的 release 附件字段为 <c>name</c> + <c>browser_download_url</c>。</summary>

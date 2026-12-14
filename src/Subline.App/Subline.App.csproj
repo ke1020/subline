@@ -11,7 +11,7 @@
     <AssemblyName>Subline</AssemblyName>
     <RootNamespace>Subline</RootNamespace>
     <!-- 首选项「关于」页展示的版本号；改版本只改这里 -->
-    <Version>0.1.1</Version>
+    <Version>0.1.2</Version>
     <!-- 发行版本：cn = 国内版（禁止在线下载模型 / 引擎），intl = 国际版（默认）。
          切换：dotnet build/publish -p:SublineEdition=cn -->
     <SublineEdition Condition="'$(SublineEdition)' == ''">intl</SublineEdition>
@@ -64,16 +64,16 @@
   </Target>
 
   <ItemGroup>
-    <PackageReference Include="Avalonia" Version="12.1.4" />
-    <PackageReference Include="Avalonia.Desktop" Version="12.1.4" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.1.4" />
-    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.1.4" />
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
     <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.3">
       <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
       <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
     </PackageReference>
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
 
   </ItemGroup>
 
