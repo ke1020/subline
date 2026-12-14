@@ -7,7 +7,7 @@
 - **形态**：Windows 桌面应用（托盘常驻）+ 命令行工具 `subline`；macOS / Linux 可构建运行，部分能力降级（见 [平台支持](#11-平台支持)）
 - **发行版本**：**中国版** / **国际版**（构建时通过 `-p:SublineEdition` 选择，见 [2.4](#24-中国版与国际版)）
 
-> [English](README.en.md) | 简体中文
+> [English](README.md) | 简体中文
 
 > 本 README 描述的是当前代码行为，与实现冲突时以代码为准；未完成的功能点集中记录在 [`docs/features/未完成功能清单.md`](docs/features/未完成功能清单.md)。
 

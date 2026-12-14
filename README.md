@@ -1,6 +1,6 @@
 # Subline · Subtitle Line
 
-> English | [Chinese](README.md)
+> English | [Chinese](README.zh-CN.md)
 
 An offline, local batch subtitle tool: drop in video / audio / subtitle files, configure the parameters once, and it runs **speech transcription, LLM subtitle translation, AI dubbing, subtitle burn-in, transcoding and audio/video merging** in sequence, all tasks queued serially, with results written to a separate folder per task.
 
