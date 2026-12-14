@@ -4,6 +4,20 @@
 
 All notable user-facing changes to Subline are documented here. Versions follow `major.minor.patch`.
 
+## [0.1.1] - 2026-12-14
+
+### Added
+
+- Added Cohere Transcribe 2 and Cohere Transcribe 2 Nano speech recognition models (14 languages); the previous-generation Cohere Transcribe is kept only for existing installs.
+- Local model cards show concrete supported languages, truncated after four with a tooltip for the full list.
+- Engine cards prompt for an upgrade when the installed version is older than the manifest: the International edition can update in one click, while the China edition links to the Netdisk download page.
+- Importing offline engine packages now accepts official release archives (zip / tar.gz / tgz).
+
+### Changed
+
+- Updated the crispasr, audio.cpp and llama.cpp engine manifests to newer versions with size metadata.
+- Removed the bulk "Remove selected" toolbar button in the file explorer; each file row now has its own delete button (the Delete shortcut is unchanged).
+
 ## [0.1.0] - 2026-12-10
 
 First public release.

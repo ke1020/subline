@@ -30,12 +30,13 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
     private readonly IEnginePackageService _packages;
     private readonly IUiDispatcher _dispatcher;
     private readonly Action<string, ToastLevel> _notify;
+    private readonly IEditionService _edition;
 
     /// <summary>依赖这个引擎的模型名，卡片上直接列出来。</summary>
     private readonly IReadOnlyList<string> _usedBy;
 
 
-    /// <summary>国际版为 true；国内版只允许从离线包导入，不发起在线安装。</summary>
+    /// <summary>发行配置的在线安装开关；关闭时只允许从离线包导入，不发起在线安装。</summary>
     private readonly bool _allowDownload;
 
     private EngineAsset? _candidate;
@@ -48,7 +49,7 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
     public EngineInstallCardViewModel(EngineSpec spec, EngineCatalog engines, Localizer localizer,
         IShellService shell, IDialogService dialogs, IEnginePackageService packages,
         IUiDispatcher dispatcher, Action<string, ToastLevel> notify,
-        IReadOnlyList<string> usedBy, bool allowDownload = true)
+        IReadOnlyList<string> usedBy, IEditionService edition)
     {
         _spec = spec;
         _engines = engines;
@@ -58,8 +59,9 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
         _packages = packages;
         _dispatcher = dispatcher;
         _notify = notify;
+        _edition = edition;
         _usedBy = usedBy;
-        _allowDownload = allowDownload;
+        _allowDownload = edition.AllowsDownloads;
     }
 
     /// <summary>默认按成功提示；失败由调用方显式给级别。</summary>
@@ -131,6 +133,103 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
 
     /// <summary>没有下载源（清单缺失或本平台无构建）时改为「打开目录 + 重新检测」。</summary>
     public bool ShowManual => !IsBusy && IsMissing && !CanDownload;
+
+    /// <summary>已装版本落后于清单（常见于从旧版离线包装的引擎）时给出的升级提示。</summary>
+    public bool HasUpdate => !IsBusy && IsInstalled && _runtime is { } runtime
+        && EngineVersion.IsNewer(runtime.Version, _engines.Manifest(_spec).Version);
+
+    /// <summary>国际版：卡片上直接「立即更新」自动下载替换。</summary>
+    public bool CanAutoUpdate => HasUpdate && !_edition.IsDomestic && _allowDownload
+        && ResolveUpdateAsset() is not null;
+
+    /// <summary>中国版：不发在线更新，提示里的下载地址指向发行配置的网盘下载页。</summary>
+    public bool IsNetdiskUpdate => HasUpdate && _edition.IsDomestic;
+
+    public string UpdateText
+    {
+        get
+        {
+            if (!HasUpdate || _runtime is not { } runtime)
+            {
+                return string.Empty;
+            }
+
+            var key = _edition.IsDomestic
+                ? "Models.Engine.UpdateAvailableNetdisk"
+                : "Models.Engine.UpdateAvailable";
+            return _localizer.Format(key, _engines.Manifest(_spec).Version, runtime.Version);
+        }
+    }
+
+    /// <summary>
+    /// 升级下载地址。国际版：清单里已装变体的新构建直链（原先用 cpu 就还下 cpu），
+    /// 没有同变体时按该引擎的变体偏好挑一个；中国版：发行配置里的网盘下载页，未配置时退回清单直链。
+    /// </summary>
+    public string UpdateUrl
+    {
+        get
+        {
+            if (!HasUpdate)
+            {
+                return string.Empty;
+            }
+
+            var manifest = _engines.Manifest(_spec);
+            var manifestUrl = ResolveUpdateAsset() is { } asset
+                ? manifest.ResolveUrl(asset) ?? string.Empty
+                : string.Empty;
+            return SelectUpdateUrl(_edition.IsDomestic, _edition.Links.ModelPackages, manifestUrl);
+        }
+    }
+
+    /// <summary>升级下载地址的选择：中国版用发行配置的网盘下载页，国际版用清单里新构建的直链。</summary>
+    public static string SelectUpdateUrl(bool isDomestic, string? netdiskPage, string manifestUrl)
+        => isDomestic && !string.IsNullOrWhiteSpace(netdiskPage) ? netdiskPage.Trim() : manifestUrl;
+
+    public bool HasUpdateUrl => UpdateUrl.Length > 0;
+
+    public string UpdateLinkText => HasUpdateUrl
+        ? _localizer.Format("Models.Engine.UpdateLink", UpdateUrl)
+        : string.Empty;
+
+    public string UpdateActionText => _localizer.Get("Models.Engine.UpdateAction");
+
+    public string OpenUpdateLinkText => _localizer.Get(_edition.IsDomestic
+        ? "Models.Engine.UpdateNetdiskAction"
+        : "Models.Engine.OpenUpdateLink");
+
+    private EngineAsset? ResolveUpdateAsset()
+    {
+        if (_runtime is not { } runtime)
+        {
+            return null;
+        }
+
+        var assets = _engines.Manifest(_spec).ForCurrentPlatform();
+        if (assets.Count == 0)
+        {
+            return null;
+        }
+
+        return assets.FirstOrDefault(candidate =>
+                   string.Equals(candidate.Variant, runtime.Variant, StringComparison.OrdinalIgnoreCase))
+               ?? assets.OrderBy(candidate => _spec.VariantRank(candidate.Variant)).First();
+    }
+
+    [RelayCommand]
+    private void OpenUpdateLink()
+    {
+        var url = UpdateUrl;
+        if (url.Length == 0)
+        {
+            return;
+        }
+
+        if (!_shell.OpenUrl(url))
+        {
+            Notify(_localizer.Format("Toast.OpenLinkFailed", url), ToastLevel.Error);
+        }
+    }
 
     public string InstallDirectory => _engines
         .Locator(_spec)
@@ -331,18 +430,29 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
         OnPropertyChanged(nameof(UsedByText));
         OnPropertyChanged(nameof(StatusText));
         OnPropertyChanged(nameof(VariantWarningText));
+        OnPropertyChanged(nameof(UpdateText));
+        OnPropertyChanged(nameof(UpdateLinkText));
+        OnPropertyChanged(nameof(OpenUpdateLinkText));
+        OnPropertyChanged(nameof(UpdateActionText));
         UpdateInfoText();
     }
 
     [RelayCommand]
     private async Task InstallAsync(CancellationToken cancellationToken)
     {
-        if (IsBusy || _candidate is null)
+        if (IsBusy)
         {
             return;
         }
 
-        // 国内版禁止在线安装；缺失时引导到顶部「导入模型与引擎」。
+        // 未安装：装下拉选中的构建；已装旧版（仅国际版）：下同变体的新构建直接覆盖升级。
+        var asset = _candidate ?? (_edition.IsDomestic ? null : ResolveUpdateAsset());
+        if (asset is null)
+        {
+            return;
+        }
+
+        // 发行配置关闭了在线安装；缺失时引导到顶部「导入模型与引擎」。
         if (!_allowDownload)
         {
             Notify(_localizer.Get("Models.Download.Disabled"), ToastLevel.Warn);
@@ -374,7 +484,7 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
         try
         {
             var runtime = await _engines.Installer(_spec)
-                .InstallAsync(_candidate, progress, linked.Token)
+                .InstallAsync(asset, progress, linked.Token)
                 .ConfigureAwait(true);
             Notify(_localizer.Format("Toast.TtsEngineInstalled", $"{runtime.DisplayName} · {runtime.Variant}"));
         }
@@ -527,6 +637,8 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
                 EnginePackageErrorCode.ExecutableMissing => "Models.Engine.Package.ErrorExecutable",
                 EnginePackageErrorCode.IntegrityMismatch => "Models.Engine.Package.ErrorIntegrity",
                 EnginePackageErrorCode.UnsafePath => "Models.Engine.Package.ErrorPath",
+                EnginePackageErrorCode.UnsupportedArchive => "Models.Engine.Package.ErrorUnsupportedArchive",
+                EnginePackageErrorCode.UnrecognizedArchive => "Models.Engine.Package.ErrorUnrecognizedArchive",
                 EnginePackageErrorCode.IoFailure => "Models.Engine.Package.ErrorIo",
                 _ => "Models.Engine.Package.ErrorManifest"
             };
@@ -574,5 +686,15 @@ public sealed partial class EngineInstallCardViewModel : ObservableObject
         OnPropertyChanged(nameof(VariantWarningText));
         OnPropertyChanged(nameof(IsInstalled));
         OnPropertyChanged(nameof(StatusBrush));
+
+        OnPropertyChanged(nameof(HasUpdate));
+        OnPropertyChanged(nameof(CanAutoUpdate));
+        OnPropertyChanged(nameof(IsNetdiskUpdate));
+        OnPropertyChanged(nameof(UpdateText));
+        OnPropertyChanged(nameof(UpdateUrl));
+        OnPropertyChanged(nameof(HasUpdateUrl));
+        OnPropertyChanged(nameof(UpdateLinkText));
+        OnPropertyChanged(nameof(OpenUpdateLinkText));
+        OnPropertyChanged(nameof(UpdateActionText));
     }
 }

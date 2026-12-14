@@ -114,7 +114,7 @@
       "kind": "asr",
       "subdirectory": "asr",
       "priority": "P1",
-      "languages": ["multilingual"],
+      "languages": ["bg", "cs", "da", "de", "el", "en", "es", "et", "fi", "fr", "hr", "hu", "it", "lt", "lv", "mt", "nl", "pl", "pt", "ro", "ru", "sk", "sl", "sv", "uk"],
       "isStreaming": false,
       "quantization": "q4_k",
       "sizeBytes": 417894912,
@@ -153,21 +153,66 @@
       ]
     },
     {
+      "id": "cohere-transcribe-2-q4_k",
+      "name": "Cohere Transcribe 2 Q4_K",
+      "kind": "asr",
+      "subdirectory": "asr",
+      "priority": "P1",
+      "languages": ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 1251917792,
+      "fileName": "cohere-transcribe-2-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "Cohere Transcribe 2（2.15B）：14 语种覆盖，自带标点、语种检测与 10 ms 词级时间戳；比旧版更准，约 1.2 GB。",
+        "en": "Cohere Transcribe 2 (2.15B): 14 languages with native punctuation, language detection and 10 ms word timestamps; more accurate than the previous generation at about 1.2 GB.",
+        "ja": "Cohere Transcribe 2（2.15B）。14 言語対応で句読点・言語検出・10 ms の単語タイムスタンプを内蔵。旧世代より高精度で約 1.2 GB。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/cohere-transcribe-2.0-GGUF/resolve/main/cohere-transcribe-2-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/cohere-transcribe-2.0-GGUF/resolve/main/cohere-transcribe-2-q4_k.gguf?download=true"
+      ]
+    },
+    {
+      "id": "cohere-transcribe-2-nano-q4_k",
+      "name": "Cohere Transcribe 2 Nano Q4_K",
+      "kind": "asr",
+      "subdirectory": "asr",
+      "priority": "P1",
+      "languages": ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
+      "isStreaming": false,
+      "quantization": "q4_k",
+      "sizeBytes": 283641920,
+      "fileName": "cohere-transcribe-2-nano-q4_k.gguf",
+      "archive": "gguf",
+      "description": {
+        "zh-Hans": "Cohere Transcribe 2 Nano（0.45B）：同一套 14 语种、自带标点与 10 ms 时间戳，体积约 270 MB，适合低配机器与快速出稿。",
+        "en": "Cohere Transcribe 2 Nano (0.45B): the same 14 languages with native punctuation and 10 ms timestamps in about 270 MB; good for low-end machines and quick drafts.",
+        "ja": "Cohere Transcribe 2 Nano（0.45B）。14 言語・句読点・10 ms タイムスタンプはそのままに約 270 MB。低スペック環境や下書き向けです。"
+      },
+      "downloadUrls": [
+        "https://huggingface.co/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/main/cohere-transcribe-2-nano-q4_k.gguf?download=true",
+        "https://hf-mirror.com/cstr/cohere-transcribe-2.0-nano-GGUF/resolve/main/cohere-transcribe-2-nano-q4_k.gguf?download=true"
+      ]
+    },
+    {
       "id": "cohere-transcribe-q4_k",
       "name": "Cohere Transcribe Q4_K",
       "kind": "asr",
       "subdirectory": "asr",
       "priority": "P1",
-      "languages": ["multilingual"],
+      "languages": ["ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"],
       "isStreaming": false,
       "quantization": "q4_k",
       "sizeBytes": 1289178240,
       "fileName": "cohere-transcribe-q4_k.gguf",
       "archive": "gguf",
+      "hidden": true,
       "description": {
-        "zh-Hans": "Cohere Transcribe：14 语种覆盖，噪声音频鲁棒性好，自带标点与语种检测；体积偏大。",
-        "en": "Cohere Transcribe: 14 languages with strong robustness on noisy audio, native punctuation and language detection; a larger download.",
-        "ja": "Cohere Transcribe。14 言語対応で騒がしい音声にも強く、句読点と言語検出も内蔵。サイズは大きめです。"
+        "zh-Hans": "旧版 Cohere Transcribe（03-2026）：14 语种、自带标点与语种检测；已由 Cohere Transcribe 2 取代，仅对已安装的副本保留支持。",
+        "en": "Previous-generation Cohere Transcribe (03-2026): 14 languages with native punctuation and language detection; superseded by Cohere Transcribe 2 and kept only for existing installs.",
+        "ja": "旧世代の Cohere Transcribe（03-2026）。14 言語対応で句読点と言語検出を内蔵。Cohere Transcribe 2 に置き換えられ、既存インストール向けにのみ残しています。"
       },
       "downloadUrls": [
         "https://huggingface.co/cstr/cohere-transcribe-03-2026-GGUF/resolve/main/cohere-transcribe-q4_k.gguf?download=true",

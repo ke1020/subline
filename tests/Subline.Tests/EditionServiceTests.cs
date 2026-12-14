@@ -1,5 +1,6 @@
 using Subline.Localization;
 using Subline.Services;
+using Subline.ViewModels;
 using Xunit;
 
 namespace Subline.Tests;
@@ -227,6 +228,45 @@ public sealed class EditionServiceTests : IDisposable
         Assert.Equal("https://example.com/", service.Links.OfficialWebsite);
         Assert.True(service.AllowsDownloads);
         Assert.False(service.GitHubMirrorEnabled);
+    }
+
+    /// <summary>引擎升级提示的链接：中国版走发行配置的网盘下载页，国际版走清单里的新构建直链。</summary>
+    [Fact]
+    public void Domestic_engine_update_uses_netdisk_page()
+    {
+        Write(EditionService.DomesticFileName,
+            """{"links":{"modelPackages":" https://www.xkapps.cn/apps/subline/download "}}""");
+
+        var service = new EditionService(_root);
+
+        Assert.Equal("https://www.xkapps.cn/apps/subline/download",
+            EngineInstallCardViewModel.SelectUpdateUrl(service.IsDomestic, service.Links.ModelPackages,
+                "https://github.com/x/y.zip"));
+    }
+
+    [Fact]
+    public void International_engine_update_uses_manifest_url()
+    {
+        Write(EditionService.InternationalFileName,
+            """{"links":{"modelPackages":"https://www.xkapp.dev/apps/subline/download"}}""");
+
+        var service = new EditionService(_root);
+
+        Assert.Equal("https://github.com/x/y.zip",
+            EngineInstallCardViewModel.SelectUpdateUrl(service.IsDomestic, service.Links.ModelPackages,
+                "https://github.com/x/y.zip"));
+    }
+
+    [Fact]
+    public void Domestic_engine_update_falls_back_to_manifest_url_without_page()
+    {
+        Write(EditionService.DomesticFileName, """{}""");
+
+        var service = new EditionService(_root);
+
+        Assert.Equal("https://github.com/x/y.zip",
+            EngineInstallCardViewModel.SelectUpdateUrl(service.IsDomestic, service.Links.ModelPackages,
+                "https://github.com/x/y.zip"));
     }
 
     private void Write(string name, string content)

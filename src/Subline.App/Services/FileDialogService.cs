@@ -223,7 +223,7 @@ public sealed class FileDialogService : IDialogService
 
 
     public async Task<string?> PickPackageAsync(string title, CancellationToken cancellationToken = default)
-        => await PickZipAsync(title, "Picker.Package", cancellationToken).ConfigureAwait(true);
+        => await PickPackageFileAsync(title, "Picker.Package", cancellationToken).ConfigureAwait(true);
 
     public async Task<string?> SaveModelPackageAsync(string title, string suggestedFileName,
         CancellationToken cancellationToken = default)
@@ -236,7 +236,7 @@ public sealed class FileDialogService : IDialogService
         => await SaveZipAsync(title, suggestedFileName, "Picker.EnginePackage", cancellationToken)
             .ConfigureAwait(true);
 
-    private async Task<string?> PickZipAsync(string title, string labelKey,
+    private async Task<string?> PickPackageFileAsync(string title, string labelKey,
         CancellationToken cancellationToken)
     {
         var topLevel = ResolveTopLevel();
@@ -249,7 +249,7 @@ public sealed class FileDialogService : IDialogService
         {
             Title = title,
             AllowMultiple = false,
-            FileTypeFilter = new[] { ZipFileType(labelKey) }
+            FileTypeFilter = new[] { PackageFileType(labelKey) }
         };
 
         var files = await storage.OpenFilePickerAsync(options).ConfigureAwait(true);
@@ -294,6 +294,20 @@ public sealed class FileDialogService : IDialogService
         Patterns = new List<string> { "*.zip" },
         MimeTypes = new List<string> { "application/zip" },
         AppleUniformTypeIdentifiers = new List<string> { "public.zip-archive" }
+    };
+
+    /// <summary>离线包既可以是应用导出的 zip，也可以是官方发布包（zip / tar.gz）。</summary>
+    private FilePickerFileType PackageFileType(string labelKey) => new(_localizer[labelKey])
+    {
+        Patterns = new List<string> { "*.zip", "*.tar.gz", "*.tgz" },
+        MimeTypes = new List<string>
+        {
+            "application/zip", "application/gzip", "application/x-gzip", "application/x-tar"
+        },
+        AppleUniformTypeIdentifiers = new List<string>
+        {
+            "public.zip-archive", "org.gnu.gnu-zip-tar-archive", "public.tar-archive"
+        }
     };
 
     public async Task<string?> PickFolderAsync(string title, CancellationToken cancellationToken = default)

@@ -28,6 +28,8 @@ public enum PackageImportError
     ExecutableMissing,
     IntegrityMismatch,
     UnsafePath,
+    UnsupportedArchive,
+    UnrecognizedArchive,
     IoFailure
 }
 
@@ -92,7 +94,8 @@ public sealed class PackageImportService : IPackageImportService
 
     public bool IsPackageFile(string path)
         => !string.IsNullOrWhiteSpace(path)
-           && string.Equals(Path.GetExtension(path), PackageExtension, StringComparison.OrdinalIgnoreCase);
+           && (string.Equals(Path.GetExtension(path), PackageExtension, StringComparison.OrdinalIgnoreCase)
+               || EngineArchive.IsTarGz(path));
 
     public PackageKind Detect(string packagePath)
     {
@@ -101,13 +104,19 @@ public sealed class PackageImportService : IPackageImportService
             return PackageKind.Unknown;
         }
 
+        // 官方发布包（zip / tar.gz）没有清单：按归档内是否带引擎可执行文件识别。
+        if (EngineArchive.IsTarGz(packagePath))
+        {
+            return _engines.LooksLikeEngineBuild(packagePath) ? PackageKind.Engine : PackageKind.Unknown;
+        }
+
         try
         {
             using var archive = ZipFile.OpenRead(packagePath);
             var entry = archive.GetEntry(ModelPackageService.ManifestName);
             if (entry is null)
             {
-                return PackageKind.Unknown;
+                return _engines.LooksLikeEngineBuild(packagePath) ? PackageKind.Engine : PackageKind.Unknown;
             }
 
             using var stream = entry.Open();
@@ -162,8 +171,35 @@ public sealed class PackageImportService : IPackageImportService
             }
 
             default:
-                // 能打开但不是两种已知格式（或清单损坏）：按「不是有效的离线包」提示。
-                return PackageImportResult.Fail(PackageKind.Unknown, PackageImportError.InvalidManifest);
+                // 不支持的扩展名 → 提示可用格式；支持的归档里认不出引擎 → 提示不是可导入的发布包。
+                if (!EngineArchive.IsSupported(packagePath))
+                {
+                    return PackageImportResult.Fail(PackageKind.Unknown, PackageImportError.UnsupportedArchive,
+                        Path.GetExtension(packagePath));
+                }
+
+                if (!EngineArchive.IsTarGz(packagePath) && HasManifest(packagePath))
+                {
+                    // 有清单但不是模型 / 引擎格式（或清单损坏）：按「不是有效的离线包」提示。
+                    return PackageImportResult.Fail(PackageKind.Unknown, PackageImportError.InvalidManifest);
+                }
+
+                return PackageImportResult.Fail(PackageKind.Unknown, PackageImportError.UnrecognizedArchive,
+                    Path.GetFileName(packagePath));
+        }
+    }
+
+    /// <summary>zip 里是否带清单（用来区分「格式未知的离线包」与「完全不认识的归档」）。</summary>
+    private static bool HasManifest(string packagePath)
+    {
+        try
+        {
+            using var archive = ZipFile.OpenRead(packagePath);
+            return archive.GetEntry(ModelPackageService.ManifestName) is not null;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return false;
         }
     }
 
@@ -226,6 +262,8 @@ public sealed class PackageImportService : IPackageImportService
         EnginePackageErrorCode.ExecutableMissing => PackageImportError.ExecutableMissing,
         EnginePackageErrorCode.IntegrityMismatch => PackageImportError.IntegrityMismatch,
         EnginePackageErrorCode.UnsafePath => PackageImportError.UnsafePath,
+        EnginePackageErrorCode.UnsupportedArchive => PackageImportError.UnsupportedArchive,
+        EnginePackageErrorCode.UnrecognizedArchive => PackageImportError.UnrecognizedArchive,
         EnginePackageErrorCode.IoFailure => PackageImportError.IoFailure,
         _ => PackageImportError.None
     };

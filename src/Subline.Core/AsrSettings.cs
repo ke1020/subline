@@ -129,6 +129,12 @@ public static class AsrModelCatalog
 
     public const string CohereTranscribe = "cohere-transcribe-q4_k";
 
+    /// <summary>Cohere Transcribe 2（2.15B）：14 语种、自带标点与 10 ms 词级时间戳。</summary>
+    public const string CohereTranscribe2 = "cohere-transcribe-2-q4_k";
+
+    /// <summary>Cohere Transcribe 2 Nano（0.45B）：同一套语种与时间戳，体积约为 2.0 的 1/4。</summary>
+    public const string CohereTranscribe2Nano = "cohere-transcribe-2-nano-q4_k";
+
     /// <summary>强制对齐器：辅助模型，不能单独做识别，故不进可选列表。</summary>
     public const string Qwen3ForcedAligner = "qwen3-forced-aligner-0.6b-q4_k";
 
@@ -147,6 +153,8 @@ public static class AsrModelCatalog
             [Qwen3Asr06B] = (null, true),
             [Qwen3Asr17B] = (null, true),
             [CohereTranscribe] = (null, true),
+            [CohereTranscribe2] = (null, true),
+            [CohereTranscribe2Nano] = (null, true),
             [ParakeetTdt06BV2Crisp] = ("en", false),
             [ParakeetTdt06BV3Crisp] = (null, false),
             [SenseVoiceSmallCrisp] = (null, false)
@@ -157,6 +165,9 @@ public static class AsrModelCatalog
     {
         Qwen3Asr06B,
         SenseVoiceSmallCrisp,
+        CohereTranscribe2,
+        CohereTranscribe2Nano,
+        // 旧版：已从下载列表隐藏，装过的仍可选、可用，避免用户被动换模型。
         CohereTranscribe,
         ParakeetTdt06BV3Crisp,
         Qwen3Asr17B,

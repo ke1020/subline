@@ -843,7 +843,8 @@ public partial class MainWindow : Window
     }
 
     private static bool IsPackageFile(string path)
-        => path.EndsWith(PackageImportService.PackageExtension, StringComparison.OrdinalIgnoreCase);
+        => path.EndsWith(PackageImportService.PackageExtension, StringComparison.OrdinalIgnoreCase)
+           || EngineArchive.IsTarGz(path);
 
     private void ToggleMaximize()
     {

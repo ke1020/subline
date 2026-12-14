@@ -18,6 +18,12 @@ public static class ModelCatalog
 
     public static IReadOnlyList<ModelDescriptor> All => LazyAll.Value;
 
+    private static readonly Lazy<IReadOnlyList<ModelDescriptor>> LazyVisible =
+        new(() => All.Where(model => !model.Hidden).ToArray());
+
+    /// <summary>可展示 / 可下载的条目：带 <c>hidden</c> 的旧版模型不在此列，但仍留在 <see cref="All"/> 里。</summary>
+    public static IReadOnlyList<ModelDescriptor> Visible => LazyVisible.Value;
+
     public static string UserCatalogPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Subline", "models.json");
 
@@ -129,7 +135,8 @@ public static class ModelCatalog
                 extraFiles,
                 string.IsNullOrWhiteSpace(entry.Subdirectory) ? null : entry.Subdirectory.Trim(),
                 string.IsNullOrWhiteSpace(entry.Backend) ? null : entry.Backend.Trim(),
-                NormalizeEngine(entry.Engine, entry.Id)));
+                NormalizeEngine(entry.Engine, entry.Id),
+                entry.Hidden));
         }
 
         return models;
@@ -184,6 +191,9 @@ public static class ModelCatalog
 
         /// <summary>运行该模型需要的引擎 id；省略时按 crispasr。</summary>
         public string? Engine { get; set; }
+
+        /// <summary>旧版模型标记：不在下载列表里展示，已安装的副本仍可使用，便于平滑换代。</summary>
+        public bool Hidden { get; set; }
 
         public List<string> RequiredFiles { get; set; } = new();
 

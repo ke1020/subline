@@ -57,13 +57,58 @@ public sealed class PackageImportServiceTests : IDisposable
     }
 
     [Fact]
-    public void IsPackageFile_only_accepts_zip()
+    public void IsPackageFile_accepts_zip_and_tarball()
     {
         var service = CreateService();
         Assert.True(service.IsPackageFile(Path.Combine(_root, "a.zip")));
         Assert.True(service.IsPackageFile(Path.Combine(_root, "a.ZIP")));
+        Assert.True(service.IsPackageFile(Path.Combine(_root, "a.tar.gz")));
+        Assert.True(service.IsPackageFile(Path.Combine(_root, "a.tgz")));
         Assert.False(service.IsPackageFile(Path.Combine(_root, "a.mp4")));
         Assert.False(service.IsPackageFile(string.Empty));
+    }
+
+    [Fact]
+    public void Detect_recognizes_official_engine_archive_without_manifest()
+    {
+        var spec = EngineSpecs.CrispAsr;
+        var path = Path.Combine(_root, "crispasr-win-x64-cpu.zip");
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            archive.CreateEntry($"crispasr-0.8.59/{spec.ExecutableName}");
+        }
+
+        var engines = new EnginePackageService(_ => _root, EngineSpecs.All, "test-rid");
+        var service = new PackageImportService(new StubModelPackageService(), engines);
+
+        Assert.Equal(PackageKind.Engine, service.Detect(path));
+    }
+
+    [Fact]
+    public async Task Import_unsupported_extension_reports_unsupported_archive()
+    {
+        var path = Path.Combine(_root, "engine.7z");
+        await File.WriteAllTextAsync(path, "not an archive");
+
+        var result = await CreateService().ImportAsync(path);
+
+        Assert.False(result.Success);
+        Assert.Equal(PackageImportError.UnsupportedArchive, result.Error);
+    }
+
+    [Fact]
+    public async Task Import_unrecognized_zip_reports_unrecognized_archive()
+    {
+        var path = Path.Combine(_root, "plain.zip");
+        using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+        {
+            archive.CreateEntry("readme.txt");
+        }
+
+        var result = await CreateService().ImportAsync(path);
+
+        Assert.False(result.Success);
+        Assert.Equal(PackageImportError.UnrecognizedArchive, result.Error);
     }
 
     [Fact]
@@ -112,6 +157,8 @@ public sealed class PackageImportServiceTests : IDisposable
 
     private sealed class StubEnginePackageService : IEnginePackageService
     {
+        public bool LooksLikeEngineBuild(string archivePath) => false;
+
         public Task<EnginePackageResult> ExportAsync(EngineRuntime runtime, string destinationPath,
             IProgress<EnginePackageProgress>? progress = null, CancellationToken cancellationToken = default)
             => Task.FromResult(EnginePackageResult.Fail(EnginePackageErrorCode.IoFailure));

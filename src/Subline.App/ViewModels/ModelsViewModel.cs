@@ -45,10 +45,13 @@ public sealed partial class ModelsViewModel : ObservableObject
         _edition = edition;
         _notify = notify;
 
+        // 旧版模型（hidden）不再给新用户看下载入口；已经装好的仍要列出来，否则界面上没法卸载。
         LocalModels = new ObservableCollection<LocalModelViewModel>(
-            ModelCatalog.All.Select(model =>
-                new LocalModelViewModel(model, installer, localizer, dispatcher, notify,
-                    RefreshStates, ExportModelAsync, edition.AllowsDownloads)));
+            ModelCatalog.All
+                .Where(model => !model.Hidden || installer.IsInstalled(model))
+                .Select(model =>
+                    new LocalModelViewModel(model, installer, localizer, dispatcher, notify,
+                        RefreshStates, ExportModelAsync, edition.AllowsDownloads)));
         SortLocalModels();
         BuildLocalCategories();
         RefreshLocalGroups();
@@ -77,13 +80,13 @@ public sealed partial class ModelsViewModel : ObservableObject
         foreach (var spec in EngineSpecs.All)
         {
             // 卡片上要写清这个引擎是给哪些模型用的，否则用户不知道缺的是哪一环。
-            var usedBy = ModelCatalog.All
+            var usedBy = ModelCatalog.Visible
                 .Where(model => model.EngineId == spec.Id)
                 .Select(model => model.Name)
                 .ToList();
 
             var card = new EngineInstallCardViewModel(spec, _engines, _localizer, _shell, _dialogs,
-                _enginePackages, _dispatcher, _notify, usedBy, _edition.AllowsDownloads);
+                _enginePackages, _dispatcher, _notify, usedBy, _edition);
             card.PropertyChanged += (_, args) =>
             {
                 if (args.PropertyName == nameof(EngineInstallCardViewModel.IsMissing))
@@ -313,6 +316,8 @@ public sealed partial class ModelsViewModel : ObservableObject
                 PackageImportError.UnknownEngine => "Models.Engine.Package.ErrorUnknownEngine",
                 PackageImportError.PlatformMismatch => "Models.Engine.Package.ErrorPlatform",
                 PackageImportError.ExecutableMissing => "Models.Engine.Package.ErrorExecutable",
+                PackageImportError.UnsupportedArchive => "Models.Engine.Package.ErrorUnsupportedArchive",
+                PackageImportError.UnrecognizedArchive => "Models.Engine.Package.ErrorUnrecognizedArchive",
                 PackageImportError.IntegrityMismatch => "Models.Package.ErrorIntegrity",
                 PackageImportError.UnsafePath => "Models.Package.ErrorPath",
                 PackageImportError.IoFailure => "Models.Package.ErrorIo",
@@ -424,6 +429,7 @@ public sealed partial class ModelsViewModel : ObservableObject
 
     public void RefreshStates()
     {
+        AddHiddenInstalledModels();
         foreach (var model in LocalModels)
         {
             model.RefreshState();
@@ -431,6 +437,30 @@ public sealed partial class ModelsViewModel : ObservableObject
 
         SortLocalModels();
         RefreshLocalGroups();
+    }
+
+    /// <summary>
+    /// 旧版模型启动时未安装就不在列表里；本会话内通过离线包装上后要补一行，
+    /// 否则「导入成功却看不到条目」，也就没法卸载。
+    /// </summary>
+    private void AddHiddenInstalledModels()
+    {
+        foreach (var descriptor in ModelCatalog.All)
+        {
+            if (!descriptor.Hidden || !_installer.IsInstalled(descriptor))
+            {
+                continue;
+            }
+
+            if (LocalModels.Any(model => string.Equals(model.Descriptor.Id, descriptor.Id,
+                    StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            LocalModels.Add(new LocalModelViewModel(descriptor, _installer, _localizer, _dispatcher, _notify,
+                RefreshStates, ExportModelAsync, _edition.AllowsDownloads));
+        }
     }
 
     private void SortLocalModels()
@@ -785,8 +815,26 @@ public sealed partial class LocalModelViewModel : ObservableObject
 
     public string Priority => _descriptor.Priority;
 
-    public string LanguagesText => string.Join(" · ",
-        _descriptor.Languages.Select(code => _localizer.Get($"Lang.{code}")));
+    private const int InlineLanguageLimit = 4;
+
+    private string[] LanguageNames => _descriptor.Languages
+        .Select(code => _localizer.Get($"Lang.{code}"))
+        .Where(name => !string.IsNullOrWhiteSpace(name))
+        .ToArray();
+
+    /// <summary>语言多到十几种时卡片只列前几项，避免把整行撑成多行；完整列表在悬停提示里。</summary>
+    public string LanguagesText
+    {
+        get
+        {
+            var names = LanguageNames;
+            return names.Length <= InlineLanguageLimit
+                ? string.Join(" · ", names)
+                : string.Join(" · ", names.Take(InlineLanguageLimit)) + " …";
+        }
+    }
+
+    public string LanguagesToolTip => string.Join(" · ", LanguageNames);
 
     public string Description => _descriptor.GetDescription(_localizer.Current.ToCultureName());
 
@@ -1008,6 +1056,7 @@ public sealed partial class LocalModelViewModel : ObservableObject
         OnPropertyChanged(nameof(ActionText));
         OnPropertyChanged(nameof(ProgressText));
         OnPropertyChanged(nameof(LanguagesText));
+        OnPropertyChanged(nameof(LanguagesToolTip));
         OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(ExportText));
         OnPropertyChanged(nameof(ExportHint));

@@ -2,7 +2,7 @@
 
 本地离线的批量字幕工具：把视频 / 音频 / 字幕拖进来，一次配置好参数，依次完成**语音转写、LLM 字幕翻译、AI 配音、字幕烧录、转码与音视频合并**，全程串行排队，结果按任务落到独立目录。
 
-- **版本**：0.1.0（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
+- **版本**：0.1.1（唯一来源 `src/Subline.App/Subline.App.csproj` 的 `<Version>`）
 - **技术栈**：.NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
 - **形态**：Windows 桌面应用（托盘常驻）+ 命令行工具 `subline`；macOS / Linux 可构建运行，部分能力降级（见 [平台支持](#11-平台支持)）
 - **发行版本**：**中国版** / **国际版**（构建时通过 `-p:SublineEdition` 选择，见 [2.4](#24-中国版与国际版)）
@@ -203,7 +203,9 @@ dotnet build Subline.sln                          # 国际版（默认）
 | `parakeet-tdt-0.6b-v2-q4_k` | ASR | 397 MB | 仅 en |
 | `parakeet-tdt-0.6b-v3-q4_k` | ASR | 418 MB | 多语 |
 | `sensevoice-small-q4_k` | ASR（快） | 136 MB | zh / en / ja / ko / yue |
-| `cohere-transcribe-q4_k` | ASR | 1.29 GB | 多语 |
+| `cohere-transcribe-2-q4_k` | ASR | 1.25 GB | 多语（14） |
+| `cohere-transcribe-2-nano-q4_k` | ASR（轻量） | 284 MB | 多语（14） |
+| `cohere-transcribe-q4_k` | ASR（旧版，已隐藏） | 1.29 GB | 多语 |
 | `qwen3-forced-aligner-0.6b-q4_k` | 强制对齐（辅助） | 529 MB | 不单独识别，用于对齐 |
 | `sherpa-onnx-punct-…-int8` | 标点 | 65 MB | zh / en |
 | `gtcrn-simple` | 语音增强 | 0.5 MB | 通用降噪 |

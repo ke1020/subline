@@ -38,6 +38,9 @@ public enum ModelKind
 /// 引擎后端 id（如 <c>indextts</c> / <c>voxcpm2-tts</c>），配音模型必需；
 /// 为空时由调用方按文件名推断。
 /// </param>
+/// <param name="Hidden">
+/// 旧版模型：不再出现在可下载列表里，但清单仍保留，已安装的副本照常识别、选择与卸载。
+/// </param>
 public sealed record ModelDescriptor(
     string Id,
     string Name,
@@ -55,7 +58,8 @@ public sealed record ModelDescriptor(
     IReadOnlyList<ModelFileRef>? ExtraFiles = null,
     string? Subdirectory = null,
     string? Backend = null,
-    string? Engine = null)
+    string? Engine = null,
+    bool Hidden = false)
 {
     /// <summary>运行该模型所需的引擎 id（<see cref="EngineSpecs"/>）；识别模型同样适用，默认 crispasr。</summary>
     public string EngineId => EngineSpecs.Resolve(Engine).Id;

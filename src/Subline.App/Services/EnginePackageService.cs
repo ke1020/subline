@@ -19,6 +19,8 @@ public enum EnginePackageErrorCode
     ExecutableMissing,
     IntegrityMismatch,
     UnsafePath,
+    UnsupportedArchive,
+    UnrecognizedArchive,
     IoFailure
 }
 
@@ -53,11 +55,21 @@ public sealed record EnginePackageResult(
 
 public interface IEnginePackageService
 {
+    /// <summary>
+    /// 归档里是否带本应用已知引擎的可执行文件。统一导入据此判断它是不是官方发布包，
+    /// 从而把「官方原始 zip / tar.gz」也交给引擎导入，而不是当成未知包。
+    /// </summary>
+    bool LooksLikeEngineBuild(string archivePath);
+
     /// <summary>把当前定位到的引擎目录打包成 zip（含 manifest.json 与逐文件 sha256）。</summary>
     Task<EnginePackageResult> ExportAsync(EngineRuntime runtime, string destinationPath,
         IProgress<EnginePackageProgress>? progress = null, CancellationToken cancellationToken = default);
 
-    /// <summary>从引擎包还原一个引擎：先验完整性再整体替换目标目录。</summary>
+    /// <summary>
+    /// 从引擎包还原一个引擎：先验完整性再整体替换目标目录。
+    /// 除本应用导出的 zip 外，也接受官方发布包（zip / tar.gz）：按可执行文件名识别引擎，
+    /// 按归档文件名推断变体；识别不到或平台不符时返回对应错误码供界面提示。
+    /// </summary>
     Task<EnginePackageResult> ImportAsync(string packagePath,
         IProgress<EnginePackageProgress>? progress = null, CancellationToken cancellationToken = default);
 }
@@ -65,7 +77,11 @@ public interface IEnginePackageService
 /// <summary>
 /// 本地引擎的离线导入 / 导出，一次只处理一个引擎的一个构建。导出的是定位器实际使用的目录，
 /// 导入落回 <c>tools/&lt;engine&gt;/&lt;rid&gt;/&lt;variant&gt;/</c>，与 <see cref="EngineLocator"/> 共用根。
-/// 包内路径一律先校验再写；全部文件通过 sha256 校验后才替换目录，失败保留原安装（下载最佳实践 §4 / §8）。
+/// 包内路径一律先校验再写；本应用导出的包全部文件通过 sha256 校验后才替换目录，失败保留原安装
+/// （下载最佳实践 §4 / §8）。<para>
+/// 导入同时接受官方发布包（zip / tar.gz）：官方包没有清单与逐文件哈希，按归档内的可执行文件识别引擎、
+/// 按文件名推断变体，路径与平台校验规则与安装器一致；识别不到时返回错误码供界面提示，不做猜测。
+/// </para>
 /// </summary>
 public sealed class EnginePackageService : IEnginePackageService
 {
@@ -213,6 +229,9 @@ public sealed class EnginePackageService : IEnginePackageService
         }
     }
 
+    public bool LooksLikeEngineBuild(string archivePath)
+        => EngineArchive.TryResolveEngine(archivePath, _specs, out _, out _);
+
     public async Task<EnginePackageResult> ImportAsync(string packagePath,
         IProgress<EnginePackageProgress>? progress = null, CancellationToken cancellationToken = default)
     {
@@ -221,6 +240,64 @@ public sealed class EnginePackageService : IEnginePackageService
             return EnginePackageResult.Fail(EnginePackageErrorCode.PackageNotFound);
         }
 
+        if (!EngineArchive.IsSupported(packagePath))
+        {
+            return EnginePackageResult.Fail(EnginePackageErrorCode.UnsupportedArchive,
+                Path.GetExtension(packagePath));
+        }
+
+        // 官方发布包没有清单：只有 zip 里存在本应用的 manifest.json 时才按 Subline 引擎包处理，
+        // 其余 zip / tar.gz 一律走官方包直导（识别不到会返回 UnrecognizedArchive 提示）。
+        EnginePackageManifest? manifest = null;
+        if (!EngineArchive.IsTarGz(packagePath)
+            && !TryReadManifest(packagePath, out manifest, out var manifestError))
+        {
+            return EnginePackageResult.Fail(EnginePackageErrorCode.InvalidManifest, manifestError);
+        }
+
+        return manifest is null
+            ? await ImportOfficialArchiveAsync(packagePath, progress, cancellationToken).ConfigureAwait(false)
+            : await ImportPackageAsync(manifest, packagePath, progress, cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <summary>读取 zip 内的引擎清单：没有清单返回 true + null，清单损坏或格式不符返回 false。</summary>
+    private static bool TryReadManifest(string packagePath, out EnginePackageManifest? manifest,
+        out string? detail)
+    {
+        manifest = null;
+        detail = null;
+        try
+        {
+            using var archive = ZipFile.OpenRead(packagePath);
+            var entry = archive.GetEntry(ManifestName);
+            if (entry is null)
+            {
+                return true;
+            }
+
+            using var stream = entry.Open();
+            var parsed = JsonSerializer.Deserialize<EnginePackageManifest>(stream, JsonOptions);
+            if (parsed is null || !string.Equals(parsed.Format, FormatId, StringComparison.Ordinal))
+            {
+                detail = ManifestName;
+                return false;
+            }
+
+            manifest = parsed;
+            return true;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException
+                                       or UnauthorizedAccessException)
+        {
+            detail = ex.Message;
+            return false;
+        }
+    }
+
+    /// <summary>导入本应用导出的引擎包：逐文件校验 sha256 后整体替换目标目录。</summary>
+    private async Task<EnginePackageResult> ImportPackageAsync(EnginePackageManifest manifest,
+        string packagePath, IProgress<EnginePackageProgress>? progress, CancellationToken cancellationToken)
+    {
         // staging / backup 都放在 toolsRoot 下而不是 <rid> 下：定位器会枚举 <rid> 的一级子目录，
         // 把中间目录放在那里会被误当成已安装的变体。
         var token = Guid.NewGuid().ToString("N");
@@ -229,23 +306,6 @@ public sealed class EnginePackageService : IEnginePackageService
         try
         {
             using var archive = ZipFile.OpenRead(packagePath);
-            var manifestEntry = archive.GetEntry(ManifestName);
-            if (manifestEntry is null)
-            {
-                return EnginePackageResult.Fail(EnginePackageErrorCode.InvalidManifest, ManifestName);
-            }
-
-            EnginePackageManifest? manifest;
-            await using (var stream = manifestEntry.Open())
-            {
-                manifest = await JsonSerializer.DeserializeAsync<EnginePackageManifest>(stream, JsonOptions,
-                    cancellationToken).ConfigureAwait(false);
-            }
-
-            if (manifest is null || !string.Equals(manifest.Format, FormatId, StringComparison.Ordinal))
-            {
-                return EnginePackageResult.Fail(EnginePackageErrorCode.InvalidManifest);
-            }
 
             if (manifest.Version != FormatVersion)
             {
@@ -344,6 +404,108 @@ public sealed class EnginePackageService : IEnginePackageService
         catch (Exception ex) when (ex is JsonException or InvalidDataException)
         {
             return EnginePackageResult.Fail(EnginePackageErrorCode.InvalidManifest, ex.Message);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException
+                                       or PathTooLongException)
+        {
+            return EnginePackageResult.Fail(EnginePackageErrorCode.IoFailure, ex.Message);
+        }
+        finally
+        {
+            if (stagingRoot is not null)
+            {
+                DeleteDirectoryIfExists(stagingRoot);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 直接导入官方发布包：按归档内的可执行文件识别引擎，按文件名推断变体，
+    /// 解压后把可执行文件所在层上提到包根，再整体替换目标目录。
+    /// 官方包没有清单与逐文件哈希，这里只保证路径安全与「装好即可执行」。
+    /// </summary>
+    private async Task<EnginePackageResult> ImportOfficialArchiveAsync(string packagePath,
+        IProgress<EnginePackageProgress>? progress, CancellationToken cancellationToken)
+    {
+        var fileName = Path.GetFileName(packagePath);
+        progress?.Report(new EnginePackageProgress(EnginePackageStage.Scanning, fileName, 0, 0, 0));
+
+        var token = Guid.NewGuid().ToString("N");
+        string? stagingRoot = null;
+
+        try
+        {
+            // 先解压到 tools 根下的暂存目录（与安装根同盘，可原子移动），再从解压结果识别引擎：
+            // tar.gz 因此只需要解压一次。
+            var anchor = _specs.FirstOrDefault();
+            if (anchor is null)
+            {
+                // 没有可识别的引擎，解压也只是白写磁盘。
+                return EnginePackageResult.Fail(EnginePackageErrorCode.UnrecognizedArchive, fileName);
+            }
+
+            var stagingParent = Path.GetDirectoryName(_toolsRoot(anchor));
+            if (string.IsNullOrEmpty(stagingParent))
+            {
+                return EnginePackageResult.Fail(EnginePackageErrorCode.IoFailure, stagingParent);
+            }
+
+            stagingRoot = Path.Combine(stagingParent, ".import", token);
+            var extractDirectory = Path.Combine(stagingRoot, "extract");
+            Directory.CreateDirectory(extractDirectory);
+
+            await Task.Run(
+                    () => EngineArchive.Extract(packagePath, extractDirectory, progress, cancellationToken),
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (!EngineArchive.TryResolveEngineInDirectory(extractDirectory, _specs, out var spec,
+                    out var platformMatches)
+                || spec is null)
+            {
+                return EnginePackageResult.Fail(EnginePackageErrorCode.UnrecognizedArchive, fileName);
+            }
+
+            if (!platformMatches)
+            {
+                return EnginePackageResult.Fail(EnginePackageErrorCode.PlatformMismatch, _rid);
+            }
+
+            var source = EngineArchive.NormalizeSingleRoot(extractDirectory);
+            if (!EngineArchive.HoistExecutable(source, spec.ExecutableName))
+            {
+                return EnginePackageResult.Fail(EnginePackageErrorCode.ExecutableMissing, spec.ExecutableName);
+            }
+
+            var toolsRoot = _toolsRoot(spec);
+            var variant = EngineArchive.InferVariant(packagePath, _rid);
+            var target = Path.Combine(toolsRoot, _rid, variant);
+            var backup = Path.Combine(toolsRoot, ".backup", token);
+            var bytes = Directory
+                .EnumerateFiles(source, "*", SearchOption.AllDirectories)
+                .Sum(file => new FileInfo(file).Length);
+
+            progress?.Report(new EnginePackageProgress(EnginePackageStage.Importing, spec.DisplayName,
+                1, 1, 100));
+            ReplaceDirectory(source, target, backup);
+            // 旧目录已移出 <rid>，删掉释放空间；进程占用导致删不掉不影响新引擎被定位到。
+            DeleteDirectoryIfExists(backup);
+            EngineLocator.EnsureExecutable(Path.Combine(target, spec.ExecutableName));
+
+            progress?.Report(new EnginePackageProgress(EnginePackageStage.Done, spec.DisplayName, 1, 1, 100));
+            return EnginePackageResult.Ok(spec.DisplayName, variant, bytes);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (UnsafeArchiveEntryException ex)
+        {
+            return EnginePackageResult.Fail(EnginePackageErrorCode.UnsafePath, ex.Entry);
+        }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException)
+        {
+            return EnginePackageResult.Fail(EnginePackageErrorCode.UnrecognizedArchive, ex.Message);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException
                                        or PathTooLongException)

@@ -92,6 +92,9 @@ public sealed partial class BatchFileItemViewModel : ObservableObject
     [RelayCommand]
     private void Enqueue() => _owner.EnqueueSingle(this);
 
+    [RelayCommand]
+    private void Remove() => _owner.RemoveFile(this);
+
 
     partial void OnIsCheckedChanged(bool value) => _owner.OnFileCheckChanged();
 

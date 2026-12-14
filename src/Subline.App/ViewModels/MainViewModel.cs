@@ -1700,6 +1700,24 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
             return;
         }
 
+        RemoveFiles(targets);
+        ShowToast(Localize("Toast.Removed", targets.Count));
+    }
+
+    /// <summary>文件项末尾的删除按钮：只移除这一个文件（连同它已入队的任务）。</summary>
+    public void RemoveFile(BatchFileItemViewModel file)
+    {
+        if (!_files.Contains(file))
+        {
+            return;
+        }
+
+        RemoveFiles([file]);
+        ShowToast(Localize("Toast.Removed", 1));
+    }
+
+    private void RemoveFiles(IReadOnlyList<BatchFileItemViewModel> targets)
+    {
         foreach (var file in targets)
         {
             _files.Remove(file);
@@ -1722,7 +1740,6 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         RefreshQueue();
         NotifyCounts();
         RefreshSelectionCounts();
-        ShowToast(Localize("Toast.Removed", targets.Count));
     }
 
     [RelayCommand]

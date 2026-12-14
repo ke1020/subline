@@ -1,20 +1,20 @@
 {
-  "version": "0.9.4",
+  "version": "0.9.8-mr3-acemusic",
   "baseUrl": "https://github.com/0xShug0/audio.cpp/releases/download/v{version}/{file}",
   "assets": {
     "win-x64": [
-      { "variant": "vulkan", "file": "audio-v0.9.4-bin-windows-x64-vulkan-portable.zip", "archive": "zip", "sha256": "295ca309160e59ec3ce3cff0e07edb6709e28d43b4c0a5ad76760938ae6a4e5c", "size": 83953489 },
-      { "variant": "cpu", "file": "audio-v0.9.4-bin-windows-x64-cpu-portable.zip", "archive": "zip", "sha256": "9c11a03b7ea21979792fde05f2f355ea1fc0da26ccd8f675dd61c628250ae76f", "size": 32190461 }
+      { "variant": "vulkan", "file": "audio-v0.9.8-mr3-acemusic-bin-windows-x64-vulkan-portable.zip", "archive": "zip", "sha256": "654ca7de4f4b1ba484f3ec2a097971f419c1174ae7cbe361c56f0dc9b3b4d17f", "size": 58397746 },
+      { "variant": "cpu", "file": "audio-v0.9.8-mr3-acemusic-bin-windows-x64-cpu-portable.zip", "archive": "zip", "sha256": "a124ca7aa72a06384d69088bd8473320f45f787d2446cc34e975db6d57b49786", "size": 41084349 }
     ],
     "linux-x64": [
-      { "variant": "vulkan", "file": "audio-v0.9.4-bin-ubuntu-x64-vulkan-portable.tar.gz", "archive": "tar.gz", "sha256": "82808683beb5da2987abbdca5ba3b93622eb93568eda8d92acf1f7314a26dbab", "size": 87776393 },
-      { "variant": "cpu", "file": "audio-v0.9.4-bin-ubuntu-x64-cpu-portable.tar.gz", "archive": "tar.gz", "sha256": "02756c556d78ccca8040cab6fbc6c7bf57d4f6ed70fe534e8a9e846bab464687", "size": 70154506 }
+      { "variant": "vulkan", "file": "audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-vulkan-portable.tar.gz", "archive": "tar.gz", "sha256": "fb6d918539859dd72f61f8b1db73ba10cf171e75524cefb8a17863a35a75bf4d", "size": 93586423 },
+      { "variant": "cpu", "file": "audio-v0.9.8-mr3-acemusic-bin-ubuntu-x64-cpu-portable.tar.gz", "archive": "tar.gz", "sha256": "297a5177a19edf9345af5409877c0c91f0b239650959b23fb4ca5ffb6be33b9e", "size": 79780055 }
     ],
     "osx-arm64": [
-      { "variant": "metal", "file": "audio-v0.9.4-bin-macos-arm64-metal.tar.gz", "archive": "tar.gz", "sha256": "5722c4f33e56114345965c0dee472a9239218f7499ace6393bba6a951a41b86a", "size": 36947118 }
+      { "variant": "metal", "file": "audio-v0.9.8-mr3-acemusic-bin-macos-arm64-metal.tar.gz", "archive": "tar.gz", "sha256": "b0c976526a46b52b37547b6f21ea81f7af2b467ab7f3a560b7dbc792521c61e7", "size": 45631133 }
     ],
     "osx-x64": [
-      { "variant": "metal", "file": "audio-v0.9.4-bin-macos-x64-metal.tar.gz", "archive": "tar.gz", "sha256": "be2a35aa004cc3d63978c77723ee3f2805129eedf726172c45145ef114664451", "size": 39330776 }
+      { "variant": "cpu", "file": "audio-v0.9.8-mr3-acemusic-bin-macos-x64-cpu.tar.gz", "archive": "tar.gz", "sha256": "ec7ec78f9b941cd42c19d06e1936dcf029f497a5229b22b7b2edc3f9eed75ef9", "size": 48370926 }
     ]
   }
 }

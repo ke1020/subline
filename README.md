@@ -4,7 +4,7 @@
 
 An offline, local batch subtitle tool: drop in video / audio / subtitle files, configure the parameters once, and it runs **speech transcription, LLM subtitle translation, AI dubbing, subtitle burn-in, transcoding and audio/video merging** in sequence, all tasks queued serially, with results written to a separate folder per task.
 
-- **Version**: 0.1.0 (single source of truth: `<Version>` in `src/Subline.App/Subline.App.csproj`)
+- **Version**: 0.1.1 (single source of truth: `<Version>` in `src/Subline.App/Subline.App.csproj`)
 - **Tech stack**: .NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
 - **Form**: Windows desktop app (resident in the tray) + `subline` command-line tool; macOS / Linux can build and run with some capabilities degraded (see [Platform support](#11-platform-support))
 - **Editions**: **China Edition** / **International Edition** (selected at build time with `-p:SublineEdition`, see [2.4](#24-china-and-international-editions))
@@ -203,7 +203,9 @@ Punctuation source priority: punctuation native to the model (`Native`) → offl
 | `parakeet-tdt-0.6b-v2-q4_k` | ASR | 397 MB | en only |
 | `parakeet-tdt-0.6b-v3-q4_k` | ASR | 418 MB | multilingual |
 | `sensevoice-small-q4_k` | ASR (fast) | 136 MB | zh / en / ja / ko / yue |
-| `cohere-transcribe-q4_k` | ASR | 1.29 GB | multilingual |
+| `cohere-transcribe-2-q4_k` | ASR | 1.25 GB | multilingual (14) |
+| `cohere-transcribe-2-nano-q4_k` | ASR (light) | 284 MB | multilingual (14) |
+| `cohere-transcribe-q4_k` | ASR (previous generation, hidden) | 1.29 GB | multilingual |
 | `qwen3-forced-aligner-0.6b-q4_k` | Forced alignment (auxiliary) | 529 MB | does not recognize by itself; used for alignment |
 | `sherpa-onnx-punct-…-int8` | Punctuation | 65 MB | zh / en |
 | `gtcrn-simple` | Speech enhancement | 0.5 MB | general denoising |

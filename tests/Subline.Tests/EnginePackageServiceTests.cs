@@ -1,3 +1,4 @@
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
@@ -130,7 +131,7 @@ public sealed class EnginePackageServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task ImportRejectsPackageWithoutManifest()
+    public async Task ImportRejectsUnrecognizedArchive()
     {
         var package = Path.Combine(_root, "plain.zip");
         using (var archive = ZipFile.Open(package, ZipArchiveMode.Create))
@@ -141,7 +142,113 @@ public sealed class EnginePackageServiceTests : IDisposable
         var result = await CreateService().ImportAsync(package);
 
         Assert.False(result.Success);
-        Assert.Equal(EnginePackageErrorCode.InvalidManifest, result.Error);
+        Assert.Equal(EnginePackageErrorCode.UnrecognizedArchive, result.Error);
+    }
+
+    [Fact]
+    public async Task ImportRejectsUnsupportedArchiveFormat()
+    {
+        var package = Path.Combine(_root, "engine.7z");
+        await File.WriteAllTextAsync(package, "not an archive");
+
+        var result = await CreateService().ImportAsync(package);
+
+        Assert.False(result.Success);
+        Assert.Equal(EnginePackageErrorCode.UnsupportedArchive, result.Error);
+    }
+
+    [Fact]
+    public async Task ImportOfficialZipInstallsEngineFromNestedDirectory()
+    {
+        var spec = EngineSpecs.CrispAsr;
+        var package = Path.Combine(_root, "crispasr-test-rid-cpu.zip");
+        using (var archive = ZipFile.Open(package, ZipArchiveMode.Create))
+        {
+            // 官方 Windows 包：一层根目录 + bin/ 放可执行文件和同目录依赖。
+            WriteEntry(archive, $"crispasr-0.8.59/bin/{spec.ExecutableName}", "official binary");
+            WriteEntry(archive, "crispasr-0.8.59/bin/ggml.dll", "dll");
+            WriteEntry(archive, "crispasr-0.8.59/README.txt", "readme");
+        }
+
+        var result = await CreateService().ImportAsync(package);
+
+        Assert.True(result.Success, result.Detail);
+        Assert.Equal(Variant, result.Variant);
+        var target = Path.Combine(ToolsRootFor(spec), Rid, Variant);
+        Assert.Equal("official binary", await File.ReadAllTextAsync(Path.Combine(target, spec.ExecutableName)));
+        Assert.Equal("dll", await File.ReadAllTextAsync(Path.Combine(target, "ggml.dll")));
+        Assert.Equal("readme", await File.ReadAllTextAsync(Path.Combine(target, "README.txt")));
+        Assert.False(Directory.Exists(Path.Combine(target, "bin")));
+    }
+
+    [Fact]
+    public async Task ImportOfficialTarGzInstallsEngineAndMaterializesLinks()
+    {
+        var spec = EngineSpecs.CrispAsr;
+        var package = Path.Combine(_root, "crispasr-test-rid-vulkan.tar.gz");
+        using (var file = File.Create(package))
+        using (var gzip = new GZipStream(file, CompressionMode.Compress))
+        using (var writer = new TarWriter(gzip))
+        {
+            WriteTarEntry(writer, $"crispasr-0.8.59/{spec.ExecutableName}", "official binary");
+            WriteTarEntry(writer, "crispasr-0.8.59/libggml.so.0", "library");
+            writer.WriteEntry(new PaxTarEntry(TarEntryType.SymbolicLink, "crispasr-0.8.59/libggml.so")
+            {
+                LinkName = "libggml.so.0"
+            });
+        }
+
+        var result = await CreateService().ImportAsync(package);
+
+        Assert.True(result.Success, result.Detail);
+        Assert.Equal("vulkan", result.Variant);
+        var target = Path.Combine(ToolsRootFor(spec), Rid, "vulkan");
+        Assert.True(File.Exists(Path.Combine(target, spec.ExecutableName)));
+        // zip / tar 的软链接不能留到安装目录：导入端必须落成实体文件。
+        Assert.Equal("library", await File.ReadAllTextAsync(Path.Combine(target, "libggml.so")));
+    }
+
+    [Fact]
+    public async Task ImportOfficialArchiveForAnotherPlatformIsRejected()
+    {
+        var spec = EngineSpecs.CrispAsr;
+        var otherPlatformName = spec.ExecutableName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            ? spec.ExecutableName[..^4]
+            : spec.ExecutableName + ".exe";
+        var package = Path.Combine(_root, "crispasr-test-rid-cpu.tar.gz");
+        using (var file = File.Create(package))
+        using (var gzip = new GZipStream(file, CompressionMode.Compress))
+        using (var writer = new TarWriter(gzip))
+        {
+            WriteTarEntry(writer, $"crispasr-0.8.59/{otherPlatformName}", "binary for another OS");
+        }
+
+        var result = await CreateService().ImportAsync(package);
+
+        Assert.False(result.Success);
+        Assert.Equal(EnginePackageErrorCode.PlatformMismatch, result.Error);
+    }
+
+    [Fact]
+    public void LooksLikeEngineBuildOnlyAcceptsKnownExecutables()
+    {
+        var spec = EngineSpecs.CrispAsr;
+        var official = Path.Combine(_root, "crispasr-test-rid-cpu.zip");
+        using (var archive = ZipFile.Open(official, ZipArchiveMode.Create))
+        {
+            WriteEntry(archive, $"crispasr/{spec.ExecutableName}", "binary");
+        }
+
+        var plain = Path.Combine(_root, "plain.zip");
+        using (var archive = ZipFile.Open(plain, ZipArchiveMode.Create))
+        {
+            archive.CreateEntry("readme.txt");
+        }
+
+        var service = CreateService();
+        Assert.True(service.LooksLikeEngineBuild(official));
+        Assert.False(service.LooksLikeEngineBuild(plain));
+        Assert.False(service.LooksLikeEngineBuild(Path.Combine(_root, "missing.zip")));
     }
 
     [Fact]
@@ -185,6 +292,22 @@ public sealed class EnginePackageServiceTests : IDisposable
         File.WriteAllText(exePath, "engine binary");
         File.WriteAllText(Path.Combine(directory, "lib", "helper.txt"), "helper");
         return (new EngineRuntime(spec, exePath, directory, Variant, "1.2.3", false), exePath);
+    }
+
+    private static void WriteEntry(ZipArchive archive, string name, string content)
+    {
+        var entry = archive.CreateEntry(name, CompressionLevel.NoCompression);
+        using var stream = entry.Open();
+        using var writer = new StreamWriter(stream, Encoding.UTF8);
+        writer.Write(content);
+    }
+
+    private static void WriteTarEntry(TarWriter writer, string name, string content)
+    {
+        writer.WriteEntry(new PaxTarEntry(TarEntryType.RegularFile, name)
+        {
+            DataStream = new MemoryStream(Encoding.UTF8.GetBytes(content))
+        });
     }
 
     private static async Task AssertManifestAsync(string package, EngineSpec spec)
