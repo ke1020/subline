@@ -77,9 +77,11 @@ public sealed class AudioCppTtsHost : ICrispAsrTtsHost
         }
 
         // 参考音频是可选的：没有就按「默认音色」合成，有就切到克隆任务。
-        var voiceRef = string.IsNullOrWhiteSpace(voicePath) || !File.Exists(voicePath)
-            ? null
-            : StageVoiceForAsciiPath(voicePath);
+        var hasVoice = !string.IsNullOrWhiteSpace(voicePath) && File.Exists(voicePath);
+        var voiceRef = hasVoice
+            ? await PrepareVoiceAsync(voicePath, model.Backend, ffmpegPath, trace, cancellationToken)
+                .ConfigureAwait(false)
+            : null;
         var refText = string.IsNullOrWhiteSpace(referenceText) ? null : referenceText.Trim();
         var lang = NormalizeLanguage(language);
 
@@ -182,8 +184,9 @@ public sealed class AudioCppTtsHost : ICrispAsrTtsHost
             process.Exited += (_, _) => HandleProcessExit(process);
             WritePidFile(process.Id, executablePath);
 
+            // 状态里保留用户配置的原始音色路径：调用方按它判断服务是否仍是当前配置。
             SetStatus(new TtsServiceStatus(true, baseUrl, model.DisplayName,
-                Path.GetFileName(model.ModelPath), model.ModelPath, voiceRef,
+                Path.GetFileName(model.ModelPath), model.ModelPath, hasVoice ? voicePath : null,
                 refText, DateTimeOffset.Now, useGpu,
                 Engine: EngineSpecs.AudioCppId, Language: lang));
 
@@ -463,6 +466,17 @@ public sealed class AudioCppTtsHost : ICrispAsrTtsHost
         File.WriteAllText(path, json);
         trace?.Write($"已写入 audio.cpp server 配置：{path}");
         return path;
+    }
+
+    /// <summary>把参考音频转成引擎可读的 WAV（如 mp3 转 WAV），并确保路径为纯 ASCII。</summary>
+    private static async Task<string> PrepareVoiceAsync(string voicePath, string backend, string? ffmpegPath,
+        IDebugTrace? trace, CancellationToken cancellationToken)
+    {
+        var compatible = await TtsVoiceNormalizer
+            .EnsureCompatibleAsync(voicePath, backend, ffmpegPath, trace, cancellationToken)
+            .ConfigureAwait(false);
+
+        return StageVoiceForAsciiPath(compatible);
     }
 
     /// <summary>

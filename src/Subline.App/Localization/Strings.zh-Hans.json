@@ -414,7 +414,7 @@
   "Param.TtsModel": "配音模型",
   "Param.Voice": "音色",
   "Param.TtsModelNone": "未安装配音模型（请在「模型管理」中下载）",
-  "Param.VoiceHint": "参考音频建议 3–10 秒、单人、无背景音乐；支持 .wav 或 .gguf 音色包",
+  "Param.VoiceHint": "参考音频建议 3–10 秒、单人、无背景音乐；支持 .wav 或 .gguf 音色包，其它格式（如 .mp3）在配置 ffmpeg 后自动转为 .wav",
   "Param.ReferenceText": "参考文本",
   "Param.ReferenceTextHint": "参考音频里说的原话（逐字）",
   "Param.ReferenceTextNote": "仅 qwen3-tts 这类音色克隆后端需要：填入参考音频的逐字转写，缺失时服务无法启动。",

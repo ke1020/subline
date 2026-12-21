@@ -43,7 +43,7 @@ public interface ICrispAsrTtsHost : IDisposable
     /// 确保目标模型的服务已启动；模型、可执行文件、参考音色、参考文本或推理设备变化时自动重启。
     /// <paramref name="referenceText"/> 仅 qwen3-tts 这类需要音色克隆文本的后端使用。
     /// <paramref name="useGpu"/> 为 false 时加 <c>--no-gpu</c> 强制走 CPU。
-    /// <paramref name="ffmpegPath"/> 用于把参考音频转成引擎要求的 24 kHz，缺失且音频不匹配时报错。
+    /// <paramref name="ffmpegPath"/> 用于把参考音频转成引擎要求的 WAV（含 24 kHz 要求），缺失且需要转换时报错。
     /// <paramref name="language"/> 仅 audio.cpp 这类需要显式语言选项的引擎使用；crispasr 忽略。
     /// </summary>
     Task<TtsSession> EnsureAsync(string executablePath, TtsModelInfo model, string voicePath,
@@ -146,14 +146,16 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         // 只打印 "failed to load reference audio"，随后用默认音色合成（时长异常且不像参考音色）。
         // 内置音色只是名字，没有路径问题，也不需要暂存。
         // qwen3-tts 还要求参考音频为 24 kHz，采样率不符时引擎只在合成阶段报错（HTTP 500 空音频），
-        // 因此启动前先按需转换（结果进缓存）。
+        // 且引擎只认 WAV；因此启动前先按需转换（结果进缓存）。
         var voiceArgument = speakerMode
             ? voicePath.Trim()
             : await PrepareVoiceAsync(model, voicePath, ffmpegPath, trace, cancellationToken).ConfigureAwait(false);
 
         // qwen3-tts 用「参考音频 + 逐字转写」做音色克隆，缺 --ref-text 会直接报错退出。
-        var needsReferenceText = TtsModelLocator.RequiresReferenceText(model.Backend)
-                                 && voicePath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+        // 判断以实际传给 --voice 的文件为准：mp3 等非 WAV 已在上面转成 WAV，同样需要参考文本；
+        // .gguf 音色包不需要。
+        var voiceIsWav = voiceArgument.EndsWith(".wav", StringComparison.OrdinalIgnoreCase);
+        var needsReferenceText = TtsModelLocator.RequiresReferenceText(model.Backend) && voiceIsWav;
         var refText = (referenceText ?? string.Empty).Trim();
         if (needsReferenceText && refText.Length == 0)
         {
@@ -601,7 +603,7 @@ public sealed class CrispAsrTtsHost : ICrispAsrTtsHost
         return false;
     }
 
-    /// <summary>校正采样率（qwen3-tts 需要 24 kHz）并确保路径为 ASCII，结果都落在缓存目录。</summary>
+    /// <summary>把参考音频转成引擎可读的 WAV（必要时校正采样率）并确保路径为 ASCII，结果都落在缓存目录。</summary>
     private static async Task<string> PrepareVoiceAsync(TtsModelInfo model, string voicePath, string? ffmpegPath,
         IDebugTrace? trace, CancellationToken cancellationToken)
     {

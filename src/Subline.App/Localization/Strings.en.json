@@ -414,7 +414,7 @@
   "Param.TtsModel": "TTS model",
   "Param.Voice": "Voice",
   "Param.TtsModelNone": "No TTS model installed (download one from Model management)",
-  "Param.VoiceHint": "Reference audio: 3–10 s, single speaker, no background music. Supports .wav or .gguf voice packs.",
+  "Param.VoiceHint": "Reference audio: 3–10 s, single speaker, no background music. Supports .wav or .gguf voice packs; other formats (e.g. .mp3) are converted to .wav automatically when ffmpeg is configured.",
   "Param.ReferenceText": "Reference text",
   "Param.ReferenceTextHint": "Exact words spoken in the reference audio",
   "Param.ReferenceTextNote": "Required by voice-cloning backends such as qwen3-tts: the verbatim transcript of the reference audio. The service will not start without it.",

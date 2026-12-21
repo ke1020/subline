@@ -4,6 +4,12 @@
 
 All notable user-facing changes to Subline are documented here. Versions follow `major.minor.patch`.
 
+## [0.1.3] - 2026-12-21
+
+### Fixed
+
+- Fixed dubbing failures when the reference audio is not WAV (such as mp3): non-WAV or incompatible reference audio is now converted to the engine's target WAV before the service starts (qwen3-tts also resamples to 24 kHz mono 16-bit) and cached, with a clear prompt when ffmpeg is not configured.
+
 ## [0.1.2] - 2026-12-14
 
 ### Changed

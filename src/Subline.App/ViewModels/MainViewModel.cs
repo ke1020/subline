@@ -3543,15 +3543,17 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
         }
 
         // qwen3-tts 这类音色克隆后端缺参考文本会直接拒绝启动，先给出可操作的提示。
+        // mp3 等非 WAV 参考音频会在启动前自动转成 WAV，同样需要参考文本；.gguf 音色包除外。
         var referenceText = ResolveTtsReferenceText();
         if (TtsModelLocator.RequiresReferenceText(model.Backend)
-            && voice?.EndsWith(".wav", StringComparison.OrdinalIgnoreCase) == true
+            && voice is not null
+            && !voice.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
             && referenceText is null)
         {
             throw new InvalidOperationException(Localize("Toast.TtsReferenceTextMissing"));
         }
 
-        // qwen3-tts 要求参考音频为 24 kHz：采样率不符时需要用 ffmpeg 先转一份缓存副本。
+        // 引擎只接受 WAV，且 qwen3-tts 要求 24 kHz：格式或采样率不符时需要用 ffmpeg 先转一份缓存副本。
         var toolchain = await _ffmpegLocator.ResolveAsync(cancellationToken).ConfigureAwait(true);
 
         var errors = new List<string>();
@@ -4815,6 +4817,7 @@ public sealed partial class MainViewModel : ViewModelBase, IDisposable
 
         // 克隆后端缺参考文本时引擎只会回「空音频」，先给出可操作的提示，而不是让用户去猜。
         if (TtsModelLocator.RequiresReferenceText(model.Backend)
+            && !voicePath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
             && ResolveTtsReferenceText() is null)
         {
             throw new InvalidOperationException(Localize("Toast.TtsReferenceTextMissing"));

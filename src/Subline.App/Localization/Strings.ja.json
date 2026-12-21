@@ -414,7 +414,7 @@
   "Param.TtsModel": "音声合成モデル",
   "Param.Voice": "声質",
   "Param.TtsModelNone": "音声合成モデルが未インストールです（モデル管理からダウンロード）",
-  "Param.VoiceHint": "参照音声は 3〜10 秒・単一話者・BGM なしを推奨。.wav または .gguf に対応。",
+  "Param.VoiceHint": "参照音声は 3〜10 秒・単一話者・BGM なしを推奨。.wav または .gguf に対応。その他の形式（.mp3 など）は ffmpeg 設定時に自動で .wav に変換されます。",
   "Param.ReferenceText": "参照テキスト",
   "Param.ReferenceTextHint": "参照音声で話している内容（一字一句）",
   "Param.ReferenceTextNote": "qwen3-tts など声質クローン系バックエンドで必要です。参照音声の文字起こしを入力しないとサービスを起動できません。",

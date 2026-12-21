@@ -4,7 +4,7 @@
 
 An offline, local batch subtitle tool: drop in video / audio / subtitle files, configure the parameters once, and it runs **speech transcription, LLM subtitle translation, AI dubbing, subtitle burn-in, transcoding and audio/video merging** in sequence, all tasks queued serially, with results written to a separate folder per task.
 
-- **Version**: 0.1.2 (single source of truth: `<Version>` in `src/Subline.App/Subline.App.csproj`)
+- **Version**: 0.1.3 (single source of truth: `<Version>` in `src/Subline.App/Subline.App.csproj`)
 - **Tech stack**: .NET 10 · Avalonia 12 · CommunityToolkit.Mvvm · ffmpeg · crispasr / audio.cpp
 - **Form**: Windows desktop app (resident in the tray) + `subline` command-line tool; macOS / Linux can build and run with some capabilities degraded (see [Platform support](#11-platform-support))
 - **Editions**: **China Edition** / **International Edition** (selected at build time with `-p:SublineEdition`, see [2.4](#24-china-and-international-editions))

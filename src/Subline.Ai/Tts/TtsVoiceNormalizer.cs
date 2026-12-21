@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Subline.Core.Diagnostics;
@@ -6,9 +7,9 @@ using Subline.Core.Diagnostics;
 namespace Subline.Ai.Tts;
 
 /// <summary>
-/// qwen3-tts 的 codec 在 24 kHz 下训练：参考音频不是 24 kHz 时引擎会在合成阶段直接失败
-/// （<c>voice prompt must be 24kHz, got 16000 Hz</c> → HTTP 500「backend returned empty audio」）。
-/// 这里在启动服务前把参考音频统一转成 24 kHz / 单声道 / 16-bit WAV，并缓存转换结果。
+/// 配音引擎只接受 WAV 作为参考音色（qwen3-tts 还要求 24 kHz / 单声道 / 16-bit）；
+/// 用户选择 mp3、m4a、flac 等其它格式时引擎会在启动或合成阶段直接失败。
+/// 这里在启动服务前把参考音频统一转成目标格式的 WAV，并缓存转换结果；.gguf 音色包原样返回。
 /// </summary>
 public static class TtsVoiceNormalizer
 {
@@ -18,58 +19,80 @@ public static class TtsVoiceNormalizer
 
     /// <summary>
     /// 返回满足引擎要求、且路径可用于 <c>--voice</c> 的参考音频。
-    /// 后端不需要 24 kHz、或参考音频不是 WAV 时原样返回。
+    /// 非 WAV（如 mp3）或格式不匹配的 WAV 会用 ffmpeg 转成目标格式并缓存；
+    /// 后端不需要 24 kHz 时保留原采样率。
     /// </summary>
     public static async Task<string> EnsureCompatibleAsync(string voicePath, string backend, string? ffmpegPath,
         IDebugTrace? trace, CancellationToken cancellationToken)
     {
-        if (!TtsModelLocator.Requires24kVoice(backend)
-            || !voicePath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+        // .gguf 音色包不是可转码的音频，原样交给引擎。
+        if (voicePath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
         {
             return voicePath;
         }
 
+        var requires24k = TtsModelLocator.Requires24kVoice(backend);
         var readable = TryReadWavFormat(voicePath, out var sampleRate, out var channels, out var bitsPerSample);
+
         if (readable
-            && sampleRate == RequiredSampleRate
             && channels == RequiredChannels
-            && bitsPerSample == RequiredBitsPerSample)
+            && bitsPerSample == RequiredBitsPerSample
+            && (!requires24k || sampleRate == RequiredSampleRate))
         {
             return voicePath;
         }
+
+        // 0 表示交给 ffmpeg 保留输入采样率（只改容器/声道/位深）。
+        var targetSampleRate = requires24k ? RequiredSampleRate : readable ? sampleRate : 0;
+        var target = DescribeTarget(backend, requires24k);
+        var extension = Path.GetExtension(voicePath);
+        var sourceLabel = string.IsNullOrEmpty(extension) ? "未知格式" : extension.ToLowerInvariant();
 
         if (string.IsNullOrWhiteSpace(ffmpegPath) || !File.Exists(ffmpegPath))
         {
             if (readable)
             {
                 throw new InvalidOperationException(
-                    $"参考音色为 {sampleRate} Hz / {channels} 声道，{backend} 需要 24 kHz 单声道参考音频；"
+                    $"参考音色为 {sampleRate} Hz / {channels} 声道 / {bitsPerSample} bit，{target}；"
                     + "请先在首选项配置 ffmpeg，以便自动转换参考音色。");
             }
 
-            trace?.Write($"未能读取参考音色格式且未配置 ffmpeg，跳过 24 kHz 转换：{voicePath}");
-            return voicePath;
+            if (voicePath.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+            {
+                trace?.Write($"未能读取参考音色格式且未配置 ffmpeg，跳过转换：{voicePath}");
+                return voicePath;
+            }
+
+            throw new InvalidOperationException(
+                $"参考音色为 {sourceLabel} 格式，配音引擎只支持 WAV；"
+                + "请先在首选项配置 ffmpeg，以便自动转换为 WAV。");
         }
 
-        var converted = await ConvertAsync(voicePath, ffmpegPath, trace, cancellationToken).ConfigureAwait(false);
+        var converted = await ConvertAsync(voicePath, ffmpegPath, targetSampleRate, trace, cancellationToken)
+            .ConfigureAwait(false);
         if (readable)
         {
-            trace?.Write($"参考音色 {sampleRate} Hz → {RequiredSampleRate} Hz（缓存：{converted}）");
+            trace?.Write($"参考音色 {sampleRate} Hz / {channels} 声道 / {bitsPerSample} bit → {target}（缓存：{converted}）");
         }
         else
         {
-            trace?.Write($"参考音色格式未知，已按 {RequiredSampleRate} Hz 重新编码：{converted}");
+            trace?.Write($"参考音色 {sourceLabel} → {target}（缓存：{converted}）");
         }
 
         return converted;
     }
 
-    private static async Task<string> ConvertAsync(string voicePath, string ffmpegPath, IDebugTrace? trace,
-        CancellationToken cancellationToken)
+    private static string DescribeTarget(string backend, bool requires24k)
+        => requires24k
+            ? $"{backend} 需要 {RequiredSampleRate} Hz 单声道 16-bit WAV"
+            : "需要单声道 16-bit WAV";
+
+    private static async Task<string> ConvertAsync(string voicePath, string ffmpegPath, int targetSampleRate,
+        IDebugTrace? trace, CancellationToken cancellationToken)
     {
         var info = new FileInfo(voicePath);
         var fingerprint = $"{info.FullName}|{info.Length}|{info.LastWriteTimeUtc.Ticks}"
-                          + $"|{RequiredSampleRate}|{RequiredChannels}|{RequiredBitsPerSample}";
+                          + $"|{targetSampleRate}|{RequiredChannels}|{RequiredBitsPerSample}";
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fingerprint)))[..16]
             .ToLowerInvariant();
 
@@ -85,16 +108,25 @@ public static class TtsVoiceNormalizer
         }
 
         var temporary = target + "." + Guid.NewGuid().ToString("N") + ".part";
-        var arguments = new[]
+        var arguments = new List<string>
         {
             "-hide_banner", "-nostdin", "-y", "-loglevel", "error",
             "-i", voicePath,
             "-vn",
-            "-ac", RequiredChannels.ToString(),
-            "-ar", RequiredSampleRate.ToString(),
+            "-ac", RequiredChannels.ToString(CultureInfo.InvariantCulture)
+        };
+
+        if (targetSampleRate > 0)
+        {
+            arguments.Add("-ar");
+            arguments.Add(targetSampleRate.ToString(CultureInfo.InvariantCulture));
+        }
+
+        arguments.AddRange(new[]
+        {
             "-c:a", "pcm_s16le",
             "-f", "wav", temporary
-        };
+        });
 
         var startInfo = new ProcessStartInfo(ffmpegPath)
         {
